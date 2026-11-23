@@ -162,12 +162,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 }
 
 /** Teinte de chaque type de message : elle alimente le lavis, le médaillon et la barre de temps (--ton). */
-const TOAST_TONE: Record<ToastTon, { icon: string; ton: string; label: string }> = {
-  success: { icon: "check_circle", ton: "var(--color-succes)", label: "Réussi" },
-  error: { icon: "error", ton: "var(--color-error)", label: "Erreur" },
-  warning: { icon: "warning", ton: "var(--color-attention)", label: "Attention" },
-  info: { icon: "info", ton: "var(--color-info)", label: "Information" },
-  message: { icon: "chat", ton: "var(--color-primary)", label: "Message" },
+const TOAST_TONE: Record<ToastTon, { icon: string; ton: string; encre: string; label: string }> = {
+  success: { icon: "check_circle", ton: "var(--color-succes)", encre: "#FFFFFF", label: "Réussi" },
+  error: { icon: "error", ton: "var(--color-error)", encre: "#FFFFFF", label: "Erreur" },
+  warning: { icon: "warning", ton: "var(--color-attention)", encre: "#FFFFFF", label: "Attention" },
+  info: { icon: "info", ton: "var(--color-info)", encre: "#FFFFFF", label: "Information" },
+  message: { icon: "chat", ton: "var(--color-primary)", encre: "#FFFFFF", label: "Message" },
 };
 
 /** Une notification : s'arrête au survol et quand l'onglet est caché, se ferme à la croix, sort en douceur. */
@@ -206,7 +206,7 @@ function ToastItem({ item, onClose }: { item: Toast; onClose: (id: number) => vo
     <div
       role={item.tone === "error" ? "alert" : "status"}
       className={`toast ${sortie ? "toast-sortie" : "motion-toast"} pointer-events-auto relative flex w-[24rem] max-w-full items-start gap-3.5 overflow-hidden rounded-2xl border border-hairline p-4 pb-5 pr-11`}
-      style={{ "--ton": ton.ton } as CSSProperties}
+      style={{ "--ton": ton.ton, "--encre": ton.encre } as CSSProperties}
       onPointerEnter={() => setSurvol(true)}
       onPointerLeave={() => setSurvol(false)}
       onFocus={() => setSurvol(true)}

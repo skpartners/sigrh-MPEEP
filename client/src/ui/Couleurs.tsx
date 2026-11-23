@@ -1,19 +1,30 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
-import { api } from "../api/client";
 
 /**
- * Couleurs de l'application choisies dans les paramètres. Les deux teintes posent
- * --brand-1 et --brand-2 sur <html> ; app.css en dérive toute la palette.
+ * Drapeau de la Côte d'Ivoire. L'article 29 de la Constitution nomme les trois bandes
+ * sans en fixer la nuance. L'Album des pavillons (SHOM, 2000) donne l'orange Pantone 151 C
+ * et le vert Pantone 347 C, soit #FF8200, #FFFFFF et #009A44 à l'écran.
+ * Le petit texte vert sur blanc prend #04532A, la même teinte abaissée pour rester lisible.
  */
 export type Couleurs = { principale: string; accent: string };
 
-export const COULEURS_DEFAUT: Couleurs = { principale: "#042F32", accent: "#D6FFCB" };
+export const ORANGE_MARQUE = "#FF8200";
+export const BLANC_DRAPEAU = "#FFFFFF";
+export const VERT_MARQUE = "#009A44";
+export const VERT_ENCRE = "#04532A";
+export const ORANGE_ENCRE = "#B95E00";
+export const CREME = "#FAFAF5";
+
+export const COULEURS_DEFAUT: Couleurs = { principale: ORANGE_MARQUE, accent: VERT_MARQUE };
+
+/** Les trois bandes, dans l'ordre du guindant : orange, blanc, vert. */
+export const COULEURS_NATIONALES = [ORANGE_MARQUE, BLANC_DRAPEAU, VERT_MARQUE] as const;
 
 const CLE = "sigrh_couleurs";
 const HEX = /^#[0-9a-f]{6}$/i;
 const ENCRE_CLAIRE = "#FFFFFF";
-const ENCRE_SOMBRE = "#0B1416";
+const ENCRE_SOMBRE = "#1A1C19";
+const ENCRE_ORANGE = "#5F2C00";
 
 let courantes: Couleurs = COULEURS_DEFAUT;
 const abonnes = new Set<() => void>();
@@ -40,163 +51,88 @@ export function contraste(a: string, b: string): number {
   return (claire + 0.05) / (sombre + 0.05);
 }
 
-/** Encre lisible sur la couleur donnée : blanc ou presque noir, selon le meilleur contraste. */
+/** Encre sur un fond. Le blanc ne tient pas sur l'orange vif : l'encre sombre est alors posée. */
 export function encreSur(fond: string): string {
+  const teinte = fond.toUpperCase();
+  if (teinte === VERT_MARQUE && contraste(fond, ENCRE_CLAIRE) >= 3) return ENCRE_CLAIRE;
   return contraste(fond, ENCRE_CLAIRE) >= contraste(fond, ENCRE_SOMBRE) ? ENCRE_CLAIRE : ENCRE_SOMBRE;
 }
 
-/** Mélange sRGB de deux couleurs : part = 0 rend a, part = 1 rend b. */
-export function melanger(a: string, b: string, part: number): string {
-  const [ra, ga, ba] = rgb(a);
-  const [rb, gb, bb] = rgb(b);
-  const canal = (x: number, y: number) => Math.round(x + (y - x) * part).toString(16).padStart(2, "0");
-  return `#${canal(ra, rb)}${canal(ga, gb)}${canal(ba, bb)}`.toUpperCase();
-}
-
-/* ---- Lisibilité garantie ----
-   Les deux teintes choisies dans Paramètres peuvent être n'importe lesquelles. Les jetons qui portent du
-   texte (ou qui servent de fond à du texte) sont donc recalculés ici avec un contraste vérifié, au lieu
-   de rester de simples mélanges CSS : un jaune ou un blanc choisi comme couleur principale ne rend plus
-   les titres, les liens ni les boutons illisibles. Les teintes déjà assez foncées ne bougent pas. */
-const SURFACE_TEXTE = "#E8ECED";
-const SURFACE_PIRE = "#D1D8D9";
-const BLANC = "#FFFFFF";
-const NOIR = "#000000";
-
-/** Part minimale de `vers` à mélanger dans `couleur` pour atteindre le contraste demandé contre `fond`. */
-function rapprocher(couleur: string, vers: string, fond: string, ratio: number): string {
-  if (contraste(couleur, fond) >= ratio) return couleur;
-  if (contraste(vers, fond) < ratio) return vers;
-  let bas = 0;
-  let haut = 1;
-  for (let tour = 0; tour < 14; tour += 1) {
-    const milieu = (bas + haut) / 2;
-    if (contraste(melanger(couleur, vers, milieu), fond) >= ratio) haut = milieu;
-    else bas = milieu;
-  }
-  return melanger(couleur, vers, haut);
-}
-
-/** Assombrit la couleur jusqu'à ce qu'elle se lise sur `fond` (texte, lien, bouton plein). */
-function assombrir(couleur: string, fond: string, ratio: number): string {
-  return rapprocher(couleur, NOIR, fond, ratio);
-}
-
-/** Encre qui se lit sur `fond` : la teinte préférée si elle suffit, sinon poussée vers le blanc ou le noir. */
-function encre(fond: string, preferee: string, ratio: number): string {
-  if (contraste(preferee, fond) >= ratio) return preferee;
-  return rapprocher(preferee, contraste(fond, BLANC) >= contraste(fond, ENCRE_SOMBRE) ? BLANC : NOIR, fond, ratio);
-}
-
-/** Couleur principale réellement employée par l'interface : celle choisie, assombrie si elle ne se lit pas. */
-export function principaleEffective(principale: string): string {
-  return couleurValide(principale) ? assombrir(principale.toUpperCase(), SURFACE_TEXTE, 5) : principale;
-}
-
-/** Vrai quand la couleur principale choisie doit être assombrie pour rester lisible. */
-export function principaleAjustee(principale: string): boolean {
-  return couleurValide(principale) && principaleEffective(principale) !== principale.toUpperCase();
-}
-
-/** Jetons de couleur à contraste vérifié, dérivés des deux teintes de la marque. */
-export function paletteLisible({ principale, accent }: Couleurs): Record<string, string> {
-  const p = principaleEffective(principale);
-  const surP = encreSur(p);
-  const sombre = melanger(p, NOIR, 0.2);
-
-  // Survol des boutons pleins : reste assez foncé pour porter l'encre claire.
-  const pc = assombrir(melanger(p, accent, 0.18), BLANC, 4.7);
-  const s = assombrir(melanger(p, accent, 0.25), SURFACE_TEXTE, 4.5);
-  const t = assombrir(melanger(p, accent, 0.35), SURFACE_TEXTE, 4.5);
-  const tc = melanger(accent, BLANC, 0.3);
-  const pf = melanger(accent, BLANC, 0.55);
-  const pfd = melanger(accent, BLANC, 0.3);
-  const sf = melanger(accent, BLANC, 0.7);
-  const sfd = melanger(accent, BLANC, 0.4);
-  const tf = melanger(accent, BLANC, 0.75);
-  const tfd = melanger(accent, BLANC, 0.55);
-  const sv = melanger(accent, "#F3F5F6", 0.7);
-  const inverse = sombre;
-
-  // Texte courant : la teinte de marque, assez sombre pour tenir sur toutes les surfaces claires.
-  const surface = assombrir(melanger(principale, "#101414", 0.55), SURFACE_PIRE, 9);
-  const surfaceVariante = assombrir(assombrir(melanger(principale, "#4A5254", 0.65), SURFACE_PIRE, 5), sv, 5);
-  const surFixe = encre(pf, sombre, 7);
-  const surFixeVariante = encre(pf, p, 4.5);
-
+/** Jetons de l'interface, les mêmes que la feuille de style : la pose au démarrage ne les réécrit pas autrement. */
+export function paletteLisible(_couleurs: Couleurs): Record<string, string> {
   return {
-    "--color-primary": p,
-    "--color-on-primary": surP,
-    "--color-primary-container": pc,
-    "--color-on-primary-container": encre(pc, melanger(accent, surP, 0.6), 4.5),
-    "--color-inverse-primary": encre(inverse, accent, 4.5),
-    "--color-primary-fixed": pf,
-    "--color-primary-fixed-dim": pfd,
-    "--color-on-primary-fixed": surFixe,
-    "--color-on-primary-fixed-variant": surFixeVariante,
-    "--color-secondary": s,
-    "--color-on-secondary": encreSur(s),
-    "--color-secondary-container": accent,
-    "--color-on-secondary-container": encreSur(accent),
-    "--color-secondary-fixed": sf,
-    "--color-secondary-fixed-dim": sfd,
-    "--color-on-secondary-fixed": encre(sf, sombre, 7),
-    "--color-on-secondary-fixed-variant": encre(sf, p, 4.5),
-    "--color-tertiary": t,
-    "--color-on-tertiary": encreSur(t),
-    "--color-tertiary-container": tc,
-    "--color-on-tertiary-container": encre(tc, sombre, 7),
-    "--color-tertiary-fixed": tf,
-    "--color-tertiary-fixed-dim": tfd,
-    "--color-on-tertiary-fixed": encre(tf, sombre, 7),
-    "--color-on-tertiary-fixed-variant": encre(tf, p, 4.5),
-    "--color-surface-tint": s,
-    "--color-surface-variant": sv,
-    "--color-on-surface": surface,
-    "--color-on-surface-variant": surfaceVariante,
-    "--color-on-background": surface,
-    "--color-outline": assombrir(melanger(principale, "#7A8486", 0.65), "#F0F3F4", 3),
-    "--color-inverse-surface": inverse,
-    "--color-inverse-on-surface": encre(inverse, melanger(accent, BLANC, 0.6), 7),
+    "--color-primary": ORANGE_MARQUE,
+    "--color-on-primary": ENCRE_CLAIRE,
+    "--color-primary-container": ORANGE_MARQUE,
+    "--color-on-primary-container": ENCRE_CLAIRE,
+    "--color-inverse-primary": "#FFB068",
+    "--color-primary-fixed": "#FFE8D4",
+    "--color-primary-fixed-dim": "#FFD7B0",
+    "--color-on-primary-fixed": ENCRE_ORANGE,
+    "--color-on-primary-fixed-variant": ENCRE_ORANGE,
+    "--color-secondary": VERT_MARQUE,
+    "--color-on-secondary": ENCRE_SOMBRE,
+    "--color-secondary-container": "#C8E8D4",
+    "--color-on-secondary-container": VERT_ENCRE,
+    "--color-secondary-fixed": "#E5F6EC",
+    "--color-secondary-fixed-dim": "#C8E8D4",
+    "--color-on-secondary-fixed": VERT_ENCRE,
+    "--color-on-secondary-fixed-variant": "#034024",
+    "--color-tertiary": ORANGE_ENCRE,
+    "--color-on-tertiary": ENCRE_CLAIRE,
+    "--color-tertiary-container": "#FFE8D4",
+    "--color-on-tertiary-container": ENCRE_ORANGE,
+    "--color-tertiary-fixed": "#FFE8D4",
+    "--color-tertiary-fixed-dim": "#FFD7B0",
+    "--color-on-tertiary-fixed": ENCRE_ORANGE,
+    "--color-on-tertiary-fixed-variant": ENCRE_ORANGE,
+    "--color-surface": "#FFFFFF",
+    "--color-surface-dim": "#E6E1D8",
+    "--color-surface-bright": "#FFFFFF",
+    "--color-surface-container-lowest": "#FFFFFF",
+    "--color-surface-container-low": "#F4F1EC",
+    "--color-surface-container": "#F3F1EC",
+    "--color-surface-container-high": "#E8E8E3",
+    "--color-surface-container-highest": "#E0DDD6",
+    "--color-surface-variant": "#F4F1EC",
+    "--color-surface-tint": ORANGE_MARQUE,
+    "--color-background": CREME,
+    "--color-on-surface": ENCRE_SOMBRE,
+    "--color-on-surface-variant": "#574235",
+    "--color-on-background": ENCRE_SOMBRE,
+    "--color-outline": "#8B7263",
+    "--color-outline-variant": "#DEC1AF",
+    "--color-inverse-surface": "#1F1207",
+    "--color-inverse-on-surface": "#F4EFE8",
+    "--color-hairline": "#E4D5C8",
+    "--color-attention": "#C96A00",
+    "--color-succes": VERT_MARQUE,
+    "--color-succes-container": "#E5F6EC",
+    "--color-info": "#0B5CAD",
+    "--color-info-container": "#D6E6F8",
+    "--color-error": "#BA1A1A",
+    "--color-on-error": ENCRE_CLAIRE,
+    "--color-error-container": "#FFDAD6",
+    "--color-on-error-container": "#93000A",
+    "--on-brand-1": ENCRE_CLAIRE,
+    "--on-brand-2": ENCRE_SOMBRE,
+    "--brand-1": ORANGE_MARQUE,
+    "--brand-2": VERT_MARQUE,
   };
 }
 
-export function appliquerCouleurs(couleurs: Couleurs) {
-  const valides = couleurValide(couleurs.principale) && couleurValide(couleurs.accent) ? couleurs : COULEURS_DEFAUT;
+export function appliquerCouleurs(_couleurs: Couleurs) {
   const racine = document.documentElement.style;
-  const effective = principaleEffective(valides.principale);
-  racine.setProperty("--brand-1", effective);
-  racine.setProperty("--brand-2", valides.accent);
-  racine.setProperty("--on-brand-1", encreSur(effective));
-  racine.setProperty("--on-brand-2", encreSur(valides.accent));
-  for (const [nom, valeur] of Object.entries(paletteLisible(valides))) racine.setProperty(nom, valeur);
-  if (valides.principale !== courantes.principale || valides.accent !== courantes.accent) {
-    courantes = valides;
+  for (const [nom, valeur] of Object.entries(paletteLisible(COULEURS_DEFAUT))) racine.setProperty(nom, valeur);
+  if (COULEURS_DEFAUT.principale !== courantes.principale || COULEURS_DEFAUT.accent !== courantes.accent) {
+    courantes = COULEURS_DEFAUT;
     abonnes.forEach((abonne) => abonne());
   }
 }
 
-/** Dernières couleurs connues, appliquées avant le premier rendu pour éviter un flash. */
+/** Palette figée, posée avant le premier rendu. Les anciennes couleurs mémorisées ne sont plus relues. */
 export function appliquerCouleursMemorisees() {
-  try {
-    const brut = window.localStorage.getItem(CLE);
-    const lues = brut ? (JSON.parse(brut) as Partial<Couleurs>) : null;
-    if (lues && typeof lues.principale === "string" && typeof lues.accent === "string") {
-      appliquerCouleurs({ principale: lues.principale, accent: lues.accent });
-      return;
-    }
-  } catch {
-    // Stockage indisponible : la palette par défaut d'app.css s'applique.
-  }
   appliquerCouleurs(COULEURS_DEFAUT);
-}
-
-function memoriser(couleurs: Couleurs) {
-  try {
-    window.localStorage.setItem(CLE, JSON.stringify(couleurs));
-  } catch {
-    // Sans stockage, les couleurs sont relues au prochain chargement.
-  }
 }
 
 export function couleursCourantes(): Couleurs {
@@ -213,28 +149,20 @@ export function useCouleurs(): Couleurs {
   );
 }
 
-export const CLE_COULEURS = ["couleurs"] as const;
-
-export function useCouleursEnregistrees() {
-  return useQuery({
-    queryKey: CLE_COULEURS,
-    queryFn: () => api<Couleurs>("/api/v1/public/couleurs/"),
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
-/** Applique les couleurs enregistrées du ministère, sur le portail comme dans l'application. */
+/** Pose la palette figée et retire une ancienne couleur mémorisée dans le navigateur. */
 export function CouleursApplication() {
-  const { data } = useCouleursEnregistrees();
   useEffect(() => {
-    if (!data) return;
-    appliquerCouleurs(data);
-    memoriser(data);
-  }, [data]);
+    appliquerCouleurs(COULEURS_DEFAUT);
+    try {
+      window.localStorage.removeItem(CLE);
+    } catch {
+      // Stockage indisponible : la palette figée reste celle du premier rendu.
+    }
+  }, []);
   return null;
 }
 
-/** Suite de teintes pour les graphiques : de la couleur principale vers l'accent, assez soutenues pour un fond clair. */
-export function paletteGraphique({ principale, accent }: Couleurs): string[] {
-  return [0, 0.45, 0.7, 0.2, 0.82, 0.32, 0.58].map((part) => melanger(principale, accent, part));
+/** Séries des graphiques : orange et vert du drapeau, puis leurs tons de soutien. */
+export function paletteGraphique(_couleurs: Couleurs): string[] {
+  return [ORANGE_MARQUE, VERT_MARQUE, ORANGE_ENCRE, "#04532A", "#0B5CAD", "#C96A00", ENCRE_ORANGE];
 }

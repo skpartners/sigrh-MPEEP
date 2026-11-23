@@ -35,6 +35,7 @@ import {
   type ResultatTcd,
   type SourceCatalogue,
 } from "./moteur";
+import { AgentsGraphique } from "./AgentsGraphique";
 import { VoletChamps, type ActionsVolet } from "./VoletChamps";
 import { Select } from "../../ui/Select";
 
@@ -717,6 +718,7 @@ function Deroulant({ libelle, icone, children }: { libelle: string; icone: strin
 
 /** Jeux de couleurs prêts à l'emploi, tous distinguables d'un coup d'œil (et par les daltoniens pour le premier). */
 const PALETTES = [
+  { nom: "Marque", couleurs: ["#FF8200", "#009A44", "#B95E00", "#04532A"] },
   { nom: "Contrastée", couleurs: ["#2563EB", "#F59E0B", "#16A34A", "#DC2626", "#9333EA", "#0891B2", "#DB2777", "#65A30D"] },
   { nom: "Sobre", couleurs: ["#0F766E", "#B45309", "#1D4ED8", "#9F1239", "#4D7C0F", "#6D28D9", "#0369A1", "#A16207"] },
   { nom: "Pastel", couleurs: ["#93C5FD", "#FCD34D", "#86EFAC", "#FCA5A5", "#C4B5FD", "#67E8F9", "#F9A8D4", "#BEF264"] },
@@ -752,6 +754,8 @@ function PanneauGraphique({ feuille, resultat, source, modifier }: {
   const palette = paletteGraphique(theme);
   const couleurDe = (rang: number) => reglages.couleurs[rang] ?? palette[rang % palette.length];
   const [couleursOuvertes, setCouleursOuvertes] = useState(false);
+  const [liste, setListe] = useState<string[] | null>(null);
+  const cheminVisible = forage ? focus : [];
   const colorier = (rang: number, valeur: string) => {
     const base = elements.map((_, i) => couleurDe(i));
     base[rang] = valeur.toUpperCase();
@@ -792,6 +796,9 @@ function PanneauGraphique({ feuille, resultat, source, modifier }: {
           <button type="button" className={bascule(reglages.inverser)} aria-pressed={reglages.inverser} title="Intervertir lignes et colonnes" aria-label="Intervertir lignes et colonnes" onClick={() => regler({ inverser: !reglages.inverser })}>
             <Icone nom="swap_horiz" />
           </button>
+          <button type="button" className={BOUTON_SECONDAIRE} title="Noms des agents représentés par le graphique" onClick={() => setListe(cheminVisible)}>
+            <Icone nom="group" className="text-lg" />Agents
+          </button>
           <button type="button" className={bascule(false)} title="Masquer le graphique" aria-label="Masquer le graphique" onClick={() => regler({ visible: false })}>
             <Icone nom="visibility_off" />
           </button>
@@ -827,7 +834,7 @@ function PanneauGraphique({ feuille, resultat, source, modifier }: {
             </button>
           </span>
           <p className="basis-full font-body-sm text-body-sm text-on-surface-variant">
-            {niveauAffiche < profondeur - 1 ? "Cliquez sur une barre ou une part pour descendre au niveau suivant." : "Dernier niveau de la hiérarchie."}
+            {niveauAffiche < profondeur - 1 ? "Cliquez sur une barre ou une part pour descendre au niveau suivant." : "Cliquez sur une barre ou une part pour voir les agents de cette partie."}
           </p>
         </div>
       ) : null}
@@ -869,7 +876,30 @@ function PanneauGraphique({ feuille, resultat, source, modifier }: {
       {circulaire && series.length > 1 && (
         <p className="mt-1 text-center font-body-sm text-body-sm text-on-surface-variant">Ce graphique montre la série « {series[series.length - 1]?.nom} ». Intervertissez lignes et colonnes pour changer de série.</p>
       )}
-      <Toile forme={reglages.forme} series={series} etiquettes={reglages.etiquettes} legende={reglages.legende} hauteur={360} titre={titre} couleurs={reglages.couleurs} onSelection={forage && niveauAffiche < profondeur - 1 ? descendre : undefined} />
+      {!forage ? (
+        <p className="mt-3 text-center font-body-sm text-body-sm text-on-surface-variant">Cliquez sur une barre ou une part pour afficher les agents concernés.</p>
+      ) : null}
+      <Toile
+        forme={reglages.forme}
+        series={series}
+        etiquettes={reglages.etiquettes}
+        legende={reglages.legende}
+        hauteur={360}
+        titre={titre}
+        couleurs={reglages.couleurs}
+        onSelection={(libelle) => {
+          if (forage && niveauAffiche < profondeur - 1) {
+            descendre(libelle);
+            return;
+          }
+          const cle = cles[categories.indexOf(libelle)];
+          const ligne = cle ? resultat.lignes.find((item) => item.noeud.cle === cle) : undefined;
+          setListe(ligne?.noeud.chemin ?? cheminVisible);
+        }}
+      />
+      {liste ? (
+        <AgentsGraphique config={feuille.config} titre={titre} chemin={liste} axes={feuille.config.lignes} onClose={() => setListe(null)} />
+      ) : null}
     </section>
   );
 }

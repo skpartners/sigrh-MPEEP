@@ -292,7 +292,7 @@ def tableau(feuille, entetes: list[str], lignes: list[list[str]], largeurs: list
     resultat = Table(donnees, colWidths=colonnes, repeatRows=1)
     resultat.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), VERT),
-        ("TEXTCOLOR", (0, 0), (-1, 0), FOND_VERT),
+        ("TEXTCOLOR", (0, 0), (-1, 0), white),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 1.6 * mm),
         ("RIGHTPADDING", (0, 0), (-1, -1), 1.4 * mm),

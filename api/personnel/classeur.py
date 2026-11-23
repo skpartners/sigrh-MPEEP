@@ -7,6 +7,12 @@ from decimal import Decimal
 
 _NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
+# Bandeau institutionnel : orange, blanc et vert du drapeau. L'encre sur l'orange est noire, sur le vert elle est blanche.
+_BANDEAU = 4
+_REPUBLIQUE = "RÉPUBLIQUE DE CÔTE D'IVOIRE"
+_DEVISE = "Union – Discipline – Travail"
+_MINISTERE = "MINISTÈRE DU PORTEFEUILLE DE L'ÉTAT ET DES ENTREPRISES PUBLIQUES"
+
 
 def habiller(feuilles: list[dict]) -> bytes:
     rendus = {}
@@ -23,37 +29,54 @@ def _feuille(feuille: dict, *, premiere: bool) -> str:
     largeur = max((len(ligne) for ligne in lignes), default=len(entete))
     largeur = max(largeur, 1)
     entete = _pad(entete, largeur)
-    onglet = feuille.get("onglet") or "FF004428"
-    derniere = _lettre(largeur)
+    onglet = feuille.get("onglet") or "FFFF8200"
 
     colonnes = []
     for indice in range(largeur):
         valeurs = [ligne[indice] if indice < len(ligne) else "" for ligne in corps]
         colonnes.append(_largeur(entete[indice], valeurs))
+    from .logos_classeur import couvrir
 
+    colonnes = [int(valeur) if float(valeur).is_integer() else valeur for valeur in couvrir(colonnes)]
+    largeur_entete = len(colonnes)
+    derniere = _lettre(largeur)
+    derniere_entete = _lettre(largeur_entete)
+
+    titre = 1 + _BANDEAU
+    notice = 3 + _BANDEAU
+    entete_rang = 4 + _BANDEAU
+    donnees = 5 + _BANDEAU
     lignes_xml = [
-        _ligne(1, 28, [_texte("A", 1, feuille["titre"], 1)]),
-        _ligne(2, 18, [_texte("A", 2, feuille["sous_titre"], 2)]),
-        _ligne(3, _hauteur(feuille["notice"], sum(colonnes), plancher=18), [_texte("A", 3, feuille["notice"], 3)]),
-        _ligne(4, _hauteur_ligne(entete, colonnes, plancher=18), [_texte(_lettre(i + 1), 4, _afficher(cellule), 4) for i, cellule in enumerate(entete)]),
+        *_bandeau(largeur_entete),
+        _ligne(titre, 28, [_texte("A", titre, feuille["titre"], 1)]),
+        _ligne(titre + 1, 18, [_texte("A", titre + 1, feuille["sous_titre"], 2)]),
+        _ligne(notice, _hauteur(feuille["notice"], sum(colonnes[:largeur]), plancher=18), [_texte("A", notice, feuille["notice"], 3)]),
+        _ligne(entete_rang, _hauteur_ligne(entete, colonnes, plancher=18), [_texte(_lettre(i + 1), entete_rang, _afficher(cellule), 4) for i, cellule in enumerate(entete)]),
     ]
-    for rang, ligne in enumerate(corps, start=5):
-        alterne = (rang - 5) % 2 == 1
+    for rang, ligne in enumerate(corps, start=donnees):
+        alterne = (rang - donnees) % 2 == 1
         lignes_xml.append(_ligne(rang, _hauteur_ligne(_pad(ligne, largeur), colonnes, plancher=18), _cellules(ligne, rang, largeur, alterne)))
-    depart = 5 + len(corps)
+    depart = donnees + len(corps)
     for rang in range(depart, depart + saisies):
-        alterne = (rang - 5) % 2 == 1
+        alterne = (rang - donnees) % 2 == 1
         lignes_xml.append(_ligne(rang, 18, _cellules([""] * largeur, rang, largeur, alterne)))
 
-    fin = max(4, depart + saisies - 1)
+    fin = max(entete_rang, depart + saisies - 1)
     cols = "".join(
         f'<col min="{i}" max="{i}" width="{taille}" customWidth="1"/>' for i, taille in enumerate(colonnes, start=1)
     )
     vue = '<sheetView workbookViewId="0"'
     if premiere:
         vue += ' tabSelected="1"'
-    vue += '><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView>'
-    fusion = f'<mergeCells count="3"><mergeCell ref="A1:{derniere}1"/><mergeCell ref="A2:{derniere}2"/><mergeCell ref="A3:{derniere}3"/></mergeCells>'
+    vue += f'><pane ySplit="{entete_rang}" topLeftCell="A{donnees}" activePane="bottomLeft" state="frozen"/></sheetView>'
+    fusion = (
+        '<mergeCells count="6">'
+        f'<mergeCell ref="A1:{derniere_entete}1"/><mergeCell ref="A2:{derniere_entete}2"/><mergeCell ref="A3:{derniere_entete}3"/>'
+        f'<mergeCell ref="A{titre}:{derniere}{titre}"/>'
+        f'<mergeCell ref="A{titre + 1}:{derniere}{titre + 1}"/>'
+        f'<mergeCell ref="A{notice}:{derniere}{notice}"/>'
+        "</mergeCells>"
+    )
     page = '<pageSetup paperSize="9" fitToWidth="1" fitToHeight="0"'
     if feuille.get("paysage"):
         page += ' orientation="landscape"'
@@ -64,11 +87,38 @@ def _feuille(feuille: dict, *, premiere: bool) -> str:
         f'<sheetPr><tabColor rgb="{onglet}"/><pageSetUpPr fitToPage="1"/></sheetPr>'
         f"<sheetViews>{vue}</sheetViews>"
         f"<cols>{cols}</cols><sheetData>{''.join(lignes_xml)}</sheetData>"
-        f'<autoFilter ref="A4:{derniere}{fin}"/>'
+        f'<autoFilter ref="A{entete_rang}:{derniere}{fin}"/>'
         f"{fusion}"
         '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'
         f"{page}</worksheet>"
     )
+
+
+def _bandeau(largeur: int) -> list[str]:
+    """République, devise, ministère, puis le liseré orange, blanc et vert."""
+
+    def pleine(rang: int, hauteur: int, texte: str, style: int) -> str:
+        cellules = [_texte("A", rang, texte, style)]
+        cellules += [_texte(_lettre(i), rang, "", style) for i in range(2, largeur + 1)]
+        return _ligne(rang, hauteur, cellules)
+
+    return [
+        pleine(1, 22, _REPUBLIQUE, 11),
+        pleine(2, 16, _DEVISE, 12),
+        pleine(3, 20, _MINISTERE, 13),
+        _ligne(4, 8, [_texte(_lettre(i + 1), 4, "", _style_drapeau(i, largeur)) for i in range(largeur)]),
+    ]
+
+
+def _style_drapeau(indice: int, largeur: int) -> int:
+    if largeur <= 3:
+        return 14 + min(indice, 2)
+    part = largeur // 3
+    if indice < part:
+        return 14
+    if indice < part * 2:
+        return 15
+    return 16
 
 
 def _cellules(ligne: list, rang: int, largeur: int, alterne: bool) -> list[str]:
@@ -223,6 +273,9 @@ def _styles() -> str:
         fonte(10, italique=True, couleur="FF0B1C30"),
         fonte(10, gras=True, couleur="FFFFFFFF"),
         fonte(10),
+        fonte(16, gras=True, couleur="FFFFFFFF"),
+        fonte(11, italique=True, couleur="FFFF8200"),
+        fonte(12, gras=True, couleur="FFFFFFFF"),
     ])
 
     def aplat(couleur):
@@ -231,13 +284,14 @@ def _styles() -> str:
     fills = (
         '<fill><patternFill patternType="none"/></fill>'
         '<fill><patternFill patternType="gray125"/></fill>'
-        + aplat("FF004428") + aplat("FF0A5E3A") + aplat("FFE7F6EE") + aplat("FFF7FBFA")
+        + aplat("FF009A44") + aplat("FF009A44") + aplat("FFFFFFFF") + aplat("FFF5F7F7")
+        + aplat("FFFF8200") + aplat("FFFFFFFF") + aplat("FFFF8200") + aplat("FF009A44")
     )
     trait = (
-        '<left style="thin"><color rgb="FFD5E5DC"/></left>'
-        '<right style="thin"><color rgb="FFD5E5DC"/></right>'
-        '<top style="thin"><color rgb="FFD5E5DC"/></top>'
-        '<bottom style="thin"><color rgb="FFD5E5DC"/></bottom>'
+        '<left style="thin"><color rgb="FFCCD3D5"/></left>'
+        '<right style="thin"><color rgb="FFCCD3D5"/></right>'
+        '<top style="thin"><color rgb="FFCCD3D5"/></top>'
+        '<bottom style="thin"><color rgb="FFCCD3D5"/></bottom>'
     )
     borders = f"<border/>{''.join(f'<border>{trait}</border>' for _ in range(2))}"
 
@@ -261,6 +315,12 @@ def _styles() -> str:
         xf(5, 5, 1, "right", num="164"),
         xf(5, 0, 1, "right", num="165"),
         xf(5, 5, 1, "right", num="165"),
+        xf(6, 6, horizontal="center"),
+        xf(7, 7, horizontal="center"),
+        xf(8, 2, horizontal="center"),
+        xf(5, 8),
+        xf(5, 7),
+        xf(5, 9),
     ])
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -269,18 +329,21 @@ def _styles() -> str:
         '<numFmt numFmtId="164" formatCode="#,##0"/>'
         '<numFmt numFmtId="165" formatCode="#,##0.00"/>'
         "</numFmts>"
-        f'<fonts count="6">{fonts}</fonts>'
-        f'<fills count="6">{fills}</fills>'
+        f'<fonts count="9">{fonts}</fonts>'
+        f'<fills count="10">{fills}</fills>'
         f'<borders count="3">{borders}</borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        f'<cellXfs count="11">{xfs}</cellXfs>'
+        f'<cellXfs count="17">{xfs}</cellXfs>'
         "</styleSheet>"
     )
 
 
-def _zipper(fichiers: dict[str, str]) -> bytes:
+def _zipper(fichiers: dict[str, str | bytes]) -> bytes:
+    from .logos_classeur import poser_logos
+
+    poser_logos(fichiers)
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for nom, contenu in fichiers.items():
-            archive.writestr(nom, contenu.encode("utf-8"))
+            archive.writestr(nom, contenu if isinstance(contenu, bytes) else contenu.encode("utf-8"))
     return tampon.getvalue()

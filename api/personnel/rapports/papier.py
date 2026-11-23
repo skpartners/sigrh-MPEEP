@@ -40,12 +40,18 @@ GABARITS = {
     "pilotage": {"pagesize": A4, "marge_x": 16 * mm, "marge_haut": 28 * mm, "marge_bas": 16 * mm},
 }
 
-VERT = Color(0, 68 / 255, 40 / 255)
-VERT_DOUX = Color(10 / 255, 94 / 255, 58 / 255)
-VERT_DRAPEAU = Color(0, 154 / 255, 68 / 255)
-ORANGE = Color(158 / 255, 67 / 255, 0)
+# Drapeau : orange Pantone 151 C (#FF8200), blanc, vert Pantone 347 C (#009A44).
+# L'encre des titres est la même teinte, assez sombre pour un corps sur blanc.
 ORANGE_DRAPEAU = Color(1, 130 / 255, 0)
+VERT_DRAPEAU = Color(0, 154 / 255, 68 / 255)
+ORANGE = ORANGE_DRAPEAU
+VERT = VERT_DRAPEAU
+ORANGE_ENCRE = Color(185 / 255, 94 / 255, 0)
+VERT_ENCRE = Color(4 / 255, 83 / 255, 42 / 255)
+VERT_DOUX = VERT_ENCRE
 ENCRE = Color(11 / 255, 28 / 255, 48 / 255)
+ENCRE_SUR_ORANGE = Color(26 / 255, 28 / 255, 25 / 255)
+ENCRE_SUR_VERT = ENCRE_SUR_ORANGE
 ENCRE_DOUCE = Color(63 / 255, 73 / 255, 66 / 255)
 FILET = Color(197 / 255, 208 / 255, 200 / 255)
 FOND_VERT = Color(244 / 255, 248 / 255, 245 / 255)
@@ -80,7 +86,7 @@ def styles() -> dict[str, ParagraphStyle]:
     base = dict(fontName="Times-Roman", textColor=ENCRE)
     return {
         "republique": ParagraphStyle(
-            "republique", fontName="Times-Bold", fontSize=11, leading=13, textColor=VERT,
+            "republique", fontName="Times-Bold", fontSize=11, leading=13, textColor=VERT_ENCRE,
         ),
         "devise": ParagraphStyle(
             "devise", fontName="Times-Italic", fontSize=8, leading=10, textColor=ENCRE_DOUCE,
@@ -95,11 +101,11 @@ def styles() -> dict[str, ParagraphStyle]:
             "lieu", fontName="Times-Italic", fontSize=10, leading=13, textColor=ENCRE, alignment=TA_RIGHT,
         ),
         "kicker": ParagraphStyle(
-            "kicker", fontName="Times-Bold", fontSize=8, leading=10, textColor=ORANGE,
+            "kicker", fontName="Times-Bold", fontSize=8, leading=10, textColor=ORANGE_ENCRE,
             alignment=TA_CENTER,
         ),
         "titre": ParagraphStyle(
-            "titre", fontName="Times-Bold", fontSize=16, leading=18, textColor=VERT, alignment=TA_CENTER,
+            "titre", fontName="Times-Bold", fontSize=16, leading=18, textColor=VERT_ENCRE, alignment=TA_CENTER,
         ),
         "sous_titre": ParagraphStyle(
             "sous_titre", fontName="Times-Italic", fontSize=10, leading=13, textColor=ENCRE_DOUCE, alignment=TA_CENTER,
@@ -108,7 +114,7 @@ def styles() -> dict[str, ParagraphStyle]:
             "sous_titre_gauche", fontName="Times-Italic", fontSize=10, leading=13, textColor=ENCRE_DOUCE, alignment=TA_LEFT,
         ),
         "centre_vert": ParagraphStyle(
-            "centre_vert", fontName="Times-Bold", fontSize=11, leading=13, textColor=VERT, alignment=TA_CENTER,
+            "centre_vert", fontName="Times-Bold", fontSize=11, leading=13, textColor=VERT_ENCRE, alignment=TA_CENTER,
         ),
         "centre_ministere": ParagraphStyle(
             "centre_ministere", fontName="Times-Bold", fontSize=8, leading=10.5, textColor=ENCRE, alignment=TA_CENTER,
@@ -120,19 +126,19 @@ def styles() -> dict[str, ParagraphStyle]:
             "centre_italic", fontName="Times-Italic", fontSize=8, leading=10.5, textColor=ENCRE_DOUCE, alignment=TA_CENTER,
         ),
         "centre_titre": ParagraphStyle(
-            "centre_titre", fontName="Times-Bold", fontSize=16, leading=19, textColor=VERT, alignment=TA_CENTER,
+            "centre_titre", fontName="Times-Bold", fontSize=16, leading=19, textColor=VERT_ENCRE, alignment=TA_CENTER,
         ),
         "titre_gauche": ParagraphStyle(
-            "titre_gauche", fontName="Times-Bold", fontSize=15, leading=18, textColor=VERT, alignment=TA_LEFT,
+            "titre_gauche", fontName="Times-Bold", fontSize=15, leading=18, textColor=VERT_ENCRE, alignment=TA_LEFT,
         ),
         "kicker_gauche": ParagraphStyle(
-            "kicker_gauche", fontName="Times-Bold", fontSize=8, leading=10, textColor=ORANGE, alignment=TA_LEFT,
+            "kicker_gauche", fontName="Times-Bold", fontSize=8, leading=10, textColor=ORANGE_ENCRE, alignment=TA_LEFT,
         ),
         "reference": ParagraphStyle(
-            "reference", fontName="Times-Bold", fontSize=10, leading=13, textColor=VERT,
+            "reference", fontName="Times-Bold", fontSize=10, leading=13, textColor=VERT_ENCRE,
         ),
         "badge": ParagraphStyle(
-            "badge", fontName="Times-Bold", fontSize=7.5, leading=9, textColor=ORANGE, alignment=TA_CENTER,
+            "badge", fontName="Times-Bold", fontSize=7.5, leading=9, textColor=ORANGE_ENCRE, alignment=TA_CENTER,
         ),
         "corps": ParagraphStyle("corps", **base, fontSize=10, leading=13.2, alignment=TA_JUSTIFY),
         "label": ParagraphStyle(
@@ -143,10 +149,10 @@ def styles() -> dict[str, ParagraphStyle]:
             "valeur_forte", fontName="Times-Bold", fontSize=11, leading=14, textColor=ENCRE,
         ),
         "section": ParagraphStyle(
-            "section", fontName="Times-Bold", fontSize=9, leading=12, textColor=VERT,
+            "section", fontName="Times-Bold", fontSize=9, leading=12, textColor=VERT_ENCRE,
         ),
         "appel_titre": ParagraphStyle(
-            "appel_titre", fontName="Times-Bold", fontSize=9, leading=12, textColor=ORANGE,
+            "appel_titre", fontName="Times-Bold", fontSize=9, leading=12, textColor=ORANGE_ENCRE,
         ),
         "appel": ParagraphStyle("appel", **base, fontSize=9.5, leading=12.5, alignment=TA_JUSTIFY),
         "signature_date": ParagraphStyle(
@@ -156,7 +162,7 @@ def styles() -> dict[str, ParagraphStyle]:
             "signature", fontName="Times-Roman", fontSize=10, leading=13, alignment=TA_RIGHT, textColor=ENCRE,
         ),
         "signature_forte": ParagraphStyle(
-            "signature_forte", fontName="Times-Bold", fontSize=10, leading=13, alignment=TA_RIGHT, textColor=VERT,
+            "signature_forte", fontName="Times-Bold", fontSize=10, leading=13, alignment=TA_RIGHT, textColor=VERT_ENCRE,
         ),
         "pied": ParagraphStyle(
             "pied", fontName="Times-Roman", fontSize=7.5, leading=9, textColor=ENCRE_DOUCE,
@@ -305,17 +311,17 @@ def _dessiner_page(canvas, doc) -> None:
         canvas.setLineWidth(0.45)
         canvas.rect(inset + 1.5 * mm, inset + 1.5 * mm, largeur_page - 2 * inset - 3 * mm, hauteur - 2 * inset - 3 * mm, stroke=1, fill=0)
     elif gabarit == "bulletin":
-        _bandeau(canvas, doc, VERT, ORANGE_DRAPEAU)
+        _bandeau(canvas, doc, VERT, ORANGE_DRAPEAU, ENCRE_SUR_VERT)
     elif gabarit == "pilotage":
-        _bandeau(canvas, doc, VERT, ORANGE_DRAPEAU)
+        _bandeau(canvas, doc, VERT, ORANGE_DRAPEAU, ENCRE_SUR_VERT)
     elif gabarit == "social":
-        _bandeau(canvas, doc, ORANGE, VERT)
+        _bandeau(canvas, doc, ORANGE, VERT, ENCRE_SUR_ORANGE)
     elif gabarit == "plan":
-        _bandeau(canvas, doc, ORANGE_DRAPEAU, VERT, ENCRE)
+        _bandeau(canvas, doc, ORANGE_DRAPEAU, VERT, ENCRE_SUR_ORANGE)
     elif gabarit == "observatoire":
-        _bandeau(canvas, doc, VERT, white)
+        _bandeau(canvas, doc, VERT, white, ENCRE_SUR_VERT)
     elif gabarit == "assiduite":
-        _bandeau(canvas, doc, VERT_DOUX, ORANGE_DRAPEAU)
+        _bandeau(canvas, doc, VERT_DRAPEAU, ORANGE_DRAPEAU, ENCRE_SUR_VERT)
     elif gabarit == "releve":
         canvas.setFillColor(ORANGE_DRAPEAU)
         canvas.rect(0, hauteur - 2.2 * mm, largeur_page, 2.2 * mm, stroke=0, fill=1)
@@ -332,7 +338,7 @@ def _dessiner_page(canvas, doc) -> None:
         canvas.setFillColor(ORANGE_DRAPEAU)
         canvas.rect(7 * mm, 0, 1.2 * mm, hauteur, stroke=0, fill=1)
         canvas.saveState()
-        canvas.setFillColor(white)
+        canvas.setFillColor(ENCRE_SUR_VERT)
         canvas.setFont("Times-Bold", 8)
         canvas.translate(4.6 * mm, 16 * mm)
         canvas.rotate(90)

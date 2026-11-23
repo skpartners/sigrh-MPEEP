@@ -1,4 +1,4 @@
-import { couleursCourantes, encreSur, melanger, paletteGraphique } from "../../ui/Couleurs";
+import { couleursCourantes, encreSur, paletteGraphique } from "../../ui/Couleurs";
 import { colonne, nomFichierGraphique } from "../../ui/classeurGraphique";
 import { nomFeuille, plage, telechargerClasseur, type CelluleX, type FeuilleX, type LigneX, type StyleX } from "../../ui/classeurXlsx";
 import {
@@ -39,9 +39,9 @@ function teintes() {
   return {
     principale: fond,
     encre: encreSur(principale).replace("#", ""),
-    groupe: melanger(principale, "#FFFFFF", 0.9).replace("#", ""),
-    total: melanger(principale, "#FFFFFF", 0.8).replace("#", ""),
-    filtre: melanger(accent, "#FFFFFF", 0.55).replace("#", ""),
+    groupe: "FFFFFF",
+    total: accent.replace("#", ""),
+    filtre: "FFFFFF",
     palette: paletteGraphique(couleursCourantes()),
   };
 }

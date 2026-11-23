@@ -1,7 +1,8 @@
 import type { SerieGraphique } from "./Graphique";
+import { couvrirLargeurs } from "./logosClasseur";
 
-const PALETTE = ["004428", "0A5E3A", "9E4300", "495167", "8CD6A9", "FE7B28", "333A4F"];
-const ENCRE_CLAIRE = new Set(["8CD6A9", "FE7B28"]);
+const PALETTE = ["FF8200", "009A44", "B95E00", "04532A", "0B5CAD", "C96A00", "5F2C00"];
+/** L'orange et le vert portent une encre blanche. */
 
 type Cellule = string | number | null;
 type StyleCellule = number;
@@ -26,9 +27,13 @@ export type EntreeGraphique = {
 
 /** Classeur .xlsx des valeurs d'un graphique : feuille Guide puis feuille Données. */
 export function octetsClasseurGraphique(entree: EntreeGraphique): Uint8Array {
+  return zipper(fichiersGraphique(entree));
+}
+
+function fichiersGraphique(entree: EntreeGraphique): Record<string, string> {
   const titre = entree.titre.trim() || "Graphique";
   const colonnes = colonnesDonnees(entree.series);
-  return zipper({
+  return {
     "[Content_Types].xml": contentTypes(),
     "_rels/.rels": relsRacine(),
     "xl/workbook.xml": workbook(),
@@ -36,7 +41,7 @@ export function octetsClasseurGraphique(entree: EntreeGraphique): Uint8Array {
     "xl/styles.xml": styles(),
     "xl/worksheets/sheet1.xml": feuilleXml(feuilleGuide(titre, entree.detail?.trim() ?? "", entree.series, colonnes)),
     "xl/worksheets/sheet2.xml": feuilleXml(feuilleDonnees(colonnes)),
-  });
+  };
 }
 
 export function nomFichierGraphique(titre: string): string {
@@ -50,8 +55,11 @@ export function nomFichierGraphique(titre: string): string {
   return `${base || "graphique"}.xlsx`;
 }
 
-export function telechargerClasseurGraphique(entree: EntreeGraphique): void {
-  telechargerOctets(octetsClasseurGraphique(entree), nomFichierGraphique(entree.titre));
+export async function telechargerClasseurGraphique(entree: EntreeGraphique): Promise<void> {
+  const { poserLogos } = await import("./logosClasseur");
+  const fichiers = fichiersGraphique(entree);
+  await poserLogos(fichiers);
+  telechargerOctets(zipper(fichiers), nomFichierGraphique(entree.titre));
 }
 
 export type ColonneClasseur = {
@@ -72,7 +80,14 @@ export type EntreeTableau = {
 };
 
 /** Classeur .xlsx d'un tableau : feuille Guide puis feuille Données. */
-export function telechargerClasseurTableau(entree: EntreeTableau): void {
+export async function telechargerClasseurTableau(entree: EntreeTableau): Promise<void> {
+  const { poserLogos } = await import("./logosClasseur");
+  const fichiers = fichiersTableau(entree);
+  await poserLogos(fichiers);
+  telechargerOctets(zipper(fichiers), nomFichierGraphique(entree.titre.trim() || "Tableau"));
+}
+
+function fichiersTableau(entree: EntreeTableau): Record<string, string> {
   const titre = entree.titre.trim() || "Tableau";
   const colonnes = entree.colonnes.length ? entree.colonnes : [{ entete: "Libellé", texte: "Aucune colonne.", genre: "texte" as const }];
   const lignes = entree.lignes.map((ligne) => colonnes.map((_, index) => ligne[index] ?? null));
@@ -82,7 +97,7 @@ export function telechargerClasseurTableau(entree: EntreeTableau): void {
     { libelle: "Lignes", valeur: lignes.length },
     ...(entree.reperes ?? []),
   ];
-  const classeur = zipper({
+  return {
     "[Content_Types].xml": contentTypes(),
     "_rels/.rels": relsRacine(),
     "xl/workbook.xml": workbook(),
@@ -100,15 +115,14 @@ export function telechargerClasseurTableau(entree: EntreeTableau): void {
     })),
     "xl/worksheets/sheet2.xml": feuilleXml({
       nom: "Données",
-      onglet: "9E4300",
+      onglet: "FFFF8200",
       lignes: donnees.lignes,
       styles: donnees.styles,
       largeurs: colonnes.map((colonne, index) => (index === 0 || colonne.genre === "texte" ? Math.min(42, Math.max(18, colonne.entete.length + 6)) : Math.min(28, Math.max(14, colonne.entete.length + 4)))),
       figer: 1,
       filtre: lignes.length > 0 ? `A1:${colonne(colonnes.length)}${lignes.length + 1}` : undefined,
     }),
-  });
-  telechargerOctets(classeur, nomFichierGraphique(titre));
+  };
 }
 
 export function telechargerOctets(octets: Uint8Array, nom: string): void {
@@ -232,7 +246,7 @@ function feuilleDonnees(contenu: ReturnType<typeof colonnesDonnees>): Feuille {
   const derniereDonnee = Math.max(1, contenu.lignes.length - (contenu.lignes.length > 1 ? 1 : 0));
   return {
     nom: "Données",
-    onglet: "9E4300",
+    onglet: "FFFF8200",
     lignes: contenu.lignes,
     styles: contenu.styles,
     largeurs: contenu.colonnes.map((colonne, index) => (index === 0 ? 36 : Math.min(28, Math.max(14, colonne.entete.length + 4)))),
@@ -306,7 +320,7 @@ function feuilleExplicative(opts: {
 
   return {
     nom: "Guide",
-    onglet: "004428",
+    onglet: "FF009A44",
     lignes,
     styles: stylesLignes,
     largeurs: [28, 78],
@@ -398,13 +412,16 @@ function styles(): string {
   const polices = [
     police(false, 11, "FF1C1C1C"),
     police(true, 11, "FFFFFFFF"),
-    police(true, 16, "FF004428"),
-    police(true, 11, "FF004428"),
+    police(true, 16, "FFFF8200"),
+    police(true, 11, "FFFF8200"),
     police(false, 11, "FF3A4450"),
-    police(true, 11, "FF1C1C1C"),
+    police(true, 11, "FFFFFFFF"),
+    police(true, 12, "FFFFFFFF"),
+    police(true, 16, "FFFFFFFF"),
+    police(false, 11, "FFFF8200", true),
     police(true, 12, "FFFFFFFF"),
   ];
-  const aplats = ["none", "gray", ...PALETTE.map((couleur) => `FF${couleur}`), "FFF4F7F5", "FFE7F2EC", "FFF7F1EA"];
+  const aplats = ["none", "gray", ...PALETTE.map((couleur) => `FF${couleur}`), "FFF4F7F5", "FFE7F2EC", "FFF7F1EA", "FFFF8200", "FFFFFFFF", "FFFF8200", "FF009A44"];
   const remplissages = aplats.map((aplat, index) => {
     if (index === 0) return `<fill><patternFill patternType="none"/></fill>`;
     if (index === 1) return `<fill><patternFill patternType="gray125"/></fill>`;
@@ -413,7 +430,7 @@ function styles(): string {
   const bord = `<border><left style="thin"><color rgb="FFD0D5DD"/></left><right style="thin"><color rgb="FFD0D5DD"/></right><top style="thin"><color rgb="FFD0D5DD"/></top><bottom style="thin"><color rgb="FFD0D5DD"/></bottom></border>`;
   const xfs = [
     xf(0, 0, 0, 0),
-    ...PALETTE.map((couleur, index) => xf(ENCRE_CLAIRE.has(couleur) ? 5 : 1, index + 2, 1, 0, "center", true)),
+    ...PALETTE.map((_couleur, index) => xf(1, index + 2, 1, 0, "center", true)),
     xf(0, 0, 1, 0, "left", true),
     xf(0, aplats.indexOf("FFF4F7F5"), 1, 0, "left", true),
     xf(0, 0, 1, 164, "right"),
@@ -429,6 +446,12 @@ function styles(): string {
     xf(3, aplats.indexOf("FFE7F2EC"), 1, 164, "right"),
     xf(3, aplats.indexOf("FFE7F2EC"), 1, 165, "right"),
     xf(4, aplats.indexOf("FFF7F1EA"), 0, 0, "left", true),
+    xf(7, aplats.indexOf("FFFF8200"), 0, 0, "center", true),
+    xf(8, aplats.indexOf("FFFFFFFF"), 0, 0, "center", true),
+    xf(9, aplats.indexOf("FF009A44"), 0, 0, "center", true),
+    xf(0, aplats.indexOf("FFFF8200"), 0, 0, "center"),
+    xf(0, aplats.indexOf("FFFFFFFF"), 0, 0, "center"),
+    xf(0, aplats.indexOf("FF009A44"), 0, 0, "center"),
   ];
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
@@ -443,8 +466,8 @@ function styles(): string {
   );
 }
 
-function police(gras: boolean, taille: number, couleur: string): string {
-  return `<font>${gras ? "<b/>" : ""}<sz val="${taille}"/><color rgb="${couleur}"/><name val="Calibri"/><family val="2"/></font>`;
+function police(gras: boolean, taille: number, couleur: string, italique = false): string {
+  return `<font>${gras ? "<b/>" : ""}${italique ? "<i/>" : ""}<sz val="${taille}"/><color rgb="${couleur}"/><name val="Calibri"/><family val="2"/></font>`;
 }
 
 function xf(font: number, fill: number, border: number, numFmt: number, align: "left" | "right" | "center" = "left", wrap = false): string {
@@ -455,7 +478,42 @@ function xf(font: number, fill: number, border: number, numFmt: number, align: "
   );
 }
 
+function avecBanniere(feuille: Feuille): Feuille {
+  const largeurDonnees = Math.max(3, feuille.largeurs.length, ...feuille.lignes.map((ligne) => ligne.length));
+  const largeurs = couvrirLargeurs(
+    feuille.largeurs.length >= largeurDonnees ? feuille.largeurs : [...feuille.largeurs, ...Array(largeurDonnees - feuille.largeurs.length).fill(14)],
+  );
+  const largeur = largeurs.length;
+  const decalage = 4;
+  const fin = colonne(largeur);
+  const etirer = (texte: Cellule, style: number) => ({
+    valeurs: [texte, ...Array<Cellule>(largeur - 1).fill(null)],
+    styles: Array<number>(largeur).fill(style),
+  });
+  const part = Math.floor(largeur / 3);
+  const stylesDrapeau = [...Array(part).fill(26), ...Array(part).fill(27), ...Array(largeur - part * 2).fill(28)];
+  const tete = [
+    etirer("RÉPUBLIQUE DE CÔTE D'IVOIRE", 23),
+    etirer("Union – Discipline – Travail", 24),
+    etirer("MINISTÈRE DU PORTEFEUILLE DE L'ÉTAT ET DES ENTREPRISES PUBLIQUES", 25),
+    { valeurs: stylesDrapeau.map(() => null as Cellule), styles: stylesDrapeau },
+  ];
+  const hauteurs = new Map<number, number>([[1, 22], [2, 16], [3, 20], [4, 8]]);
+  feuille.hauteurs?.forEach((hauteur, ligne) => hauteurs.set(ligne + decalage, hauteur));
+  return {
+    ...feuille,
+    largeurs,
+    lignes: [...tete.map((ligne) => ligne.valeurs), ...feuille.lignes],
+    styles: [...tete.map((ligne) => ligne.styles), ...feuille.styles],
+    hauteurs,
+    fusions: [`A1:${fin}1`, `A2:${fin}2`, `A3:${fin}3`, ...(feuille.fusions ?? []).map((ref) => decalerReferences(ref, decalage))],
+    figer: (feuille.figer ?? 0) + decalage,
+    filtre: feuille.filtre ? decalerReferences(feuille.filtre, decalage) : undefined,
+  };
+}
+
 function feuilleXml(feuille: Feuille): string {
+  feuille = avecBanniere(feuille);
   const lignes = feuille.lignes.map((ligne, index) => {
     const hauteur = feuille.hauteurs?.get(index + 1);
     const cellules = ligne.map((valeur, colonneIndex) => cellule(colonneIndex + 1, index + 1, valeur, feuille.styles[index]?.[colonneIndex] ?? 0));
@@ -541,6 +599,13 @@ function contentTypes(): string {
   );
 }
 
+/** Décale les numéros de ligne d'une référence Excel (A1, $B$4, 'Feuille'!$A$2:$C$9). */
+export function decalerReferences(ref: string, delta: number): string {
+  return ref.replace(/(^|!|:)(\$?)([A-Z]{1,3})(\$?)(\d+)/g, (_tout, sep, dollarColonne, col, dollarLigne, ligne) => (
+    `${sep}${dollarColonne}${col}${dollarLigne}${Number(ligne) + delta}`
+  ));
+}
+
 export function colonne(indice: number): string {
   let lettres = "";
   let reste = indice;
@@ -560,14 +625,14 @@ export function echapper(valeur: string): string {
     .replace(/>/g, "&gt;");
 }
 
-export function zipper(fichiers: Record<string, string>): Uint8Array {
+export function zipper(fichiers: Record<string, string | Uint8Array>): Uint8Array {
   const encodeur = new TextEncoder();
   const locaux: Uint8Array[] = [];
   const centraux: Uint8Array[] = [];
   let offset = 0;
   for (const [nom, contenu] of Object.entries(fichiers)) {
     const nomOctets = encodeur.encode(nom);
-    const donnees = encodeur.encode(contenu);
+    const donnees = typeof contenu === "string" ? encodeur.encode(contenu) : contenu;
     const crc = crc32(donnees);
     const local = new Uint8Array(30 + nomOctets.length);
     const vue = new DataView(local.buffer);

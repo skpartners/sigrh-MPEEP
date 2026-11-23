@@ -1,5 +1,5 @@
 import type { Dashboard, EtatsTableauDeBord, Kpi } from "../../api/types";
-import { couleursCourantes, encreSur, melanger } from "../../ui/Couleurs";
+import { couleursCourantes, encreSur } from "../../ui/Couleurs";
 import { colonne as lettre, nomFichierGraphique } from "../../ui/classeurGraphique";
 import { nomFeuille, telechargerClasseur, type CelluleX, type FeuilleX, type LigneX, type StyleX } from "../../ui/classeurXlsx";
 
@@ -14,11 +14,11 @@ type Valeur = string | number | null;
 type Bloc = { onglet: string; titre: string; detail?: string; colonnes: Colonne[]; lignes: Valeur[][] };
 
 function teintes() {
-  const { principale } = couleursCourantes();
+  const { principale, accent } = couleursCourantes();
   return {
     principale: principale.replace("#", ""),
     encre: encreSur(principale).replace("#", ""),
-    total: melanger(principale, "#FFFFFF", 0.82).replace("#", ""),
+    total: accent.replace("#", ""),
   };
 }
 

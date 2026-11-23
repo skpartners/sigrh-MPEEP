@@ -296,7 +296,7 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {chiffres.map((chiffre) => (
               <li key={chiffre.libelle} className="rounded-lg bg-[#F2F5F8] p-3">
-                <p className="font-label-sm text-label-sm font-bold text-[#2A9D8F]">{chiffre.libelle}</p>
+                <p className="font-label-sm text-label-sm font-bold text-secondary">{chiffre.libelle}</p>
                 <p className="mt-1 text-2xl font-bold" style={{ color: BLEU_MARINE }}>{chiffre.valeur}</p>
                 <p className="font-body-sm text-body-sm text-[#7F7F7F]">{chiffre.detail}</p>
               </li>
@@ -306,7 +306,7 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
           <ol className="space-y-2">
             {donnees.filter(({ vue }) => !vue.vide).map(({ bloc, vue }, rang) => (
               <li key={bloc.id} className="flex gap-3 font-body-md text-body-md text-on-surface">
-                <span className="text-lg font-bold text-[#2A9D8F]">{rang + 1}</span>
+                <span className="text-lg font-bold text-secondary">{rang + 1}</span>
                 <span>{textesBloc(bloc, vue).titre}</span>
               </li>
             ))}
@@ -338,7 +338,7 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
     <section className="rounded-xl border border-hairline bg-surface-container-lowest p-4 shadow-sm" aria-label={bloc.kicker}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="font-label-sm text-label-sm font-bold tracking-wide text-[#2A9D8F]">{bloc.kicker.toUpperCase()}</p>
+          <p className="font-label-sm text-label-sm font-bold tracking-wide text-secondary">{bloc.kicker.toUpperCase()}</p>
           <h3 className="mt-1 text-lg font-bold leading-snug" style={{ color: BLEU_MARINE }}>
             {textes ? textes.titre : chargee ? "Aucune donnée pour ce bloc" : "Chargement…"}
           </h3>
@@ -370,7 +370,7 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
           <div className="min-w-0 overflow-auto rounded-lg border border-hairline">
             <table className="w-full border-collapse font-body-sm text-body-sm">
               <thead>
-                <tr style={{ backgroundColor: BLEU_MARINE }} className="text-white">
+                <tr style={{ backgroundColor: BLEU_MARINE }} className="text-on-primary">
                   <th scope="col" className="px-2 py-1.5 text-left font-label-sm text-label-sm">{coin}</th>
                   {vue.colonnes.map((nom) => <th key={nom} scope="col" className="px-2 py-1.5 text-right font-label-sm text-label-sm">{nom}</th>)}
                   <th scope="col" className="px-2 py-1.5 text-right font-label-sm text-label-sm">Total</th>
@@ -399,7 +399,7 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
           </div>
 
           <aside className="min-w-0 rounded-lg bg-[#F2F5F8] p-3" aria-label="À retenir">
-            <p className="font-label-sm text-label-sm font-bold tracking-wide text-[#2A9D8F]">À RETENIR</p>
+            <p className="font-label-sm text-label-sm font-bold tracking-wide text-secondary">À RETENIR</p>
             <ul className="mt-2 space-y-3 font-body-sm text-body-sm text-[#262626]">
               {(textes?.commentaires ?? []).map((texte) => (
                 <li key={texte} className="flex gap-2"><span aria-hidden="true">▪</span><span>{texte}</span></li>

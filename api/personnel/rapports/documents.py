@@ -728,7 +728,7 @@ def _corps_dossier(feuille, agent) -> list:
         ]
     histoire += [
         Spacer(1, 3 * mm),
-        *section(feuille, "Parcours professionnel"),
+        *section(feuille, "Parcours fonction Publique"),
         tableau(
             feuille,
             ["Date d'effet", "Nature", "Intitulé", "Acte"],

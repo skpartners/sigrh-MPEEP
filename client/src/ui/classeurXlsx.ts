@@ -1,4 +1,5 @@
-import { colonne, echapper, telechargerOctets, zipper } from "./classeurGraphique";
+import { colonne, decalerReferences, echapper, telechargerOctets, zipper } from "./classeurGraphique";
+import { couvrirLargeurs, poserLogos, type FichiersClasseur } from "./logosClasseur";
 import type { FormeGraphique } from "./Graphique";
 
 /**
@@ -92,13 +93,63 @@ export function plage(feuille: string, colonne1: number, ligne1: number, colonne
   return `'${feuille.replace(/'/g, "''")}'!${debut}${debut === fin ? "" : `:${fin}`}`;
 }
 
-export function telechargerClasseur(feuilles: FeuilleX[], nomFichier: string): void {
-  telechargerOctets(octetsClasseur(feuilles), nomFichier);
+export async function telechargerClasseur(feuilles: FeuilleX[], nomFichier: string): Promise<void> {
+  telechargerOctets(await octetsClasseur(feuilles), nomFichier);
 }
 
-export function octetsClasseur(feuilles: FeuilleX[]): Uint8Array {
+const BANDEAU = 4;
+
+function coiffer(feuille: FeuilleX): FeuilleX {
+  const largeurDonnees = Math.max(3, feuille.largeurs.length, ...feuille.lignes.map((ligne) => ligne.cellules.length));
+  const largeurs = couvrirLargeurs(
+    feuille.largeurs.length >= largeurDonnees ? feuille.largeurs : [...feuille.largeurs, ...Array(largeurDonnees - feuille.largeurs.length).fill(14)],
+  );
+  const largeur = largeurs.length;
+  const fin = colonne(largeur);
+  const bande = (texte: string, style: StyleX, hauteur: number): LigneX => ({
+    cellules: [{ v: texte, s: style }, ...Array.from({ length: largeur - 1 }, () => ({ v: null, s: style }))],
+    hauteur,
+  });
+  const part = Math.floor(largeur / 3);
+  const reste = largeur - part * 2;
+  const liseré: LigneX = {
+    cellules: [
+      ...Array.from({ length: part }, () => ({ v: null, s: { fond: "FF8200" } })),
+      ...Array.from({ length: part }, () => ({ v: null, s: { fond: "FFFFFF" } })),
+      ...Array.from({ length: reste }, () => ({ v: null, s: { fond: "009A44" } })),
+    ],
+    hauteur: 8,
+  };
+  return {
+    ...feuille,
+    largeurs,
+    lignes: [
+      bande("RÉPUBLIQUE DE CÔTE D'IVOIRE", { gras: true, taille: 16, couleur: "FFFFFF", fond: "FF8200", aligne: "center" }, 22),
+      bande("Union – Discipline – Travail", { italique: true, taille: 11, couleur: "FF8200", fond: "FFFFFF", aligne: "center" }, 16),
+      bande("MINISTÈRE DU PORTEFEUILLE DE L'ÉTAT ET DES ENTREPRISES PUBLIQUES", { gras: true, taille: 12, couleur: "FFFFFF", fond: "009A44", aligne: "center" }, 20),
+      liseré,
+      ...feuille.lignes,
+    ],
+    fusions: [`A1:${fin}1`, `A2:${fin}2`, `A3:${fin}3`, ...(feuille.fusions ?? []).map((ref) => decalerReferences(ref, BANDEAU))],
+    figer: { lignes: (feuille.figer?.lignes ?? 0) + BANDEAU, colonnes: feuille.figer?.colonnes ?? 0 },
+    filtre: feuille.filtre ? decalerReferences(feuille.filtre, BANDEAU) : undefined,
+    graphiques: feuille.graphiques?.map((graphique) => ({
+      ...graphique,
+      ancre: { ...graphique.ancre, ligne: graphique.ancre.ligne + BANDEAU, ligne2: graphique.ancre.ligne2 + BANDEAU },
+      categories: { ...graphique.categories, plage: decalerReferences(graphique.categories.plage, BANDEAU) },
+      series: graphique.series.map((serie) => ({
+        ...serie,
+        plage: decalerReferences(serie.plage, BANDEAU),
+        plageNom: decalerReferences(serie.plageNom, BANDEAU),
+      })),
+    })),
+  };
+}
+
+export async function octetsClasseur(feuilles: FeuilleX[]): Promise<Uint8Array> {
+  feuilles = feuilles.map(coiffer);
   const styles = new RegistreStyles();
-  const fichiers: Record<string, string> = {};
+  const fichiers: FichiersClasseur = {};
   const types: string[] = [];
   let graphiques = 0;
   let dessins = 0;
@@ -147,6 +198,7 @@ export function octetsClasseur(feuilles: FeuilleX[]): Uint8Array {
     `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
     types.join("") +
     `</Types>`;
+  await poserLogos(fichiers);
   return zipper(fichiers);
 }
 

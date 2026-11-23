@@ -1,7 +1,7 @@
 import { encreSur } from "../../ui/Couleurs";
 import { nomFichierGraphique } from "../../ui/classeurGraphique";
 import { nomFeuille, plage, telechargerClasseur, type CelluleX, type FeuilleX, type GraphiqueX, type LigneX, type StyleX } from "../../ui/classeurXlsx";
-import { BLEU_MARINE, COULEURS_ANNEAU, indicateurs, textesBloc, VERT_EAU, type BlocEtat, type ConfigEtat, type VueBloc } from "./etat";
+import { COULEURS_ANNEAU, indicateurs, textesBloc, type BlocEtat, type ConfigEtat, type VueBloc } from "./etat";
 import { libelleChamp, type SourceCatalogue } from "./moteur";
 
 /**
@@ -9,8 +9,8 @@ import { libelleChamp, type SourceCatalogue } from "./moteur";
  * Excel, son tableau de données et les points à retenir, puis une feuille de synthèse (chiffres clés et messages principaux).
  */
 
-const MARINE = BLEU_MARINE.slice(1);
-const VERT = VERT_EAU.slice(1);
+const MARINE = "FF8200";
+const VERT = "009A44";
 const GRIS = "7F7F7F";
 const PANNEAU = "F2F5F8";
 const ENCRE = "262626";

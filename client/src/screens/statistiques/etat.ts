@@ -42,11 +42,11 @@ export type ConfigEtat = {
   blocs: BlocEtat[];
 };
 
-/** Couleurs de la maquette : bleu marine pour les hommes, vert d'eau pour les femmes. */
-export const BLEU_MARINE = "#14365D";
-export const VERT_EAU = "#2A9D8F";
-export const COULEURS_GENRE = [BLEU_MARINE, VERT_EAU];
-export const COULEURS_ANNEAU = [BLEU_MARINE, VERT_EAU, "#E9A23B", "#8AB17D", "#C8553D", "#6C7A89"];
+/** Orange et vert du drapeau. */
+export const BLEU_MARINE = "#FF8200";
+export const VERT_EAU = "#009A44";
+export const COULEURS_GENRE = ["#FF8200", "#009A44"];
+export const COULEURS_ANNEAU = ["#FF8200", "#009A44", "#B95E00", "#04532A"];
 
 export const MODELE_PERSONNEL = "etat-du-personnel";
 export const MAX_BLOCS = 24;
@@ -69,7 +69,7 @@ function config(partiel: Partial<ConfigTcd>, graphique: Partial<ConfigTcd["graph
 export function etatDuPersonnel(): ConfigEtat {
   return {
     titre: "État du personnel — analyse graphique",
-    sous_titre: "Hommes / femmes : bleu marine = hommes, vert d'eau = femmes. Les titres et les points à retenir se recalculent à partir des données.",
+    sous_titre: "Hommes / femmes : orange = hommes, vert = femmes. Les titres et les points à retenir se recalculent à partir des données.",
     source: SOURCE_DEFAUT,
     synthese: true,
     blocs: [
