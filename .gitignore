@@ -25,6 +25,8 @@ staticfiles/
 # Front
 node_modules/
 dist/
+dist-transit*
+dist-retrait*
 .vite/
 
 # Journaux et aperçus
@@ -52,3 +54,8 @@ Base_personnel*.xlsx
 *.sqlite3.*
 *.bak
 api/rapports_normalisation/
+
+# Journaux, caches de build et fichiers locaux
+api/logs/
+*.tsbuildinfo
+docker-mounts.txt

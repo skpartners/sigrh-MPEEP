@@ -36,14 +36,25 @@ function Invoke-Npm {
     if ($code -ne 0) { throw "npm $($Arguments -join ' ') a échoué (code $code)." }
 }
 
+function Stop-ProcessTree([int]$ProcessId) {
+    if ($ProcessId -le 0) { return }
+    $precedent = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & taskkill.exe /PID $ProcessId /T /F *> $null
+    $ErrorActionPreference = $precedent
+}
+
 function Stop-ListenPort([int]$Port) {
+    # Pas de filtre -State Listen : sur cette machine le socket d'écoute arrive
+    # avec un état vide, et le filtre le laissait passer. Le port local suffit :
+    # le navigateur, lui, a un autre port local.
     $pids = @(
-        Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+        Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue |
             Select-Object -ExpandProperty OwningProcess -Unique |
             Where-Object { $_ -gt 0 }
     )
     foreach ($processId in $pids) {
-        & taskkill.exe /PID $processId /T /F 2>$null | Out-Null
+        Stop-ProcessTree $processId
     }
 }
 
@@ -53,7 +64,7 @@ $front = $null
 function Stop-DevServers {
     foreach ($proc in @($script:api, $script:front)) {
         if ($null -eq $proc) { continue }
-        & taskkill.exe /PID $proc.Id /T /F 2>$null | Out-Null
+        Stop-ProcessTree $proc.Id
     }
 }
 

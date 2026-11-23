@@ -1,10 +1,12 @@
 // Compresse le front construit (gzip et brotli) à côté des originaux : WhiteNoise sert la version compressée aux
 // navigateurs qui l'acceptent, ce qui allège fortement les premières visites quand plusieurs utilisateurs se connectent.
+// Le dossier est celui de transit : la mise en place dans dist (éventuellement tenu par le service) vient ensuite.
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const DIST = new URL("../dist", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const DIST = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL("../dist-transit", import.meta.url));
 const EXTENSIONS = new Set([".js", ".css", ".html", ".svg", ".json", ".map", ".txt", ".xml"]);
 const SEUIL = 1024;
 

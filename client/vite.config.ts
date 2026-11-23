@@ -27,7 +27,7 @@ function redirigerRacine(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: "/sigrh/",
   define: {
     __VERSION_APPLICATION__: JSON.stringify(versionApplication),
@@ -82,4 +82,8 @@ export default defineConfig({
     port: 9100,
     strictPort: true,
   },
-});
+  // Secours si Vite est lancé sans --outDir : ne pas vider client/dist, que le service peut tenir.
+  // `npm run build` passe un dossier neuf (construire-dist.mjs) puis recopie dans dist.
+  // L'aperçu (commande serve) continue de lire client/dist.
+  ...(command === "build" ? { build: { outDir: "dist-transit", emptyOutDir: true } } : {}),
+}));

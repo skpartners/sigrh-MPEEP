@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/compresser-dist.mjs",
+    "build": "tsc --noEmit && node scripts/construire-dist.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

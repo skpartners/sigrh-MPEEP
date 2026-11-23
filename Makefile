@@ -56,14 +56,14 @@ build: ## Construit client/dist (servi par le service)
 service-installer: ## (Ré)installe le service NSSM (reconstruit le front)
 	@$(POWERSHELL) -File api/deploiement/install-service-sigrh.ps1
 
-service-demarrer: ## Démarre le service
-	$(NSSM) start $(SERVICE)
+service-demarrer: ## Démarre le service (console administrateur)
+	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action start -Service $(SERVICE)
 
-service-arreter: ## Arrête le service
-	$(NSSM) stop $(SERVICE)
+service-arreter: ## Arrête le service (console administrateur)
+	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action stop -Service $(SERVICE)
 
-service-redemarrer: ## Redémarre le service (après un changement Python ou un build)
-	$(NSSM) restart $(SERVICE)
+service-redemarrer: ## Redémarre le service (console administrateur)
+	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service $(SERVICE)
 
 service-etat: ## État du service
 	@$(POWERSHELL) -Command "Get-Service $(SERVICE) | Format-Table Name, Status, StartType -AutoSize"
@@ -77,8 +77,8 @@ service-journal: ## Suit le journal du service (Ctrl+C pour quitter)
 celery-installer: ## (Ré)installe les services SIGRH-Celery et SIGRH-Celery-Beat
 	@$(POWERSHELL) -File api/deploiement/install-services-celery-sigrh.ps1
 
-celery-redemarrer: ## Redémarre le worker et beat (après un changement Python)
-	$(NSSM) restart SIGRH-Celery
-	$(NSSM) restart SIGRH-Celery-Beat
+celery-redemarrer: ## Redémarre le worker et beat (console administrateur)
+	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service SIGRH-Celery
+	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service SIGRH-Celery-Beat
 
-deploiement: build migrer service-redemarrer celery-redemarrer ## Build du front, migrations, puis redémarrage du service et de Celery
+deploiement: build migrer service-redemarrer celery-redemarrer ## Build, migrations, redémarrage (console administrateur)
