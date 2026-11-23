@@ -4401,3 +4401,36 @@ def test_garde_des_rubriques_carrieres_besoins_et_dotation(api):
     # Ce qui sert à chaque agent pour lui-même, ou à une autre rubrique, reste ouvert.
     for route in ("/api/v1/mobilite/", "/api/v1/besoins/mes-fiches/", "/api/v1/carrieres/absences/", "/api/v1/nomenclature/"):
         assert api.get(route, **drh).status_code == 200, route
+
+
+def test_un_chef_ne_vise_pas_sa_propre_demande(api):
+    """Le demandeur qui tient déjà le rôle d'une étape la saute : sa demande part chez son vrai supérieur."""
+    from datetime import date, timedelta
+
+    from personnel.models import Profil
+
+    Profil.objects.filter(user__username="394812H").update(role="Chef de service")
+    chef = _jeton(api, "394812H")
+
+    acte = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **chef)
+    assert acte.status_code == 201
+    demande = next(item for item in acte.json()["demandes"] if item["categorie"] == "acte")
+    assert [visa["avis"] for visa in demande["visas"]] == ["Déposée", "Favorable", "En attente", "En attente"]
+    assert demande["etape"].startswith("Étape 3") and "DRH" in demande["etape"]
+
+    debut = date.today() + timedelta(days=10)
+    conge = api.post(
+        "/api/v1/agents/394812H/conges/demande/",
+        {"type": "convenance-personnelle", "debut": debut.isoformat(), "fin": (debut + timedelta(days=3)).isoformat()},
+        format="json", **chef,
+    )
+    assert conge.status_code == 201
+    demande = next(item for item in conge.json()["demandes"] if item["categorie"] == "conge" and item["visas"][1]["avis"] == "Favorable")
+    assert [visa["avis"] for visa in demande["visas"]][:4] == ["Déposée", "Favorable", "En attente", "En attente"]
+    assert "sous-direction" in demande["etape"]
+
+    # Un simple agent, lui, passe par toutes les étapes.
+    Profil.objects.filter(user__username="394812H").update(role="Agent")
+    simple = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Autre dossier"}, format="json", **chef)
+    derniere = [item for item in simple.json()["demandes"] if item["categorie"] == "acte"][-1]
+    assert [visa["avis"] for visa in derniere["visas"]].count("En attente") >= 2 and derniere["etape"].startswith("Étape 2")

@@ -74,6 +74,9 @@ def deposer(agent, payload: dict) -> str | None:
             exercice=exercice,
         )
         _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees)
+        from .demande_acte import acquerir_visas_du_demandeur
+
+        acquerir_visas_du_demandeur(demande, aujourd_hui)
         if absence is not None:
             _inscrire_au_registre(demande, absence, agent, debut, fin, jours, interim)
     return None

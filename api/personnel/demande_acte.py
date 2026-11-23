@@ -170,6 +170,7 @@ def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str 
                 for ordre, (instance, fonction) in enumerate(suite, start=2)
             ]
         )
+        acquerir_visas_du_demandeur(demande, aujourd_hui)
         _prevenir_suivants(demande)
     return None
 
@@ -220,6 +221,33 @@ def _inscrire_absence(demande: Demande, aujourd_hui: date, motif: str) -> None:
         motif_decision=(motif or demande.motif)[:1000],
         decide_le=aujourd_hui,
     )
+
+
+def acquerir_visas_du_demandeur(demande: Demande, aujourd_hui: date) -> None:
+    """Un demandeur qui tient déjà le rôle d'une étape n'a pas à se viser lui-même.
+
+    Les premières étapes que son rôle couvre sont acquises d'office : la demande part chez son vrai supérieur
+    (un chef de service saute le visa du chef de service, un sous-directeur celui de la sous-direction aussi).
+    Le dernier visa reste toujours à apposer : il garde la décision finale.
+    """
+    compte = User.objects.filter(username=demande.agent.matricule).select_related("profil").first()
+    role = getattr(getattr(compte, "profil", None), "role", "")
+    if not role:
+        return
+    visas = list(demande.visas.filter(ordre__gt=1, avis="En attente").exclude(instance__in=SANS_VISA).order_by("ordre"))
+    nom = demande.agent.nom_complet
+    for visa in visas[:-1]:
+        if role not in roles_pour(visa.instance):
+            break
+        visa.avis, visa.titulaire, visa.date = "Favorable", nom, aujourd_hui
+        visa.fonction = getattr(compte.profil, "fonction", "") or visa.fonction
+        visa.commentaire = "Demande formulée par le titulaire de cette fonction : visa acquis."
+        visa.save()
+    courant = etape_courante(demande)
+    if courant is not None:
+        demande.etape = f"Étape {courant.ordre} : {courant.instance}"
+        demande.responsable = courant.fonction or "Avis attendu"
+        demande.save(update_fields=["etape", "responsable"])
 
 
 def _prevenir_suivants(demande: Demande) -> None:
