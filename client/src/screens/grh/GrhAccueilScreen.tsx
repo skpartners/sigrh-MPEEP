@@ -9,7 +9,7 @@ import { PAGE } from "./ui";
 const RESUMES: Record<string, { icone: string; resume: string }> = {
   "I. Gestion des carrières": {
     icone: "assignment",
-    resume: "Parcours professionnels, discipline, congés et absences, puis le bilan de la gestion de carrière.",
+    resume: "Parcours fonction Publique, discipline, congés et absences, puis le bilan de la gestion de carrière.",
   },
   "II. Action sociale": {
     icone: "volunteer_activism",

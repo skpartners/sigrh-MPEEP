@@ -250,7 +250,7 @@ export function OngletConges({ agent }: { agent: Dossier }) {
           <div className="bg-surface-container-lowest rounded-xl p-6 shadow-sm space-y-2">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-surface-container-high" />
-              <h2 className="font-headline-sm text-headline-sm text-on-surface">Circuit d'Ordonnancement</h2>
+              <h2 className="font-headline-sm text-headline-sm text-on-surface">Circuit de Validation</h2>
             </div>
             <p className="font-body-sm text-body-sm text-on-surface-variant">Aucune demande de congé n'est en cours pour ce dossier.</p>
           </div>

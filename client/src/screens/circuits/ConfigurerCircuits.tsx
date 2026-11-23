@@ -78,7 +78,7 @@ export function ConfigurerCircuits() {
       {configuration.isError ? (
         <div className={`${CARD} p-6`} role="alert">
           <p className="font-label-lg text-label-lg text-error">Les circuits configurés n'ont pas pu être chargés.</p>
-          <button type="button" className="mt-3 h-10 px-4 rounded bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary" onClick={() => configuration.refetch()}>
+          <button type="button" className="mt-3 h-10 px-4 rounded bg-primary-container text-on-primary-container font-label-lg text-label-lg hover:bg-primary" onClick={() => configuration.refetch()}>
             Réessayer
           </button>
         </div>

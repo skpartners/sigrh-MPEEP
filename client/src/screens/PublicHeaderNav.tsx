@@ -5,7 +5,7 @@ import { Icone } from "../ui/Icone";
 const idle =
   "px-space-md py-space-xs text-on-surface-variant hover:text-on-surface transition-colors font-label-md text-label-md";
 const current =
-  "px-space-md py-space-xs transition-colors bg-primary-container text-on-primary font-label-md text-label-md rounded-lg";
+  "px-space-md py-space-xs transition-colors bg-primary-container text-on-primary-container font-label-md text-label-md rounded-lg";
 
 const links = [
   { to: "/", label: "Accueil Institutionnel", end: true },
@@ -51,7 +51,7 @@ export function PublicHeaderNav() {
               to={link.to}
               end={link.end}
               onClick={() => setOuvert(false)}
-              className={({ isActive }) => `flex min-h-11 items-center rounded-lg px-3 ${isActive ? "bg-primary-container text-on-primary font-semibold" : "text-on-surface hover:bg-surface-container-low"}`}
+              className={({ isActive }) => `flex min-h-11 items-center rounded-lg px-3 ${isActive ? "bg-primary-container text-on-primary-container font-semibold" : "text-on-surface hover:bg-surface-container-low"}`}
             >
               {link.label}
             </NavLink>

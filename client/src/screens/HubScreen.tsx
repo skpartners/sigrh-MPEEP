@@ -13,37 +13,28 @@ const PUCES_VISIBLES = 3;
 
 export const ACCENTS = [
   {
-    // Principale — sombre & autoritaire
-    barre: "from-primary via-primary/60 to-transparent",
-    fond: "from-primary/10 to-transparent",
-    tache: "bg-primary/10",
-    icone: "bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-[0_4px_20px_-4px_var(--color-primary)]",
-    badge: "bg-primary/10 text-primary border border-primary/20",
-    puce: "bg-primary/10 text-on-surface border border-primary/20",
+    barre: "bg-primary",
+    icone: "bg-primary text-on-primary",
+    badge: "bg-primary text-on-primary border border-primary",
+    puce: "bg-white text-on-surface border border-primary",
     titre: "group-hover:text-primary",
-    cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary/40",
+    cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary",
   },
   {
-    // Accent — la couleur d'accent du ministère
-    barre: "from-secondary-container via-secondary-container/60 to-transparent",
-    fond: "from-secondary-container/10 to-transparent",
-    tache: "bg-secondary-container/15",
-    icone: "bg-gradient-to-br from-secondary-container to-secondary-fixed-dim text-on-secondary-container shadow-[0_4px_20px_-4px_var(--color-secondary)]",
-    badge: "bg-secondary-container/40 text-secondary border border-secondary/20",
-    puce: "bg-secondary-container/10 text-on-surface border border-secondary-container/15",
+    barre: "bg-secondary",
+    icone: "bg-secondary text-on-secondary",
+    badge: "bg-secondary text-on-secondary border border-secondary",
+    puce: "bg-white text-on-surface border border-secondary",
     titre: "group-hover:text-secondary",
-    cta: "group-hover:bg-secondary-container group-hover:text-on-secondary-container group-hover:border-secondary-container/40",
+    cta: "group-hover:bg-secondary group-hover:text-on-secondary group-hover:border-secondary",
   },
   {
-    // Aurore — de la principale vers l'accent
-    barre: "from-primary via-primary-container to-secondary-container",
-    fond: "from-primary/5 via-primary-container/5 to-transparent",
-    tache: "bg-secondary/10",
-    icone: "bg-gradient-to-br from-primary via-primary-container to-secondary-container text-on-primary shadow-[0_4px_20px_-4px_var(--color-primary-container)]",
-    badge: "bg-secondary/10 text-secondary border border-secondary/20",
-    puce: "bg-secondary/10 text-on-surface border border-secondary/15",
+    barre: "bg-primary",
+    icone: "bg-secondary text-on-secondary",
+    badge: "bg-secondary text-on-secondary border border-secondary",
+    puce: "bg-white text-on-surface border border-primary",
     titre: "group-hover:text-primary",
-    cta: "group-hover:bg-gradient-to-r group-hover:from-primary group-hover:to-secondary-container group-hover:text-on-primary group-hover:border-transparent",
+    cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary",
   },
 ] as const;
 
@@ -140,17 +131,13 @@ export function HubScreen() {
       <div className="w-full px-4 sm:px-6 lg:px-8 pt-3 pb-1 mx-auto flex-1 flex flex-col gap-4">
         <section className="flex flex-col gap-3">
           {/* Bannière héro */}
-          <div className="relative overflow-hidden rounded-2xl motion-rise">
-            <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary to-primary-container" aria-hidden="true" />
-            <div className="motion-float-1 absolute -right-10 -top-10 w-52 h-52 rounded-full bg-secondary-container/20 blur-3xl pointer-events-none" aria-hidden="true" />
-            <div className="motion-float-2 absolute left-1/3 -bottom-8 w-44 h-44 rounded-full bg-secondary/15 blur-2xl pointer-events-none" aria-hidden="true" />
-            <div className="motion-float-1 absolute right-1/4 bottom-0 w-24 h-24 rounded-full bg-secondary-container/10 blur-xl pointer-events-none" aria-hidden="true" style={{ animationDelay: "3.5s" }} />
-            <div className="relative z-10 px-6 sm:px-8 py-4 court:py-3">
+          <div className="overflow-hidden rounded-2xl bg-primary motion-rise">
+            <div className="px-6 sm:px-8 py-4 court:py-3">
               <h1 className="font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-primary tracking-tight">
                 Menu principal
               </h1>
             </div>
-            <div className="absolute bottom-0 left-0 right-0 h-px bg-secondary-container/40" aria-hidden="true" />
+            <div className="h-1 bg-secondary" aria-hidden="true" />
           </div>
           {/* Barre de recherche */}
           <div className="relative w-full sm:w-96">
@@ -222,13 +209,7 @@ export function CarteModule({
   const corps = (
     <>
       {/* Barre de couleur en haut */}
-      <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${accent.barre}`} aria-hidden="true" />
-
-      {/* Fond teinté par variante */}
-      <div className={`absolute inset-0 bg-gradient-to-br ${accent.fond} pointer-events-none`} aria-hidden="true" />
-
-      {/* Tache décorative flottante */}
-      <div className={`absolute -top-8 -right-8 w-32 h-32 rounded-full ${accent.tache} blur-3xl pointer-events-none`} aria-hidden="true" />
+      <div className={`absolute top-0 left-0 right-0 h-1 ${accent.barre}`} aria-hidden="true" />
 
       {/* Contenu principal */}
       <div className={`relative z-10 flex flex-col flex-1 gap-3 ${autorise ? "" : "opacity-60"}`}>
@@ -285,7 +266,7 @@ export function CarteModule({
     </>
   );
 
-  const classe = `group relative flex flex-col rounded-2xl bg-white/80 backdrop-blur-2xl border border-white/50 shadow-[0_4px_24px_color-mix(in_oklab,var(--color-primary)_12%,transparent)] overflow-hidden min-h-44 p-4 ${className}`;
+  const classe = `group relative flex flex-col rounded-2xl bg-white border border-hairline shadow-sm overflow-hidden min-h-44 p-4 ${className}`;
 
   if (!autorise) {
     return (
@@ -295,7 +276,7 @@ export function CarteModule({
     );
   }
   return (
-    <Link to={vers} className={`${classe} hover:shadow-[0_16px_48px_color-mix(in_oklab,var(--color-primary)_20%,transparent)] hover:border-white/70 hover:bg-white/90 hover:z-10 focus-visible:z-10 hover:scale-[1.06] focus-visible:scale-[1.06] motion-reduce:hover:scale-100 motion-reduce:focus-visible:scale-100 transition-[transform,box-shadow,border-color,background-color] duration-700 ease-[linear(0,0.027,0.096,0.192,0.303,0.42,0.535,0.643,0.74,0.825,0.895,0.952,0.997,1.029,1.052,1.065,1.072,1.073,1.071,1.065,1.058,1.049,1.041,1.032,1.025,1.018,1.012,1.007,1.003,1,0.997,0.996,0.995,0.995,0.995,0.995,1)]`}>
+    <Link to={vers} className={`${classe} hover:border-primary hover:bg-white hover:z-10 focus-visible:z-10 hover:scale-[1.02] focus-visible:scale-[1.02] motion-reduce:hover:scale-100 motion-reduce:focus-visible:scale-100 transition-[transform,border-color] duration-200`}>
       {corps}
     </Link>
   );
@@ -333,7 +314,7 @@ function PuceSuite({ enfants, classe }: { enfants: EnfantNav[]; classe: string }
               id={id}
               role="tooltip"
               style={{ left: position.x, top: position.y }}
-              className="fixed z-[80] w-64 rounded-xl border border-hairline bg-surface-container-lowest p-3 shadow-[0_12px_32px_color-mix(in_oklab,var(--color-primary)_22%,transparent)] pointer-events-none"
+              className="fixed z-[80] w-64 rounded-xl border border-hairline bg-surface-container-lowest p-3 shadow-xl pointer-events-none"
             >
               <ul className="space-y-1.5">
                 {enfants.map((enfant) => (

@@ -108,7 +108,7 @@ export function FinCarriereScreen() {
             <div className="flex flex-wrap items-baseline gap-3">
               <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Gestion des fins de carrière</h1>
               {donnees?.exercice ? (
-                <span className="px-2.5 py-0.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm uppercase font-semibold tracking-wider">
+                <span className="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase font-semibold tracking-wider">
                   Exercice {donnees.exercice}
                 </span>
               ) : null}
@@ -175,7 +175,7 @@ export function FinCarriereScreen() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-headline-sm text-headline-sm text-on-surface">Registre d'instruction des départs à la retraite</h2>
-                  <span className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary font-code-num text-code-num">{dossiers.length} dossiers actifs</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-code-num text-code-num">{dossiers.length} dossiers actifs</span>
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">L'admission à la retraite s'ouvre à la limite d'âge. Un report se fait par décret présidentiel. Les autres cessations se saisissent.</p>
               </div>

@@ -46,14 +46,29 @@ def _categorie(agent: Agent) -> str:
     return VIDE
 
 
-def _ventiler(agents: list[Agent], cle) -> list[dict]:
-    """Les effectifs par modalité, avec le genre."""
+def _personne(agent: Agent, structures: dict, **extra) -> dict:
+    """Identité minimale pour nommer l'agent derrière un chiffre."""
+    return {
+        "matricule": agent.matricule,
+        "nom_complet": agent.nom_complet,
+        "grade": agent.grade or VIDE,
+        "structure": _nom_structure(agent, structures),
+        "sexe": "Femme" if agent.sexe == "F" else "Homme",
+        **extra,
+    }
+
+
+def _ventiler(agents: list[Agent], cle, fiche) -> list[dict]:
+    """Les effectifs par modalité, avec le genre et les agents de chaque ligne."""
     cumul: dict[str, dict] = {}
     for agent in agents:
         libelle = cle(agent) or VIDE
-        ligne = cumul.setdefault(libelle, {"libelle": libelle, "hommes": 0, "femmes": 0, "total": 0})
+        ligne = cumul.setdefault(libelle, {"libelle": libelle, "hommes": 0, "femmes": 0, "total": 0, "agents": []})
         ligne["femmes" if agent.sexe == "F" else "hommes"] += 1
         ligne["total"] += 1
+        ligne["agents"].append(fiche(agent))
+    for ligne in cumul.values():
+        ligne["agents"].sort(key=lambda personne: personne["nom_complet"])
     return sorted(cumul.values(), key=lambda ligne: (ligne["libelle"] == VIDE, -ligne["total"], ligne["libelle"]))
 
 
@@ -79,15 +94,19 @@ def _socio_demographie(agents: list[Agent], structures: dict, familles: dict, jo
         entite = structures.get(agent.matricule)
         return entite.pole.nom if entite else "Hors structures des paramètres"
 
+    def fiche(agent: Agent) -> dict:
+        return _personne(agent, structures)
+
     programmes: dict[str, list[Agent]] = defaultdict(list)
     for agent in agents:
         programmes[programme_de(agent)].append(agent)
     par_programme = []
     for programme, membres in sorted(programmes.items(), key=lambda item: (-len(item[1]), item[0])):
-        total = _ventiler(membres, lambda a: programme)[0]
+        total = _ventiler(membres, lambda a: programme, fiche)[0]
         par_programme.append({
             "programme": programme, "hommes": total["hommes"], "femmes": total["femmes"], "total": total["total"],
-            "structures": _ventiler(membres, lambda a: _nom_structure(a, structures)),
+            "agents": total["agents"],
+            "structures": _ventiler(membres, lambda a: _nom_structure(a, structures), fiche),
         })
 
     def tranche(agent: Agent) -> str:
@@ -97,16 +116,16 @@ def _socio_demographie(agents: list[Agent], structures: dict, familles: dict, jo
         return next((libelle for libelle, bas, haut in TRANCHES if bas <= age <= haut), VIDE)
 
     ordre_tranches = {libelle: i for i, (libelle, _b, _h) in enumerate(TRANCHES)}
-    par_tranche = sorted(_ventiler(agents, tranche), key=lambda ligne: ordre_tranches.get(ligne["libelle"], 99))
+    par_tranche = sorted(_ventiler(agents, tranche, fiche), key=lambda ligne: ordre_tranches.get(ligne["libelle"], 99))
     return {
         "total": len(agents),
         "hommes": sum(1 for a in agents if a.sexe != "F"),
         "femmes": sum(1 for a in agents if a.sexe == "F"),
         "par_programme": par_programme,
-        "par_categorie": sorted(_ventiler(agents, _categorie), key=lambda ligne: ligne["libelle"]),
-        "par_grade": sorted(_ventiler(agents, lambda a: a.grade), key=lambda ligne: (ligne["libelle"] == VIDE, ligne["libelle"])),
-        "par_statut": _ventiler(agents, lambda a: a.type_agent),
-        "par_famille": _ventiler(agents, lambda a: _famille(a, familles)),
+        "par_categorie": sorted(_ventiler(agents, _categorie, fiche), key=lambda ligne: ligne["libelle"]),
+        "par_grade": sorted(_ventiler(agents, lambda a: a.grade, fiche), key=lambda ligne: (ligne["libelle"] == VIDE, ligne["libelle"])),
+        "par_statut": _ventiler(agents, lambda a: a.type_agent, fiche),
+        "par_famille": _ventiler(agents, lambda a: _famille(a, familles), fiche),
         "par_tranche_age": par_tranche,
     }
 
@@ -129,9 +148,9 @@ def _sorties(agents: list[Agent], structures: dict, jour: date, debut: int, fin:
     projection = []
     deja = [e for e in echeances if e[1].year < jour.year]
     if deja:
-        projection.append(_ligne_annee("Limite d'âge déjà atteinte", deja))
+        projection.append(_ligne_annee("Limite d'âge déjà atteinte", deja, structures, dossiers))
     for annee in range(jour.year, jour.year + HORIZON_PROJECTION + 1):
-        projection.append(_ligne_annee(str(annee), [e for e in echeances if e[1].year == annee]))
+        projection.append(_ligne_annee(str(annee), [e for e in echeances if e[1].year == annee], structures, dossiers))
 
     admis = sorted((e for e in echeances if debut <= e[1].year <= fin), key=lambda e: (e[1], e[0].nom))
     return {
@@ -153,13 +172,23 @@ def _sorties(agents: list[Agent], structures: dict, jour: date, debut: int, fin:
     }
 
 
-def _ligne_annee(libelle: str, echeances: list) -> dict:
+def _ligne_annee(libelle: str, echeances: list, structures: dict, dossiers: dict) -> dict:
+    tries = sorted(echeances, key=lambda echeance: (echeance[1], echeance[0].nom))
     return {
         "libelle": libelle,
         "total": len(echeances),
         "hommes": sum(1 for e in echeances if e[0].sexe != "F"),
         "femmes": sum(1 for e in echeances if e[0].sexe == "F"),
         "cadres_a": sum(1 for e in echeances if (e[0].grade or "").startswith("A")),
+        "agents": [
+            _personne(
+                agent, structures,
+                date_limite=limite.isoformat(), age_limite=age,
+                dossier=dossiers[agent.id].get_statut_display() if agent.id in dossiers else "Dossier non ouvert",
+                categorie_a=(agent.grade or "").startswith("A"),
+            )
+            for agent, limite, age in tries
+        ],
     }
 
 
@@ -187,13 +216,13 @@ def _responsables(visibles: set[str] | None) -> dict:
 
 def _detail(agents: list[Agent], structures: dict, familles: dict) -> list[dict]:
     """Les agents par famille d'emploi, emploi, grade, genre et structure."""
-    cumul: dict[tuple, int] = defaultdict(int)
+    cumul: dict[tuple, list] = defaultdict(list)
     for agent in agents:
         cle = (_famille(agent, familles), agent.emploi or "Emploi non renseigné", agent.grade or VIDE, "Femme" if agent.sexe == "F" else "Homme", _nom_structure(agent, structures))
-        cumul[cle] += 1
+        cumul[cle].append(_personne(agent, structures))
     return [
-        {"famille": f, "emploi": e, "grade": g, "genre": genre, "structure": s, "effectif": n}
-        for (f, e, g, genre, s), n in sorted(cumul.items(), key=lambda item: (item[0][0], item[0][1], item[0][2], item[0][4], item[0][3]))
+        {"famille": f, "emploi": e, "grade": g, "genre": genre, "structure": s, "effectif": len(personnes), "agents": sorted(personnes, key=lambda p: p["nom_complet"])}
+        for (f, e, g, genre, s), personnes in sorted(cumul.items(), key=lambda item: (item[0][0], item[0][1], item[0][2], item[0][4], item[0][3]))
     ]
 
 

@@ -133,7 +133,7 @@ export function DisciplineScreen() {
               <div className="flex flex-wrap items-baseline gap-3">
                 <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">{donnees?.entete.titre}</h1>
                 {donnees?.exercice ? (
-                  <span className="px-2.5 py-0.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm uppercase font-semibold tracking-wider">
+                  <span className="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase font-semibold tracking-wider">
                     Exercice {donnees.exercice}
                   </span>
                 ) : null}

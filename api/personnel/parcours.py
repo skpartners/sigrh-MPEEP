@@ -1,4 +1,4 @@
-"""Carrières · Suivi des parcours professionnels : positions, nominations, promotions, mutations."""
+"""Carrières · Suivi du parcours fonction Publique : positions, nominations, promotions, mutations."""
 
 from datetime import date
 

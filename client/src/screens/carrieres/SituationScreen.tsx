@@ -265,8 +265,8 @@ export function SituationScreen() {
                           </button>
                           <button
                             type="button"
-                            title="Parcours professionnel : nominations, promotions, mutations"
-                            aria-label={`Parcours professionnel de ${agent.nom_complet}`}
+                            title="Parcours fonction Publique : nominations, promotions, mutations"
+                            aria-label={`Parcours fonction Publique de ${agent.nom_complet}`}
                             onClick={() => setParcours({ matricule: agent.matricule, nom: agent.nom_complet })}
                             className={`${BOUTON_ICONE} bg-surface-container text-primary hover:bg-primary-fixed`}
                           >

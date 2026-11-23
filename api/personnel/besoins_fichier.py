@@ -44,7 +44,7 @@ def modele(structures: list[EntiteTutelle]) -> bytes:
             "lignes": [list(COLONNES)] + saisies, "saisies": 20,
         },
         {"nom": "Consignes", "titre": "Mode d'emploi", "sous_titre": "Expression des besoins", "notice": "Si une ligne est incorrecte, rien n'est enregistré et les lignes à corriger vous sont indiquées.", "lignes": consignes, "onglet": "FF0B1C30"},
-        {"nom": "Emplois", "titre": "Emplois de la nomenclature", "sous_titre": "Recopiez le nom exact dans la colonne Emploi.", "notice": "Cette feuille n'est pas importée.", "lignes": emplois, "onglet": "FF9E4300"},
+        {"nom": "Emplois", "titre": "Emplois de la nomenclature", "sous_titre": "Recopiez le nom exact dans la colonne Emploi.", "notice": "Cette feuille n'est pas importée.", "lignes": emplois, "onglet": "FFFF8200"},
     ])
 
 

@@ -295,6 +295,33 @@ class VisaDemande(models.Model):
         unique_together = [("demande", "ordre")]
 
 
+class PieceDemande(models.Model):
+    """Pièce jointe supplémentaire d'une demande d'acte (le premier fichier reste sur la demande)."""
+
+    demande = models.ForeignKey(Demande, on_delete=models.CASCADE, related_name="pieces_jointes")
+    fichier = models.FileField(upload_to="justificatifs/%Y/%m")
+
+
+class MajProfil(models.Model):
+    """Mise à jour du profil déposée par l'agent : elle n'entre au dossier qu'après validation d'un agent RH."""
+
+    class Statut(models.TextChoices):
+        EN_ATTENTE = "en_attente", "En attente de validation"
+        VALIDEE = "validee", "Validée"
+        REFUSEE = "refusee", "Refusée"
+
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="maj_profil")
+    valeurs = models.JSONField(default=dict)
+    statut = models.CharField(max_length=12, choices=Statut.choices, default=Statut.EN_ATTENTE)
+    motif = models.TextField(blank=True)
+    depose_le = models.DateTimeField()
+    decide_le = models.DateTimeField(null=True, blank=True)
+    decide_par = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["-depose_le"]
+
+
 class RoleMatrice(models.Model):
     ordre = models.PositiveSmallIntegerField(unique=True)
     role = models.CharField(max_length=80)
@@ -813,7 +840,7 @@ class PrestationSociale(models.Model):
     # Requêtes instruites par la sous-direction de l'action sociale (écran Action sociale).
     class Etat(models.TextChoices):
         COMMISSION = "commission", "Avis de la commission attendu"
-        CONFORME = "conforme", "Conforme pour ordonnancement"
+        CONFORME = "conforme", "Conforme pour validation"
         RESERVE = "reserve", "Pièces manquantes"
         MANDATEE = "mandatee", "Mandatée"
 
@@ -1926,8 +1953,8 @@ class ParametresMinistere(models.Model):
     quorum_automatique = models.BooleanField(default=True)
     delai_visa_acte_jours = models.PositiveSmallIntegerField(default=2)
     delai_validation_hierarchie_jours = models.PositiveSmallIntegerField(default=3)
-    couleur_principale = models.CharField(max_length=7, default="#042F32")
-    couleur_accent = models.CharField(max_length=7, default="#D6FFCB")
+    couleur_principale = models.CharField(max_length=7, default="#FF8200", help_text="Figée : orange du drapeau, Pantone 151 C.")
+    couleur_accent = models.CharField(max_length=7, default="#009A44", help_text="Figée : vert du drapeau, Pantone 347 C.")
     signataire_matricule = models.CharField(max_length=32, blank=True, help_text="Matricule de l'agent qui signe les documents finaux")
 
     class Meta:
@@ -1986,7 +2013,7 @@ class ValidationBesoin(models.Model):
 
 
 class EtapeParcours(models.Model):
-    """Événement du parcours professionnel d'un agent : position, nomination, promotion, mutation…"""
+    """Événement du parcours fonction Publique d'un agent : position, nomination, promotion, mutation…"""
 
     class Type(models.TextChoices):
         POSITION = "position", "Position"

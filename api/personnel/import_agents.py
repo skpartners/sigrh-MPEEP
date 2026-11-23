@@ -1,6 +1,7 @@
 """Import groupé de la situation administrative depuis un classeur Excel."""
 
 import io
+import re
 import unicodedata
 import zipfile
 from datetime import datetime, timedelta
@@ -459,7 +460,7 @@ def _feuille_agents(entetes: list[str]) -> str:
         filtre=f"A4:{derniere}44",
         liste=("J5:J44", '"A,B,C,D"'),
         paysage=True,
-        onglet="FF004428",
+        onglet="FF009A44",
     )
 
 
@@ -496,7 +497,7 @@ def _feuille_consignes(entetes: list[str], exemple: list[str]) -> str:
             *(f"A{index + 3}:C{index + 3}" for index in range(1, len(_CONSIGNES) + 1)),
             f"A{depart}:C{depart}", f"B{entete}:C{entete}",
         ) + tuple(f"B{entete + 1 + i}:C{entete + 1 + i}" for i in range(len(entetes))),
-        onglet="FF0A5E3A",
+        onglet="FF009A44",
     )
 
 
@@ -530,10 +531,10 @@ def _feuille_exemple(entetes: list[str], exemple: list[str]) -> str:
         _ligne_cellules(4, 32, [_xml_cellule(_lettre(i + 1), 4, entete, 13) for i, entete in enumerate(entetes)]),
         _ligne_cellules(5, 18, [_xml_cellule(_lettre(i + 1), 5, valeur, 14) for i, valeur in enumerate(exemple)]),
     ]
-    return _worksheet(lignes, largeurs=_LARGEURS, fusions=(f"A1:{derniere}1", f"A2:{derniere}2"), paysage=True, onglet="FF9E4300")
+    return _worksheet(lignes, largeurs=_LARGEURS, fusions=(f"A1:{derniere}1", f"A2:{derniere}2"), paysage=True, onglet="FFFF8200")
 
 
-def _worksheet(lignes, *, largeurs, fusions=(), gel="", filtre="", liste=None, paysage=False, onglet="FF004428") -> str:
+def _worksheet(lignes, *, largeurs, fusions=(), gel="", filtre="", liste=None, paysage=False, onglet="FF009A44") -> str:
     cols = "".join(
         f'<col min="{i}" max="{i}" width="{largeur}" customWidth="1"/>'
         for i, largeur in enumerate(largeurs, start=1)
@@ -560,7 +561,7 @@ def _worksheet(lignes, *, largeurs, fusions=(), gel="", filtre="", liste=None, p
             f'<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="{plage}">'
             f"<formula1>{formule}</formula1></dataValidation></dataValidations>"
         )
-    return (
+    xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<worksheet xmlns="{_NS}">'
         f'<sheetPr><tabColor rgb="{onglet}"/></sheetPr>'
@@ -569,6 +570,74 @@ def _worksheet(lignes, *, largeurs, fusions=(), gel="", filtre="", liste=None, p
         '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'
         f"{page}</worksheet>"
     )
+    return _coiffer(xml, len(largeurs))
+
+
+def _coiffer(xml: str, largeur: int) -> str:
+    """Pose le bandeau de la République et du ministère, aux couleurs du drapeau, au-dessus du classeur."""
+    from .logos_classeur import couvrir
+
+    largeurs = [float(valeur) for valeur in re.findall(r'<col\b[^>]*\bwidth="([\d.]+)"', xml)]
+    etendues = couvrir(largeurs[:largeur] or [14] * max(largeur, 1))
+    if len(etendues) != largeur:
+        colonnes = "".join(
+            f'<col min="{indice}" max="{indice}" width="{largeur_col:g}" customWidth="1"/>'
+            for indice, largeur_col in enumerate(etendues, start=1)
+        )
+        xml = re.sub(r"<cols>.*?</cols>", f"<cols>{colonnes}</cols>", xml, count=1, flags=re.DOTALL)
+        largeur = len(etendues)
+    decalage = 4
+    xml = re.sub(r'<row r="(\d+)"', lambda correspondance: f'<row r="{int(correspondance.group(1)) + decalage}"', xml)
+
+    def decaler(valeur: str) -> str:
+        return re.sub(
+            r"(\$?)([A-Z]{1,3})(\$?)(\d+)",
+            lambda correspondance: f"{correspondance.group(1)}{correspondance.group(2)}{correspondance.group(3)}{int(correspondance.group(4)) + decalage}",
+            valeur,
+        )
+
+    for attribut in ("r", "ref", "sqref", "topLeftCell"):
+        xml = re.sub(
+            rf'\b{attribut}="([^"]*)"',
+            lambda correspondance, nom=attribut: f'{nom}="{decaler(correspondance.group(1))}"',
+            xml,
+        )
+    xml = re.sub(r'ySplit="(\d+)"', lambda correspondance: f'ySplit="{int(correspondance.group(1)) + decalage}"', xml)
+    derniere = _lettre(max(largeur, 1))
+
+    def pleine(rang: int, hauteur: int, texte: str, style: int) -> str:
+        cellules = [_xml_cellule("A", rang, texte, style)]
+        cellules += [_xml_cellule(_lettre(i), rang, "", style) for i in range(2, largeur + 1)]
+        return _ligne_cellules(rang, hauteur, cellules)
+
+    banniere = (
+        pleine(1, 22, "RÉPUBLIQUE DE CÔTE D'IVOIRE", 17)
+        + pleine(2, 16, "Union – Discipline – Travail", 18)
+        + pleine(3, 20, "MINISTÈRE DU PORTEFEUILLE DE L'ÉTAT ET DES ENTREPRISES PUBLIQUES", 19)
+        + _ligne_cellules(4, 8, [_xml_cellule(_lettre(i + 1), 4, "", style) for i, style in enumerate(_styles_drapeau(largeur))])
+    )
+    xml = xml.replace("<sheetData>", f"<sheetData>{banniere}", 1)
+    ajouts = f'<mergeCell ref="A1:{derniere}1"/><mergeCell ref="A2:{derniere}2"/><mergeCell ref="A3:{derniere}3"/>'
+    bloc = f'<mergeCells count="3">{ajouts}</mergeCells>'
+    if "<mergeCells " in xml:
+        xml = re.sub(
+            r'<mergeCells count="(\d+)">',
+            lambda correspondance: f'<mergeCells count="{int(correspondance.group(1)) + 3}">{ajouts}',
+            xml,
+            count=1,
+        )
+    elif "<autoFilter " in xml:
+        xml = re.sub(r"(<autoFilter[^>]*/>)", rf"\1{bloc}", xml, count=1)
+    else:
+        xml = xml.replace("</sheetData>", f"</sheetData>{bloc}", 1)
+    return xml
+
+
+def _styles_drapeau(largeur: int) -> list[int]:
+    if largeur <= 3:
+        return [20, 21, 22][:max(largeur, 1)]
+    part = largeur // 3
+    return [20] * part + [21] * part + [22] * (largeur - 2 * part)
 
 
 def _ligne_bandeau(rang: int, hauteur: int, _ref: str, texte: str, style: int) -> str:
@@ -659,7 +728,11 @@ def _styles() -> str:
         fonte(10, gras=True, couleur="FFFFFFFF"),
         fonte(10),
         fonte(11, gras=True, couleur="FFFFFFFF"),
-        fonte(10, gras=True, couleur="FF004428"),
+        fonte(10, gras=True, couleur="FF009A44"),
+        fonte(16, gras=True, couleur="FFFFFFFF"),
+        fonte(11, italique=True, couleur="FFFF8200"),
+        fonte(12, gras=True, couleur="FFFFFFFF"),
+        fonte(10, gras=True, couleur="FFFFFFFF"),
     ])
     def aplat(couleur):
         return f'<fill><patternFill patternType="solid"><fgColor rgb="{couleur}"/><bgColor indexed="64"/></patternFill></fill>'
@@ -667,10 +740,11 @@ def _styles() -> str:
     fills = (
         '<fill><patternFill patternType="none"/></fill>'
         '<fill><patternFill patternType="gray125"/></fill>'
-        + aplat("FF004428") + aplat("FF0A5E3A") + aplat("FFE7F6EE") + aplat("FFF7FBFA")
-        + aplat("FFFFF6F1") + aplat("FF9E4300")
+        + aplat("FF009A44") + aplat("FF009A44") + aplat("FFFFFFFF") + aplat("FFF5F7F7")
+        + aplat("FFFFFFFF") + aplat("FFFF8200")
+        + aplat("FFFFFFFF") + aplat("FFFF8200") + aplat("FF009A44")
     )
-    trait = '<left style="thin"><color rgb="FFD5E5DC"/></left><right style="thin"><color rgb="FFD5E5DC"/></right><top style="thin"><color rgb="FFD5E5DC"/></top><bottom style="thin"><color rgb="FFD5E5DC"/></bottom>'
+    trait = '<left style="thin"><color rgb="FFCCD3D5"/></left><right style="thin"><color rgb="FFCCD3D5"/></right><top style="thin"><color rgb="FFCCD3D5"/></top><bottom style="thin"><color rgb="FFCCD3D5"/></bottom>'
     borders = f"<border/>{''.join(f'<border>{trait}</border>' for _ in range(4))}"
     # xf : font fill border align numFmt
     def xf(fonte_id, fill, border=0, horizontal="left", wrap=False, num="0"):
@@ -686,7 +760,7 @@ def _styles() -> str:
         xf(1, 2, horizontal="left"),          # 1 titre
         xf(2, 3),                              # 2 sous-titre
         xf(3, 4, wrap=True),                   # 3 notice
-        xf(4, 2, 1, "center", True),           # 4 en-tête
+        xf(11, 2, 1, "center", True),          # 4 en-tête
         xf(5, 0, 1),                           # 5 saisie
         xf(5, 5, 1),                           # 6 saisie alternée
         xf(5, 0, 1, num="164"),                # 7 date
@@ -697,25 +771,34 @@ def _styles() -> str:
         xf(6, 7),                              # 12 bandeau cuivre
         xf(4, 7, 1, "center", True),           # 13 en-tête exemple
         xf(5, 6, 1),                           # 14 valeur exemple
-        xf(4, 2, 1, "center"),                 # 15 pastille
+        xf(11, 2, 1, "center"),                # 15 pastille
         xf(7, 0, 1, wrap=True),                # 16 libellé vert
+        xf(8, 7, horizontal="center"),         # 17 république
+        xf(9, 8, horizontal="center"),         # 18 devise
+        xf(10, 2, horizontal="center"),        # 19 ministère
+        xf(5, 9),                              # 20 liseré orange
+        xf(5, 8),                              # 21 liseré blanc
+        xf(5, 10),                             # 22 liseré vert
     ])
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<styleSheet xmlns="{_NS}">'
         '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>'
-        f'<fonts count="8">{fonts}</fonts>'
-        f'<fills count="8">{fills}</fills>'
+        f'<fonts count="12">{fonts}</fonts>'
+        f'<fills count="11">{fills}</fills>'
         f'<borders count="5">{borders}</borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        f'<cellXfs count="17">{xfs}</cellXfs>'
+        f'<cellXfs count="23">{xfs}</cellXfs>'
         "</styleSheet>"
     )
 
 
-def _zipper(fichiers: dict[str, str]) -> bytes:
+def _zipper(fichiers: dict[str, str | bytes]) -> bytes:
+    from .logos_classeur import poser_logos
+
+    poser_logos(fichiers)
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for nom, contenu in fichiers.items():
-            archive.writestr(nom, contenu.encode("utf-8"))
+            archive.writestr(nom, contenu if isinstance(contenu, bytes) else contenu.encode("utf-8"))
     return tampon.getvalue()

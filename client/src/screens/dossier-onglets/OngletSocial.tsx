@@ -141,7 +141,7 @@ export function OngletSocial({ agent }: { agent: Dossier }) {
             <div className="mt-3">
               <span className="font-headline-lg text-headline-lg font-bold text-primary font-code-num">{v.envReliquat}</span>
               {" "}
-              <span className="font-label-md text-label-md text-on-surface-variant">FCFA prêts pour ordonnancement</span>
+              <span className="font-label-md text-label-md text-on-surface-variant">FCFA prêts pour validation</span>
             </div>
             <div className="mt-4 flex items-center gap-2 text-on-surface-variant font-label-sm text-label-sm">
               <span className="text-primary font-bold">{v.envReserve}%</span>
@@ -150,22 +150,22 @@ export function OngletSocial({ agent }: { agent: Dossier }) {
             </div>
             <div className="absolute left-0 bottom-0 top-0 w-1.5 bg-primary" />
           </div>
-          <div className="bg-gradient-to-br from-primary-container to-primary p-5 rounded shadow-sm text-on-primary flex flex-col justify-between">
+          <div className="bg-primary p-5 rounded shadow-sm text-on-primary flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="font-label-sm text-label-sm uppercase font-bold text-primary-fixed tracking-wider">
+              <span className="font-label-sm text-label-sm uppercase font-bold text-on-primary tracking-wider">
                 Commission Sociale DRH
               </span>
               {" "}
-              <span className="px-2 py-0.5 rounded bg-surface-container-lowest/20 font-code-num text-label-sm">
+              <span className="px-2 py-0.5 rounded bg-white font-code-num text-label-sm text-on-surface">
                 Session N° {v.envSession}
               </span>
             </div>
             <div className="my-2">
               <span className="font-headline-sm text-headline-sm font-bold block">Prochaine Session d'Arbitrage</span>
-              <p className="font-body-sm text-body-sm text-primary-fixed mt-1">{v.envDemandes}</p>
+              <p className="font-body-sm text-body-sm text-on-primary mt-1">{v.envDemandes}</p>
             </div>
             <div className="flex items-center justify-between pt-2">
-              <span className="font-code-num text-code-num text-surface-container-lowest">Date : {v.envDate}</span>
+              <span className="font-code-num text-code-num text-on-primary">Date : {v.envDate}</span>
               <button type="button" className="px-2.5 py-1 rounded bg-surface-container-lowest text-primary font-label-sm text-label-sm font-bold hover:bg-surface-container transition-colors" data-soon={`Cette action porte sur le dossier de ${v.nom}. Elle sera versée à son circuit de validation.`}>
                 Voir Ordre du Jour
               </button>
@@ -539,7 +539,7 @@ function LignePrestation({ prestation, nom }: { prestation: Dossier["prestations
           <button className="p-1 rounded hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors" title="Voir bordereau d'instruction" type="button" data-soon={`La consultation s'ouvre dans le dossier de ${nom}.`}>
             <Icone nom="visibility" className="text-lg" />
           </button>
-          <button className="p-1 rounded bg-primary-container text-on-primary hover:bg-primary transition-colors" title="Visa Direct DRH" type="button" data-soon={`Le visa de cette prestation sera versé au circuit de ${nom}.`}>
+          <button className="p-1 rounded bg-primary-container text-on-primary-container hover:bg-primary transition-colors" title="Visa Direct DRH" type="button" data-soon={`Le visa de cette prestation sera versé au circuit de ${nom}.`}>
             <Icone nom="done" className="text-lg" />
           </button>
         </div>

@@ -60,7 +60,7 @@ def modele() -> bytes:
             "sous_titre": "Aide à la saisie. Cette feuille n'est pas importée.",
             "notice": "Nature, urgence et destinataires : recopiez le code ou le libellé.",
             "lignes": _listes(),
-            "onglet": "FF9E4300",
+            "onglet": "FFFF8200",
         },
     ])
 

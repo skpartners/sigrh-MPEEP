@@ -764,6 +764,8 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
   const [brouillon, setBrouillon] = useState<Brouillon>({});
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
+  const [refusOuvert, setRefusOuvert] = useState(false);
+  const [motifRefus, setMotifRefus] = useState("");
   // Une exigence non respectée (renseignements, documents, besoins, formation) garde sa pastille tant qu'elle ne l'est pas, onglet ouvert ou non.
   // Les nombres d'information (demandes validées, mutations) s'effacent à l'ouverture et reviennent avec le nouveau nombre.
   const compteOuvert = compteurs[onglet] ?? 0;
@@ -798,6 +800,8 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
     setEdition(true);
   }
 
+  const validation = agent.validation_profil === true;
+
   async function enregistrerProfil() {
     const fautif = premiereErreur(brouillon);
     if (fautif) {
@@ -807,22 +811,57 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
     }
     setErreur("");
     setEnCours(true);
+    const corps = { ...brouillon };
+    if (!(corps.sexe === "F" && corps.statut_matrimonial === "marie")) delete corps.nom_jeune_fille;
     try {
       await modifierDossier({
         feedback,
         client,
         matricule: agent.matricule,
-        enCours: "Enregistrement de vos informations…",
+        enCours: validation ? "Envoi pour validation…" : "Enregistrement de vos informations…",
         route: `/api/v1/agents/${encodeURIComponent(agent.matricule)}/profil/`,
         methode: "PATCH",
-        corps: brouillon,
-        libelle: "Mise à jour des informations personnelles",
+        corps,
+        libelle: validation ? "Mise à jour du profil à valider" : "Mise à jour des informations personnelles",
         capacite: "dossier",
-        succes: { title: "Informations mises à jour", message: `Le dossier de ${agent.nom_complet} est à jour.` },
+        succes: validation
+          ? { title: "Modifications soumises", message: "Un agent RH les validera avant qu’elles figurent au dossier." }
+          : { title: "Informations mises à jour", message: `Le dossier de ${agent.nom_complet} est à jour.` },
       });
       setEdition(false);
     } catch (cause) {
       setErreur(cause instanceof ApiError ? cause.message : "Les informations n’ont pas pu être enregistrées.");
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  async function deciderProfil(sens: "valider" | "refuser") {
+    if (sens === "refuser" && !motifRefus.trim()) {
+      setErreur("Précisez le motif du refus.");
+      return;
+    }
+    setErreur("");
+    setEnCours(true);
+    try {
+      await modifierDossier({
+        feedback,
+        client,
+        matricule: agent.matricule,
+        enCours: sens === "valider" ? "Validation du profil…" : "Envoi du refus…",
+        route: `/api/v1/agents/${encodeURIComponent(agent.matricule)}/profil/decision/`,
+        methode: "POST",
+        corps: { sens, motif: motifRefus.trim() },
+        libelle: sens === "valider" ? "Validation du profil" : "Refus du profil",
+        capacite: "dossier",
+        succes: sens === "valider"
+          ? { title: "Profil validé", message: "Les informations figurent au dossier." }
+          : { title: "Profil refusé", message: "L’agent est informé du motif." },
+      });
+      setRefusOuvert(false);
+      setMotifRefus("");
+    } catch (cause) {
+      setErreur(cause instanceof ApiError ? cause.message : "La décision n’a pas pu être enregistrée.");
     } finally {
       setEnCours(false);
     }
@@ -887,7 +926,7 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
                 <>
                   <button type="button" onClick={() => void enregistrerProfil()} disabled={enCours}
                     className="bouton-action bouton-action--principal font-label-md text-label-md">
-                    <Icone nom={enCours ? "progress_activity" : "save"} className={`bouton-icone text-xl ${enCours ? "motion-spin" : ""}`} />{enCours ? "Enregistrement…" : "Enregistrer"}
+                    <Icone nom={enCours ? "progress_activity" : "save"} className={`bouton-icone text-xl ${enCours ? "motion-spin" : ""}`} />{enCours ? "Enregistrement…" : validation ? "Soumettre à validation" : "Enregistrer"}
                   </button>
                   <button type="button" onClick={() => { setEdition(false); setErreur(""); }} disabled={enCours}
                     className="bouton-action bouton-action--discret font-label-md text-label-md">
@@ -904,6 +943,51 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
             ) : null}
           </div>
           {erreur ? <p role="alert" className="mt-3 text-sm text-error">{erreur}</p> : null}
+          {agent.maj_profil ? (
+            <div role="status" className={`mt-4 rounded-lg border p-4 ${agent.maj_profil.statut === "refusee" ? "border-error bg-error-container text-on-error-container" : "border-primary bg-primary-fixed text-on-primary-fixed"}`}>
+              <p className="font-label-md font-bold">
+                {agent.maj_profil.statut === "en_attente" ? "Mise à jour en attente de validation" : "Mise à jour refusée"}
+              </p>
+              <p className="mt-1 text-sm">
+                {agent.maj_profil.statut === "en_attente"
+                  ? "Ces informations attendent la validation d’un agent RH. Le dossier affiche encore les valeurs actuelles."
+                  : `Motif du refus : ${agent.maj_profil.motif}`}
+              </p>
+              {agent.maj_profil.champs.length > 0 ? (
+                <ul className="mt-3 space-y-1 text-sm">
+                  {agent.maj_profil.champs.map((ligne) => (
+                    <li key={ligne.champ}><strong>{ligne.libelle}</strong> : {ligne.avant} → {ligne.apres}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {agent.maj_profil.peut_decider ? (
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <button type="button" onClick={() => void deciderProfil("valider")} disabled={enCours}
+                    className="bouton-action bouton-action--principal font-label-md text-label-md">
+                    <Icone nom="check" className="bouton-icone text-xl" />Valider
+                  </button>
+                  {refusOuvert ? (
+                    <>
+                      <label className="min-w-[16rem] flex-1 text-sm">
+                        Motif du refus
+                        <textarea value={motifRefus} onChange={(e) => setMotifRefus(e.target.value)} maxLength={600} rows={2}
+                          className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-on-surface" />
+                      </label>
+                      <button type="button" onClick={() => void deciderProfil("refuser")} disabled={enCours}
+                        className="bouton-action bouton-action--secondaire font-label-md text-label-md">
+                        Confirmer le refus
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setRefusOuvert(true)} disabled={enCours}
+                      className="bouton-action bouton-action--secondaire font-label-md text-label-md">
+                      Refuser
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="bg-surface-container-lowest rounded-xl border border-hairline mb-6 p-1 flex flex-wrap gap-1" role="tablist" aria-label="Sections du profil agent">
@@ -945,7 +1029,9 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
                     <Champ label="Nom" value={ec.nom} nom="nom" />
                     <Champ label="Prénoms" value={ec.prenoms} nom="prenoms" />
                     <Champ label="Sexe" value={ec.sexe} nom="sexe" options={OPTIONS_SEXE} />
-                    <Champ label="Nom de jeune fille (le cas échéant)" value={ec.nom_jeune_fille} nom="nom_jeune_fille" />
+                    {(edition ? brouillon.sexe : ec.sexe_code) === "F" && (edition ? brouillon.statut_matrimonial : ec.statut_matrimonial_code) === "marie" ? (
+                      <Champ label="Nom de jeune fille" value={ec.nom_jeune_fille} nom="nom_jeune_fille" />
+                    ) : null}
                   </GroupeEtatCivil>
                   <GroupeEtatCivil titre="Naissance" icone="cake">
                     <Champ label="Date de naissance" value={dateFr(ec.date_naissance)} nom="date_naissance" type="date" />
@@ -1004,7 +1090,7 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
                 </div>
               </Bloc>
 
-              <Bloc titre="Parcours professionnel" icone="timeline">
+              <Bloc titre="Parcours fonction Publique" icone="timeline">
                 {agent.parcours.length === 0 ? (
                   <p className="font-body-sm text-on-surface-variant">Aucun événement de carrière enregistré pour le moment.</p>
                 ) : (

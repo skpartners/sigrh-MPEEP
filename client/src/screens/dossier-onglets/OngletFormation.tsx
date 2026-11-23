@@ -516,7 +516,7 @@ export function Inscription({ agent, typeInitial, moduleInitial = "", onClose }:
   return (
     <Modale
       titre="Dépôt de candidature à un module agréé"
-      sousTitre="Circuit d'ordonnancement officiel de la Sous-Direction de la Formation"
+      sousTitre="Circuit de validation officiel de la Sous-Direction de la Formation"
       icone="assignment_ind"
       taille="lg"
       onClose={onClose}
@@ -527,7 +527,7 @@ export function Inscription({ agent, typeInitial, moduleInitial = "", onClose }:
           <button type="button" className={BOUTON_SECONDAIRE} onClick={onClose} disabled={enCours}>Annuler</button>
           <button type="submit" className={BOUTON_PRIMAIRE} disabled={enCours || !choisi}>
             {enCours ? <Icone nom="progress_activity" className="text-lg motion-spin" /> : null}
-            Transmettre la candidature
+            Transmettre ma candidature
           </button>
         </>
       }
@@ -587,7 +587,7 @@ export function Inscription({ agent, typeInitial, moduleInitial = "", onClose }:
           </label>
         ) : null}
         <div className="p-3 bg-surface-container-low rounded space-y-2">
-          <span className="font-label-sm text-label-sm text-primary font-bold uppercase tracking-wider block">Circuit automatique d'ordonnancement</span>
+          <span className="font-label-sm text-label-sm text-primary font-bold uppercase tracking-wider block">Circuit automatique de validation</span>
           <div className="flex flex-wrap items-center justify-between gap-2 text-on-surface-variant font-label-sm text-label-sm">
             <span>1. Chef de Service (Validé)</span>
             <span aria-hidden="true">→</span>

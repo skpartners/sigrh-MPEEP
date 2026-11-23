@@ -1,6 +1,5 @@
 """Identité et portrait officiel de la ministre, déposés dans les paramètres du ministère."""
 
-import re
 from datetime import timedelta
 from pathlib import Path
 
@@ -30,9 +29,9 @@ DELAI_MIN = 1
 DELAI_MAX = 90
 DELAI_VISA_ACTE_DEFAUT = 2
 DELAI_HIERARCHIE_DEFAUT = 3
-COULEUR_PRINCIPALE_DEFAUT = "#042F32"
-COULEUR_ACCENT_DEFAUT = "#D6FFCB"
-COULEUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+# Orange Pantone 151 C et vert Pantone 347 C, les bandes du drapeau.
+COULEUR_PRINCIPALE_DEFAUT = "#FF8200"
+COULEUR_ACCENT_DEFAUT = "#009A44"
 
 
 def _parametres() -> ParametresMinistere | None:
@@ -277,13 +276,8 @@ def libelle_echeance_visa_acte(aujourdhui=None) -> str:
 
 
 def couleurs() -> dict:
-    objet = _parametres()
-    if objet is None:
-        return {"principale": COULEUR_PRINCIPALE_DEFAUT, "accent": COULEUR_ACCENT_DEFAUT}
-    return {
-        "principale": objet.couleur_principale or COULEUR_PRINCIPALE_DEFAUT,
-        "accent": objet.couleur_accent or COULEUR_ACCENT_DEFAUT,
-    }
+    """Palette figée : orange, blanc et vert du drapeau. Les valeurs en base ne sont plus lues."""
+    return {"principale": COULEUR_PRINCIPALE_DEFAUT, "accent": COULEUR_ACCENT_DEFAUT}
 
 
 def _ligne(user) -> dict:
@@ -512,24 +506,17 @@ def enregistrer_delais(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def couleurs_publiques(_request):
-    """Couleurs de l'application, lues avant la connexion pour habiller aussi le portail."""
+    """Couleurs figées de l'application, lues avant la connexion pour habiller aussi le portail."""
     return Response(couleurs())
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-def enregistrer_couleurs(request):
-    if not _peut_modifier(request.user):
-        return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
-    principale = str(request.data.get("principale") or "").strip()
-    accent = str(request.data.get("accent") or "").strip()
-    if not COULEUR.match(principale) or not COULEUR.match(accent):
-        return Response({"detail": "Chaque couleur doit s'écrire #RRVVBB, par exemple #042F32."}, status=400)
-    objet, _cree = ParametresMinistere.objects.get_or_create(pk=1)
-    objet.couleur_principale = principale.upper()
-    objet.couleur_accent = accent.upper()
-    objet.save(update_fields=["couleur_principale", "couleur_accent"])
-    return Response(_ligne(request.user))
+def enregistrer_couleurs(_request):
+    return Response(
+        {"detail": "Les couleurs sont figées sur celles d'e-DIEM et ne peuvent pas être modifiées."},
+        status=403,
+    )
 
 
 TAILLE_MAX_LOGO = 2 * 1024 * 1024

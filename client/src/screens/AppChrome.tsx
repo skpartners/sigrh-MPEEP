@@ -140,7 +140,6 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 h-dvh w-full object-cover object-center"
       />
-      <div className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-primary/15 via-transparent to-primary/10" aria-hidden="true" />
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:font-label-md focus:text-on-primary">Aller au contenu</a>
       <header ref={enteteRef} className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-2xl border-b border-hairline/60 shadow-[0_1px_20px_color-mix(in_oklab,var(--color-primary)_10%,transparent)] pt-[env(safe-area-inset-top)]">
         <div className="barre-app h-14 sm:h-16 court:h-14 px-2 sm:px-6 flex items-center justify-between gap-1 sm:gap-3">
@@ -197,30 +196,30 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusDedans(false);
           }}
-          className={`fixed left-0 top-0 h-full bg-primary/40 backdrop-blur-2xl text-on-primary z-40 flex flex-col pt-[calc(var(--haut-entete)+1rem)] pb-[calc(var(--haut-pied)+1rem)] border-r border-white/15 overflow-x-hidden overflow-y-auto transition-[width,transform] duration-300 ease-out w-72 ${menuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"} lg:translate-x-0 ${deplie ? "lg:w-72 lg:shadow-[8px_0_32px_color-mix(in_oklab,var(--color-primary)_18%,transparent)]" : "lg:w-16 lg:shadow-none"}`}
+          className={`nav-cacao fixed left-0 top-0 h-full z-40 flex flex-col pt-[calc(var(--haut-entete)+1rem)] pb-[calc(var(--haut-pied)+1rem)] border-r overflow-x-hidden overflow-y-auto transition-[width,transform] duration-300 ease-out w-72 ${menuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"} lg:translate-x-0 ${deplie ? "lg:w-72 lg:shadow-xl" : "lg:w-16 lg:shadow-none"}`}
         >
           <nav className={`flex-1 space-y-1 font-body-sm text-body-sm ${reduit ? "px-2" : "px-3"}`} aria-label={courant.libelle}>
             <Link
               to="/app"
               title={reduit ? "Accueil" : undefined}
-              className={`mb-2 flex items-center rounded text-primary-fixed hover:bg-primary-container hover:text-on-primary ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"}`}
+              className={`mb-2 flex items-center rounded text-on-primary hover:bg-white/15 ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"}`}
             >
               <Icone nom="home" className="text-lg shrink-0" />
               <span className={reduit ? "sr-only" : "font-label-md text-label-md font-semibold"}>Accueil</span>
             </Link>
-            <p className={reduit ? "sr-only" : "px-3 pt-2 pb-2 font-label-sm text-label-sm text-primary-fixed uppercase tracking-wider font-bold"}>
+            <p className={reduit ? "sr-only" : "px-3 pt-2 pb-2 font-label-sm text-label-sm text-on-primary uppercase tracking-wider font-bold"}>
               {courant.libelle}
             </p>
             {enfants.map((enfant, rang) => {
               const intertitre = enfant.groupe && enfant.groupe !== enfants[rang - 1]?.groupe ? enfant.groupe : null;
               const autorise = menuAutorise(me.data?.acces, enfant.acces);
               const actif = autorise && lienActif(enfant.to, enfant.end, pathname, hash);
-              const classe = `relative flex items-center rounded transition-colors ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!autorise ? "text-error cursor-not-allowed" : actif ? "bg-primary-fixed text-on-primary-fixed font-semibold shadow-sm" : "text-on-primary/80 hover:bg-primary-container hover:text-on-primary"}`;
+              const classe = `relative flex items-center rounded transition-colors ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!autorise ? "text-error cursor-not-allowed" : actif ? "bg-background text-primary font-semibold shadow-sm" : "text-on-primary hover:bg-white/15"}`;
               const contenu = (
                 <>
                   {actif && !reduit && (
                     <span
-                      className="nav-active-bar absolute left-0 top-1 bottom-1 w-0.5 bg-secondary-container rounded-r"
+                      className="nav-active-bar absolute left-0 top-1 bottom-1 w-0.5 bg-primary-container rounded-r"
                       aria-hidden="true"
                     />
                   )}
@@ -231,7 +230,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
               const titre = intertitre ? (
                 reduit
                   ? <hr key={`groupe-${enfant.to}`} className="my-2 border-white/15" aria-hidden="true" />
-                  : <p key={`groupe-${enfant.to}`} className="px-3 pt-4 pb-1 font-label-sm text-label-sm text-primary-fixed/80 uppercase tracking-wider font-bold">{intertitre}</p>
+                  : <p key={`groupe-${enfant.to}`} className="px-3 pt-4 pb-1 font-label-sm text-label-sm text-on-primary uppercase tracking-wider font-bold">{intertitre}</p>
               ) : null;
               if (!autorise) {
                 return (
@@ -326,11 +325,11 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
           {repere ? (
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 left-0 rounded-xl bg-gradient-to-br from-primary to-primary-container shadow-md transition-[transform,width] duration-700 ease-[linear(0,0.027,0.096,0.192,0.303,0.42,0.535,0.643,0.74,0.825,0.895,0.952,0.997,1.029,1.052,1.065,1.072,1.073,1.071,1.065,1.058,1.049,1.041,1.032,1.025,1.018,1.012,1.007,1.003,1,0.997,0.996,0.995,0.995,0.995,0.995,1)] motion-reduce:transition-none"
+              className="absolute inset-y-0 left-0 rounded-xl bg-primary shadow-md transition-[transform,width] duration-700 ease-[linear(0,0.027,0.096,0.192,0.303,0.42,0.535,0.643,0.74,0.825,0.895,0.952,0.997,1.029,1.052,1.065,1.072,1.073,1.071,1.065,1.058,1.049,1.041,1.032,1.025,1.018,1.012,1.007,1.003,1,0.997,0.996,0.995,0.995,0.995,0.995,1)] motion-reduce:transition-none"
               style={{ width: repere.l, transform: `translateX(${repere.x}px)` }}
             />
           ) : null}
-          <Link to="/app" className={`${onglet} text-primary hover:bg-primary/10`}>
+          <Link to="/app" className={`${onglet} text-primary hover:bg-white`}>
             <Icone nom="home" className="text-lg" />
             Accueil
           </Link>
@@ -341,7 +340,7 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
                 key={lien.to}
                 to={destinationModule(acces, lien)}
                 aria-current={actif ? "page" : undefined}
-                className={`${onglet} ${actif ? "font-semibold text-on-primary" : "text-on-surface-variant hover:bg-primary/10 hover:text-on-surface"}`}
+                className={`${onglet} ${actif ? "font-semibold text-on-primary" : "text-on-surface-variant hover:bg-white hover:text-on-surface"}`}
               >
                 <Icone nom={lien.icone} className="text-lg" />
                 {lien.libelle}
@@ -367,20 +366,18 @@ function HeroBanniere({ courant, user, pathname, actions }: { courant: LienNav |
   const icone = courant?.icone ?? fixe?.icone ?? "apps";
   if (!libelle) return null;
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary to-primary-container mx-4 sm:mx-6 lg:mx-8 mt-2 court:mt-1 mb-2">
-      <div className="motion-float-1 absolute -right-10 -top-10 w-40 h-40 rounded-full bg-secondary-container/20 blur-3xl pointer-events-none" aria-hidden="true" />
-      <div className="motion-float-2 absolute left-1/3 bottom-0 w-32 h-32 rounded-full bg-secondary/15 blur-2xl pointer-events-none" aria-hidden="true" />
+    <div className="relative overflow-hidden rounded-2xl bg-primary mx-4 sm:mx-6 lg:mx-8 mt-2 court:mt-1 mb-2">
       <div className="relative z-10 px-5 sm:px-8 py-5 court:py-3 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <span className="w-12 h-12 court:w-10 court:h-10 rounded-xl flex items-center justify-center text-2xl court:text-xl bg-white/15 border border-white/20 text-on-primary shrink-0" aria-hidden="true">
+          <span className="w-12 h-12 court:w-10 court:h-10 rounded-xl flex items-center justify-center text-2xl court:text-xl bg-white border border-white text-on-surface shrink-0" aria-hidden="true">
             <Icone nom={icone} />
           </span>
           <div className="min-w-0">
             {user ? (
-              <p className="font-label-sm text-label-sm text-on-primary/60 truncate">
+              <p className="font-label-sm text-label-sm text-on-primary truncate">
                 {user.fonction}
                 {" · "}
-                <strong className="text-on-primary/80 font-semibold">{user.organisme_sigle}</strong>
+                <strong className="text-on-primary font-semibold">{user.organisme_sigle}</strong>
               </p>
             ) : null}
             <h1 className="font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-primary font-bold tracking-tight leading-tight">
@@ -390,7 +387,7 @@ function HeroBanniere({ courant, user, pathname, actions }: { courant: LienNav |
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div> : null}
       </div>
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-secondary-container/40" aria-hidden="true" />
+      <div className="absolute bottom-0 left-0 right-0 h-1 bg-secondary" aria-hidden="true" />
     </div>
   );
 }
@@ -448,11 +445,11 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
               initiales: initiales(user),
               photo_url: user.photo_url,
             }}
-            className="w-8 h-8 rounded-full bg-primary-container text-on-primary font-label-md text-label-md shrink-0 overflow-hidden"
+            className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md shrink-0 overflow-hidden"
           />
         ) : (
           <span
-            className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-md text-label-md font-bold shrink-0"
+            className="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label-md text-label-md font-bold shrink-0"
             aria-hidden="true"
           >
             <Icone nom="person" className="text-lg" />

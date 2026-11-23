@@ -1,90 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { api, mediaUrl } from "../api/client";
-import type { Accueil, CommunicationPublique } from "../api/types";
-import { dateLongue } from "../ui/format";
-import { reducedMotion, useSlideNavigate } from "../ui/Motion";
+import type { Accueil } from "../api/types";
+import { useSlideNavigate } from "../ui/Motion";
 import { PublicHeaderNav } from "./PublicHeaderNav";
 import { useHauteurFixe } from "../ui/HauteurFixe";
 import { Icone } from "../ui/Icone";
 import { srcArmoiries } from "../ui/Logo";
 import { MarqueSigrh } from "../ui/MarqueSigrh";
-
-/** Extrait l'entier de tête d'une chaîne (ex : "1 247 agents" → 1247) et anime le comptage.
- *  Si la valeur ne commence pas par un chiffre, elle s'affiche directement sans animation. */
-function useCounterReveal(valeur: string | undefined): string {
-  const [affiche, setAffiche] = useState<string>("—");
-  const ref = useRef<ReturnType<typeof requestAnimationFrame>>(0);
-
-  useEffect(() => {
-    if (!valeur) return;
-    const match = valeur.match(/^([\d\s ]+)(.*)/u);
-    if (!match || reducedMotion()) {
-      setAffiche(valeur);
-      return;
-    }
-    const cible = parseInt(match[1].replace(/\s/g, ""), 10);
-    const suffixe = match[2];
-    if (isNaN(cible)) {
-      setAffiche(valeur);
-      return;
-    }
-    const duree = 1_200;
-    let debut: number | null = null;
-    const step = (t: number) => {
-      if (!debut) debut = t;
-      const progress = Math.min((t - debut) / duree, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const courant = Math.round(eased * cible);
-      setAffiche(`${courant.toLocaleString("fr-FR")}${suffixe}`);
-      if (progress < 1) ref.current = requestAnimationFrame(step);
-    };
-    ref.current = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(ref.current);
-  }, [valeur]);
-
-  return affiche;
-}
-
-function ChiffreAnime({ chiffre, ton }: { chiffre: { valeur: string; libelle: string; detail?: string; icone?: string } | null; ton: string }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  const valeur = visible ? chiffre?.valeur : undefined;
-  const affiche = useCounterReveal(valeur);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) { setVisible(true); observer.disconnect(); } },
-      { threshold: 0.3 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div ref={containerRef} className={"bg-white/70 backdrop-blur-xl border border-white/40 rounded-xl p-space-md shadow-[0_4px_24px_color-mix(in_oklab,var(--color-primary)_10%,transparent)] flex items-start gap-space-md"}>
-      <div className={`w-12 h-12 rounded-lg bg-white/60 flex items-center justify-center shrink-0 ${ton}`}>
-        <Icone nom={chiffre?.icone ?? "hourglass_empty"} className="text-[1.625rem]" />
-      </div>
-      <div className={"space-y-0.5"}>
-        <span className={`font-headline-lg text-headline-lg tracking-tight ${ton}`}>
-          {visible ? affiche : (chiffre ? "—" : "—")}
-        </span>
-        <p className={"font-label-md text-label-md text-on-surface"}>
-          {chiffre?.libelle ?? "Chargement"}
-        </p>
-        <span className={"font-label-sm text-label-sm text-on-surface-variant block"}>
-          {chiffre?.detail ?? ""}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-const TONS_CHIFFRE = ["text-secondary", "text-primary", "text-tertiary"];
 
 export function HomeScreen() {
   const enteteRef = useRef<HTMLElement>(null);
@@ -94,13 +18,8 @@ export function HomeScreen() {
     queryKey: ["accueil"],
     queryFn: () => api<Accueil>("/api/v1/public/accueil/"),
   });
-  const chiffres = accueil.data?.chiffres ?? [];
   const portrait = mediaUrl(accueil.data?.photo_ministre_url);
   const nomMinistre = [accueil.data?.ministre?.civilite, accueil.data?.ministre?.nom].filter(Boolean).join(" ");
-  const annonces = useQuery({
-    queryKey: ["communications-publiques"],
-    queryFn: () => api<CommunicationPublique[]>("/api/v1/public/communications/"),
-  });
   return (
     <>
     <img
@@ -119,7 +38,7 @@ export function HomeScreen() {
             <span className={"opacity-40"}>
               |
             </span>
-            <span className={"italic text-primary-fixed"}>
+            <span className={"italic text-on-primary"}>
               Union - Discipline - Travail
             </span>
           </div>
@@ -143,7 +62,7 @@ export function HomeScreen() {
     <main className={"w-full pt-[calc(var(--haut-entete)+0.5rem)]"}>
       <div className={"flex flex-col w-full"}>
         {/* BANNIÈRE D'ACCUEIL RÉGALIENNE & PRESTIGIEUSE */}
-        <section className={"relative overflow-hidden bg-primary/75 text-on-primary"}>
+        <section className={"relative overflow-hidden bg-primary text-on-primary"}>
           {/* Motif décoratif souverain inspiré des tissages ivoiriens */}
           <div className={"absolute inset-0 opacity-10 pointer-events-none"}>
             <svg className={"w-full h-full"} height={"100%"} width={"100%"} xmlns={"http://www.w3.org/2000/svg"}>
@@ -165,11 +84,11 @@ export function HomeScreen() {
               <div className={"lg:col-span-8 min-w-0 space-y-space-md"}>
                 {/* Badge souverain */}
                 <div
-                  className={"motion-hero inline-flex max-w-full flex-wrap items-center gap-space-sm bg-surface-container-lowest/15 backdrop-blur-md px-space-md py-space-xs rounded-full"}
+                  className={"motion-hero inline-flex max-w-full flex-wrap items-center gap-space-sm bg-white px-space-md py-space-xs rounded-full"}
                   style={{ "--delay": "0ms" } as React.CSSProperties}
                 >
                   <span className={"inline-block w-2.5 h-2.5 rounded-full bg-secondary-container shrink-0"}></span>
-                  <span className={"min-w-0 font-label-sm text-label-sm tracking-wider uppercase text-on-primary"}>
+                  <span className={"min-w-0 font-label-sm text-label-sm tracking-wider uppercase text-on-surface"}>
                     Portail Numérique Souverain · République de Côte d'Ivoire
                   </span>
                 </div>
@@ -182,7 +101,7 @@ export function HomeScreen() {
 
                 </h1>
                 <p
-                  className={"motion-hero font-body-lg text-body-lg text-on-primary/85 max-w-3xl leading-relaxed"}
+                  className={"motion-hero font-body-lg text-body-lg text-on-primary max-w-3xl leading-relaxed"}
                   style={{ "--delay": "160ms" } as React.CSSProperties}
                 >
 
@@ -218,58 +137,11 @@ export function HomeScreen() {
                   <span className={"font-headline-sm text-headline-sm text-on-primary uppercase tracking-wide"}>
                     {nomMinistre || (portrait ? "La Ministre" : "MPEEP")}
                   </span>
-                  <span className={"font-label-sm text-label-sm text-primary-fixed mt-2 block max-w-[15rem] leading-snug"}>
+                  <span className={"font-label-sm text-label-sm text-on-primary mt-2 block max-w-[15rem] leading-snug"}>
                     Ministère du Portefeuille de l'État et des Entreprises Publiques
                   </span>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-        {/* BANDEAU CHIFFRES CLÉS & IMPACT DU PORTEFEUILLE ÉTATIQUE */}
-        <section className={"w-full mx-auto px-margin-desktop -mt-8 relative z-20 motion-rise"} style={{ "--delay": "280ms" } as React.CSSProperties}>
-          <div className={"grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-md"}>
-            {(chiffres.length > 0 ? chiffres : [null, null, null]).map((chiffre, index) => (
-              <ChiffreAnime
-                key={chiffre?.libelle ?? index}
-                chiffre={chiffre}
-                ton={TONS_CHIFFRE[index] ?? "text-primary"}
-              />
-            ))}
-          </div>
-        </section>
-        <section className={"bg-surface-container-low/55 py-space-xl motion-rise"} style={{ "--delay": "360ms" } as React.CSSProperties}>
-          <div className={"mx-auto px-margin-desktop"}>
-            <div className={"space-y-space-md"}>
-              <div className={"flex items-center gap-space-xs"}>
-                <Icone nom="campaign" className="text-primary text-[1.5rem]" />
-                <h2 className={"font-headline-sm text-headline-sm text-on-surface"}>
-                  Informations de la Direction des ressources humaines
-                </h2>
-              </div>
-              {annonces.data?.length === 0 ? (
-                <p className="font-body-md text-body-md text-on-surface-variant">Aucune information publiée pour le moment.</p>
-              ) : null}
-              {(annonces.data ?? []).map((annonce) => (
-                <article key={`${annonce.source ?? "communication"}-${annonce.id}`} className={"bg-white/70 backdrop-blur-sm border border-white/40 p-space-md rounded-xl shadow-sm space-y-1.5"}>
-                  <div className={"flex flex-wrap items-center gap-space-xs"}>
-                    <span className={"px-2 py-0.5 bg-primary-fixed/50 text-on-primary-fixed-variant rounded font-label-sm text-label-sm"}>
-                      {annonce.rubrique_libelle}
-                    </span>
-                    {annonce.publie_le ? (
-                      <span className={"text-on-surface-variant font-label-sm text-label-sm"}>
-                        Publiée le {dateLongue(annonce.publie_le)}
-                      </span>
-                    ) : null}
-                  </div>
-                  <h3 className={"font-headline-sm text-headline-sm text-on-surface"}>
-                    {annonce.titre}
-                  </h3>
-                  <p className={"font-body-sm text-body-sm text-on-surface-variant"}>
-                    {annonce.texte}
-                  </p>
-                </article>
-              ))}
             </div>
           </div>
         </section>

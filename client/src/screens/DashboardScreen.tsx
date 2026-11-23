@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, mediaUrl, telecharger } from "../api/client";
-import type { Dashboard, SessionUser } from "../api/types";
+import type { Dashboard, Kpi, SessionUser, Ton } from "../api/types";
 import { Pagination, usePagination } from "../ui/Pagination";
 import { Portrait } from "../ui/PhotoProfil";
 import { useFeedback, wait } from "../ui/Feedback";
@@ -42,61 +42,137 @@ export function DashboardScreen() {
   return (
     <AppChrome>
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6 mx-auto flex-1">
-        <div className="flex flex-col w-full space-y-6">
-          {/* Bandeau d'accueil */}
-          <div className={`${CARD} p-6`}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-4 min-w-0">
-              <div className="w-14 h-14 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
-                <Icone nom="verified_user" className="text-3xl" />
-              </div>
-              <div className="space-y-1">
-                <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">
-                  {me.data ? `Bienvenue, ${me.data.nom_complet}` : "Bienvenue"}
+        <div className="flex flex-col w-full gap-6">
+          {/* Bandeau de pilotage : qui, quel exercice, quelle campagne, et l'export du rapport. */}
+          <header className="relative overflow-hidden rounded-xl bg-primary-container text-on-primary-container px-5 py-6 sm:px-8 sm:py-7">
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+              <div className="min-w-0 space-y-2">
+                <h1 className="font-headline-xl text-headline-xl text-balance">
+                  {me.data ? `Bonjour, ${me.data.nom_complet}` : "Bonjour"}
                 </h1>
-                <p className="font-body-md text-body-md text-on-surface-variant flex flex-wrap items-center gap-2">
+                <p className="font-body-md text-body-md text-on-primary/80 flex flex-wrap items-center gap-x-3 gap-y-1">
                   {me.data ? (
                     <>
                       <span>{me.data.fonction}</span>
-                      <span className="w-1 h-1 rounded-full bg-outline" aria-hidden="true"></span>
-                      <span className="font-code-num text-code-num text-primary font-semibold">Matricule {me.data.matricule}</span>
-                      <span className="w-1 h-1 rounded-full bg-outline" aria-hidden="true"></span>
+                      <span className="w-1 h-1 rounded-full bg-on-primary/50" aria-hidden="true"></span>
+                      <span className="tabular-nums">Matricule {me.data.matricule}</span>
+                      <span className="w-1 h-1 rounded-full bg-on-primary/50" aria-hidden="true"></span>
                     </>
                   ) : null}
-                  <span>Exercice {data?.exercice ?? 2026}</span>
+                  <span>Exercice {data?.exercice ?? new Date().getFullYear()}</span>
                 </p>
               </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {data?.campagne?.libelle ? (
+                  <p className="flex items-center gap-2.5 rounded-lg bg-on-primary/10 px-3.5 py-2 font-body-sm text-body-sm">
+                    <Icone nom="event" className="text-xl" />
+                    <span className="leading-tight">
+                      <span className="block font-semibold">{data.campagne.libelle}</span>
+                      {data.campagne.cloture ? <span className="block text-on-primary/80">Clôture : {data.campagne.cloture}</span> : null}
+                    </span>
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm transition-transform duration-150 hover:-translate-y-px active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary"
+                  onClick={() => void exporterPilotage()}
+                >
+                  <Icone nom="picture_as_pdf" className="text-xl" />
+                  Rapport 360
+                </button>
+              </div>
             </div>
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 h-8 px-3 rounded-lg bg-primary text-on-primary font-label-md text-label-md shrink-0"
-                onClick={() => void exporterPilotage()}
-              >
-                <Icone nom="picture_as_pdf" className="text-lg" />
-                Rapport 360
-              </button>
-            </div>
-          </div>
+          </header>
 
           {tableau.isError ? (
             <div className={`${CARD} p-6`} role="alert">
               <p className="font-label-lg text-label-lg text-error">Le tableau de bord n'a pas pu être chargé.</p>
               <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">Vérifiez votre connexion au réseau ministériel.</p>
-              <button type="button" className="mt-3 h-8 px-3 rounded bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary" onClick={() => tableau.refetch()}>
+              <button type="button" className="mt-3 h-8 px-3 rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:bg-primary" onClick={() => tableau.refetch()}>
                 Réessayer
               </button>
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <FileVisas visas={data?.visas} signatureUrl={me.data?.signature_url ?? ""} />
-          </div>
+          <BandeIndicateurs kpis={data?.kpis} />
+
+          <FileVisas visas={data?.visas} signatureUrl={me.data?.signature_url ?? ""} />
 
           <EtatsPersonnel />
 
         </div>
       </div>
     </AppChrome>
+  );
+}
+
+const TON_PASTILLE: Record<Ton, string> = {
+  primary: "bg-primary-fixed text-on-primary-fixed",
+  secondary: "bg-secondary-fixed text-on-secondary-fixed",
+  tertiary: "bg-tertiary-fixed text-on-tertiary-fixed",
+};
+const TON_BADGE: Record<Kpi["badge_ton"], string> = {
+  positif: "bg-primary-fixed text-on-primary-fixed",
+  alerte: "bg-error-container text-on-error-container",
+  neutre: "bg-surface-container text-on-surface-variant",
+};
+
+/** Les indicateurs clés en une seule bande : des filets les séparent, la place se partage selon la largeur réelle. */
+function BandeIndicateurs({ kpis }: { kpis: Kpi[] | undefined }) {
+  if (kpis && kpis.length === 0) return null;
+  return (
+    <section aria-label="Indicateurs clés" className="rounded-xl border border-hairline bg-hairline overflow-hidden">
+      <ul className="grid gap-px grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
+        {kpis === undefined
+          ? [0, 1, 2, 3].map((index) => (
+              <li key={index} className="bg-surface-container-lowest p-5"><Skeleton className="h-24 rounded-lg" /></li>
+            ))
+          : kpis.map((kpi) => (
+              <li key={kpi.libelle} className="motion-content bg-surface-container-lowest p-5 flex flex-col gap-3 min-w-0">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${TON_PASTILLE[kpi.ton] ?? TON_PASTILLE.primary}`}>
+                      <Icone nom={kpi.icone} className="text-xl" />
+                    </span>
+                    <span className="font-label-lg text-label-lg text-on-surface-variant">{kpi.libelle}</span>
+                  </span>
+                  {kpi.badge ? (
+                    <span className={`font-label-sm text-label-sm px-2 py-0.5 rounded-full whitespace-nowrap ${TON_BADGE[kpi.badge_ton] ?? TON_BADGE.neutre}`}>{kpi.badge}</span>
+                  ) : null}
+                </div>
+                <p className="flex items-baseline gap-1.5">
+                  <span className="font-headline-xl text-headline-xl text-on-surface tabular-nums">{kpi.valeur}</span>
+                  {kpi.unite ? <span className="font-body-md text-body-md text-on-surface-variant">{kpi.unite}</span> : null}
+                </p>
+                {kpi.jauge ? (
+                  <div>
+                    <div
+                      className="h-1.5 rounded-full bg-surface-container overflow-hidden"
+                      role="progressbar"
+                      aria-valuenow={Math.round(kpi.jauge.pourcentage)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={kpi.libelle}
+                    >
+                      <div className="h-full rounded-full bg-primary motion-fill" style={{ width: `${Math.min(100, Math.max(2, kpi.jauge.pourcentage))}%` }} />
+                    </div>
+                    <div className="mt-1.5 flex justify-between gap-2 font-label-sm text-label-sm text-on-surface-variant">
+                      <span>{kpi.jauge.gauche}</span>
+                      <span>{kpi.jauge.droite}</span>
+                    </div>
+                  </div>
+                ) : null}
+                {kpi.detail || kpi.tendance ? (
+                  <p className="font-body-sm text-body-sm text-on-surface-variant mt-auto">
+                    {kpi.detail}
+                    {kpi.detail && kpi.tendance ? " · " : ""}
+                    {kpi.tendance ? <span className="font-semibold text-on-surface">{kpi.tendance}</span> : null}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+      </ul>
+    </section>
   );
 }
 
@@ -120,7 +196,7 @@ function FileVisas({ visas, signatureUrl }: { visas: Dashboard["visas"] | undefi
   const { page, pages, total, visibles, aller } = usePagination(restants, "visas", VISAS_PAR_PAGE);
 
   return (
-    <section className={`xl:col-span-12 ${CARD} overflow-hidden flex flex-col`} aria-labelledby="titre-visas">
+    <section className={`${CARD} overflow-hidden flex flex-col`} aria-labelledby="titre-visas">
       <div className="p-5 flex flex-wrap items-center justify-between gap-3 bg-surface-container-low/40">
         <div className="flex items-center gap-2.5">
           <Icone nom="rule" className="text-primary text-2xl" />

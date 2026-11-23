@@ -1120,15 +1120,12 @@ def test_photo_de_la_ministre_dans_les_parametres(api, tmp_path, settings):
     )
     assert delais.status_code == 200
     assert delais.json()["delais"] == {"visa_acte_jours": 5, "validation_hierarchie_jours": 7, "quorum_presence_pourcent": 65}
-    assert api.get("/api/v1/public/couleurs/").json() == {"principale": "#042F32", "accent": "#D6FFCB"}
+    assert api.get("/api/v1/public/couleurs/").json() == {"principale": "#FF8200", "accent": "#009A44"}
     refuse_couleurs = api.post("/api/v1/parametres/couleurs/", {"principale": "#112233", "accent": "#ddeeff"}, format="json", **agent_auth)
     assert refuse_couleurs.status_code == 403
-    couleur_invalide = api.post("/api/v1/parametres/couleurs/", {"principale": "vert", "accent": "#ddeeff"}, format="json", **auth)
-    assert couleur_invalide.status_code == 400
     couleurs = api.post("/api/v1/parametres/couleurs/", {"principale": "#112233", "accent": "#ddeeff"}, format="json", **auth)
-    assert couleurs.status_code == 200
-    assert couleurs.json()["couleurs"] == {"principale": "#112233", "accent": "#DDEEFF"}
-    assert api.get("/api/v1/public/couleurs/").json() == {"principale": "#112233", "accent": "#DDEEFF"}
+    assert couleurs.status_code == 403
+    assert api.get("/api/v1/public/couleurs/").json() == {"principale": "#FF8200", "accent": "#009A44"}
     publique = api.get("/api/v1/public/accueil/").json()["ministre"]
     assert publique == {"civilite": "Madame", "nom": "Koné Mariétou"}
     efface = api.post("/api/v1/parametres/identite/", {"civilite": "", "nom": ""}, format="json", **auth)
@@ -2399,7 +2396,24 @@ def test_statistiques_filtre_exports_et_planification(api):
     assert classeur.content[:2] == b"PK"
     with zipfile.ZipFile(io.BytesIO(classeur.content)) as archive:
         feuille = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        styles = archive.read("xl/styles.xml").decode("utf-8")
+        noms = archive.namelist()
     assert "Structure" in feuille
+    assert "RÉPUBLIQUE DE CÔTE D'IVOIRE" in feuille
+    assert "MINISTÈRE DU PORTEFEUILLE DE L'ÉTAT ET DES ENTREPRISES PUBLIQUES" in feuille
+    assert "FFFF8200" in styles and "FF009A44" in styles
+    assert "headerFooter" in feuille and "legacyDrawingHF" in feuille
+    assert "&amp;L&amp;G</oddHeader>" in feuille and "&amp;R&amp;G" not in feuille
+    assert "xl/media/entete.png" in noms
+    with zipfile.ZipFile(io.BytesIO(classeur.content)) as archive:
+        dessin = archive.read("xl/drawings/entete1.xml").decode("utf-8")
+        entete = archive.read("xl/media/entete.png")
+    assert '<xdr:col>0</xdr:col>' in dessin and "rIdArmes" not in dessin
+    from PIL import Image
+
+    sceau = Image.open(io.BytesIO(entete)).convert("RGBA")
+    assert sceau.getpixel((0, 0))[3] == 0
+    assert sceau.getpixel((120, sceau.height // 2))[3] == 255
 
     synthese = api.get("/api/v1/statistiques/export/pdf/", **auth)
     assert synthese.status_code == 200
@@ -2438,6 +2452,14 @@ def test_tableaux_croises_dynamiques(api):
 
     cube = api.get("/api/v1/statistiques/cube/?source=agents&champs=corps,sexe", **auth)
     assert cube.status_code == 200
+    personnes = api.get("/api/v1/statistiques/agents/?source=agents&champs=sexe", **auth)
+    assert personnes.status_code == 200, personnes.content
+    liste = personnes.json()
+    assert liste["champs"][0]["code"] == "sexe"
+    assert {ligne["valeurs"][0] for ligne in liste["lignes"]} <= {"Homme", "Femme", "Non renseigné"}
+    assert len(liste["lignes"]) == Agent.objects.count()
+    assert all(ligne["matricule"] and ligne["nom"] for ligne in liste["lignes"])
+    assert api.get("/api/v1/statistiques/agents/?source=enveloppes&champs=ligne", **auth).status_code == 400
     corps = cube.json()
     assert [item["code"] for item in corps["champs"]] == ["corps", "sexe"]
     assert corps["total"] == Agent.objects.count()
@@ -3348,6 +3370,59 @@ def test_profil_controle_telephone_et_noms(api):
     assert api.patch(url, {"courriel": "pas-un-courriel"}, format="json", **auth).status_code == 400
     ok = api.patch(url, {"telephone": "+225 07 08 09 10 11", "telephone_secondaire": "", "nom_jeune_fille": "N'Guessan"}, format="json", **auth)
     assert ok.status_code == 200
+    assert ok.json()["etat_civil"]["telephone"] == "+225 07 08 09 10 11"
+
+
+def test_profil_de_l_agent_attend_un_agent_rh(api):
+    from personnel.models import Agent
+
+    agent = _jeton(api, "394812H")
+    drh = _jeton(api, "DRH-2018-044")
+    url = "/api/v1/agents/394812H/profil/"
+    avant = Agent.objects.get(matricule="394812H").telephone
+    soumis = api.patch(url, {"telephone": "+225 01 02 03 04 05"}, format="json", **agent)
+    assert soumis.status_code == 200, soumis.content
+    assert soumis.json()["maj_profil"]["statut"] == "en_attente"
+    assert Agent.objects.get(matricule="394812H").telephone == avant
+
+    vu = api.get("/api/v1/agents/394812H/", **drh)
+    assert vu.status_code == 200, vu.content
+    assert vu.json()["maj_profil"]["peut_decider"] is True
+
+    assert api.post(f"{url}decision/", {"sens": "refuser"}, format="json", **drh).status_code == 400
+    refuse = api.post(f"{url}decision/", {"sens": "refuser", "motif": "Numéro illisible"}, format="json", **drh)
+    assert refuse.status_code == 200, refuse.content
+    assert refuse.json()["maj_profil"]["statut"] == "refusee"
+    assert Agent.objects.get(matricule="394812H").telephone == avant
+
+    encore = api.patch(url, {"telephone": "+225 01 02 03 04 05"}, format="json", **agent)
+    assert encore.status_code == 200, encore.content
+    valide = api.post(f"{url}decision/", {"sens": "valider"}, format="json", **drh)
+    assert valide.status_code == 200, valide.content
+    assert Agent.objects.get(matricule="394812H").telephone == "+225 01 02 03 04 05"
+    assert valide.json()["maj_profil"] is None
+
+
+def test_demande_acte_autre_precise_le_type_et_joint_des_pieces(api, tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    agent = _jeton(api, "394812H")
+    depot = "/api/v1/agents/394812H/actes-demandes/"
+    assert api.post(depot, {"type": "autre", "motif": "Besoin particulier"}, format="json", **agent).status_code == 400
+    un = SimpleUploadedFile("demande.pdf", b"%PDF-1.4 a", content_type="application/pdf")
+    deux = SimpleUploadedFile("annexe.png", b"\x89PNG\r\n\x1a\n", content_type="image/png")
+    reponse = api.post(
+        depot,
+        {"type": "autre", "precision": "Attestation de non-endettement", "motif": "Dossier de prêt", "pieces": [un, deux]},
+        format="multipart",
+        **agent,
+    )
+    assert reponse.status_code == 201, reponse.content
+    demande = next(item for item in reponse.json()["demandes"] if item["type_acte"] == "autre")
+    assert demande["nature"] == "Attestation de non-endettement"
+    assert demande["justificatif_url"]
+    assert len(demande["pieces"]) == 2
 
 
 def test_position_en_formation_pendant_un_module(api):
@@ -3635,10 +3710,10 @@ def test_l_agent_est_prevenu_quand_son_dossier_est_modifie_par_un_autre(api, tmp
     titres = [t for t, _m in mes()]
     assert {"Position administrative ajoutée", "Position administrative modifiée", "Position administrative supprimée"} <= set(titres)
 
-    # Parcours professionnel.
+    # Parcours fonction Publique.
     etape = api.post("/api/v1/agents/349812K/parcours/", {"type": "promotion", "intitule": "Promotion au grade A6", "date_effet": "2026-01-01"}, format="json", **drh)
     assert etape.status_code == 201
-    assert "Parcours professionnel : événement ajouté" in [t for t, _m in mes()]
+    assert "Parcours fonction Publique : événement ajouté" in [t for t, _m in mes()]
 
     # Quand l'agent modifie lui-même son dossier, il n'est pas notifié de sa propre action.
     avant_soi = len(mes())

@@ -61,6 +61,7 @@ from .statistiques import FiltreInconnu, calculer, classeur, diaporama, lire_ech
 from .statistiques_dynamiques import (
     CompositionInvalide,
     calculer_cube,
+    lister_agents,
     configuration_de,
     decrire_catalogue,
     presenter,
@@ -398,7 +399,14 @@ def _refus_dossier():
 
 def _detail(agent, user) -> dict:
     """Dossier de l'agent, avec le droit de modification de l'utilisateur qui le consulte."""
-    return {**agent_detail(agent), "modifiable": _peut_gerer_dossier(user, agent)}
+    from .maj_profil import etat, soumission_agent
+
+    return {
+        **agent_detail(agent),
+        "modifiable": _peut_gerer_dossier(user, agent),
+        "validation_profil": soumission_agent(user, agent),
+        "maj_profil": etat(agent, user),
+    }
 
 
 @api_view(["POST"])
@@ -543,14 +551,15 @@ def modifier_profil(request, matricule: str):
                 return Response({"detail": f"La valeur de « {champ} » n'est pas valide."}, status=400)
     if ("nom" in modifies and not modifies["nom"]) or ("prenoms" in modifies and not modifies["prenoms"]):
         return Response({"detail": "Le nom et les prénoms sont obligatoires."}, status=400)
-    for champ, valeur in modifies.items():
-        setattr(agent, champ, valeur)
-    if "nom" in modifies or "prenoms" in modifies:
-        agent.initiales = "".join(m[:1] for m in f"{agent.prenoms} {agent.nom}".split())[:4].upper() or agent.matricule[:4].upper()
-        modifies["initiales"] = agent.initiales
-    if modifies:
-        agent.save(update_fields=list(modifies))
-    return Response(_detail(agent, request.user))
+    from .maj_profil import aiguiller
+
+    applique, erreur = aiguiller(request.user, agent, modifies)
+    if erreur:
+        return Response({"detail": erreur}, status=400)
+    corps = _detail(agent, request.user)
+    if not applique:
+        corps["detail"] = "Modifications soumises à un agent RH."
+    return Response(corps)
 
 
 @api_view(["POST"])
@@ -903,6 +912,22 @@ def cube_statistiques(request):
         return _reponse_composition(exc)
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def agents_statistiques(request):
+    """Noms des agents qui composent le graphique, dans le périmètre de l'utilisateur."""
+    try:
+        return Response(lister_agents(
+            request.GET.get("source", ""),
+            request.GET.get("champs", ""),
+            request.GET.get("croisements", ""),
+            request.GET.get("periodes", ""),
+            perimetre_matricules(request.user),
+        ))
+    except CompositionInvalide as exc:
+        return _reponse_composition(exc)
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def compositions_statistiques(request):
@@ -1222,6 +1247,8 @@ def agent_detail_view(request, matricule: str):
             "pieces",
             "visas_dossier",
             "demandes__visas",
+            "demandes__pieces_jointes",
+            "maj_profil",
             "situation_sociale",
             "ayants_droit",
         ),
@@ -1361,6 +1388,8 @@ def deposer_document(request, matricule: str):
 
 
 def _demande_acte_row(demande) -> dict:
+    from .present import _pieces_demande
+
     return {
         "reference": demande.reference,
         "nature": demande.nature,
@@ -1372,6 +1401,7 @@ def _demande_acte_row(demande) -> dict:
         "fin": demande.fin.isoformat() if demande.fin else "",
         "destinataire": demande.destinataire,
         "justificatif_url": demande.justificatif.url if demande.justificatif else "",
+        "pieces": _pieces_demande(demande),
         "etape": demande.etape,
         "depose_le": demande.depose_le.isoformat(),
     }
@@ -1383,7 +1413,7 @@ def demandes_actes(request):
     """Actes demandables et demandes qui attendent le visa de l'utilisateur."""
     from .demande_acte import CATEGORIE, peut_decider, types
 
-    en_cours = Demande.objects.filter(categorie__in=[CATEGORIE, "conge", "mutation"]).select_related("agent").order_by("depose_le", "id")
+    en_cours = Demande.objects.filter(categorie__in=[CATEGORIE, "conge", "mutation"]).select_related("agent").prefetch_related("pieces_jointes").order_by("depose_le", "id")
     a_traiter = [_demande_acte_row(item) for item in en_cours if peut_decider(request.user, item)]
     return Response({"types": types(), "a_traiter": a_traiter})
 
@@ -1400,10 +1430,30 @@ def deposer_demande_acte(request, matricule: str):
     if request.user.username != matricule:
         return Response({"detail": "Vous ne pouvez demander un acte qu'en votre nom."}, status=403)
     agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
-    erreur = deposer(agent, request.data, request.FILES.get("justificatif"))
+    fichiers = list(request.FILES.getlist("pieces"))
+    principal = request.FILES.get("justificatif")
+    if principal is not None:
+        fichiers.insert(0, principal)
+    erreur = deposer(agent, request.data, pieces=fichiers)
     if erreur:
         return Response({"detail": erreur}, status=400)
     return Response(_detail(agent, request.user), status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([JSONParser])
+@exiger_hors_ligne(DOSSIER)
+@idempotente
+def decider_maj_profil(request, matricule: str):
+    """Un agent RH valide ou refuse les informations qu'un agent a soumises depuis son espace."""
+    from .maj_profil import decider
+
+    agent = get_object_or_404(Agent, matricule=matricule)
+    erreur = decider(request.user, agent, str(request.data.get("sens") or ""), str(request.data.get("motif") or ""))
+    if erreur:
+        return Response({"detail": erreur}, status=400)
+    return Response(_detail(agent, request.user))
 
 
 @api_view(["POST"])

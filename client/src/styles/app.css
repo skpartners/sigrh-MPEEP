@@ -84,76 +84,72 @@
   --spacing-margin-tablet: 1.5rem;
   --spacing-margin-desktop: 2rem;
 
-  /* ---- Palette dérivée des deux couleurs choisies dans Paramètres ----
-     --brand-1 (principale) et --brand-2 (accent) sont posées sur <html> ;
-     --on-brand-* est l'encre lisible calculée pour chacune (ui/Couleurs.tsx). */
-  --color-surface: #f0f3f4;
-  --color-surface-dim: #e0e5e6;
+  /* Drapeau : orange #FF8200, blanc #FFFFFF, vert #009A44. Le petit texte vert est #00893C. */
+  --color-surface: #ffffff;
+  --color-surface-dim: #e6e1d8;
   --color-surface-bright: #ffffff;
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f5f7f7;
-  --color-surface-container: #e8eced;
-  --color-surface-container-high: #dde2e3;
-  --color-surface-container-highest: #d1d8d9;
-  --color-surface-variant: color-mix(in oklab, var(--brand-2) 30%, #f3f5f6);
-  --color-on-surface: color-mix(in oklab, var(--brand-1) 45%, #101414);
-  --color-on-surface-variant: color-mix(in oklab, var(--brand-1) 35%, #4a5254);
-  --color-inverse-surface: color-mix(in oklab, var(--brand-1) 80%, #000);
-  --color-inverse-on-surface: color-mix(in oklab, var(--brand-2) 40%, #fff);
-  --color-outline: color-mix(in oklab, var(--brand-1) 35%, #7a8486);
-  --color-outline-variant: color-mix(in oklab, var(--brand-1) 12%, #ccd3d5);
-  --color-surface-tint: var(--color-secondary);
-  --color-background: #eef1f2;
-  --color-on-background: var(--color-on-surface);
-  /* ---- Primary : la couleur principale. ---- */
-  --color-primary: var(--brand-1);
-  --color-on-primary: var(--on-brand-1);
-  --color-primary-container: color-mix(in oklab, var(--brand-1) 82%, var(--brand-2));
-  --color-on-primary-container: color-mix(in oklab, var(--brand-2) 40%, var(--on-brand-1));
-  --color-inverse-primary: var(--brand-2);
-  --color-primary-fixed: color-mix(in oklab, var(--brand-2) 45%, #fff);
-  --color-on-primary-fixed: color-mix(in oklab, var(--brand-1) 80%, #000);
-  --color-primary-fixed-dim: color-mix(in oklab, var(--brand-2) 70%, #fff);
-  --color-on-primary-fixed-variant: var(--brand-1);
-  /* ---- Secondary : entre principale et accent ; le conteneur est l'accent lui-même. ---- */
-  --color-secondary: color-mix(in oklab, var(--brand-1) 75%, var(--brand-2));
-  --color-on-secondary: var(--on-brand-1);
-  --color-secondary-container: var(--brand-2);
-  --color-on-secondary-container: var(--on-brand-2);
-  --color-secondary-fixed: color-mix(in oklab, var(--brand-2) 30%, #fff);
-  --color-secondary-fixed-dim: color-mix(in oklab, var(--brand-2) 60%, #fff);
-  --color-on-secondary-fixed: var(--color-on-primary-fixed);
-  --color-on-secondary-fixed-variant: var(--brand-1);
-  /* ---- Tertiary : principale adoucie par l'accent. ---- */
-  --color-tertiary: color-mix(in oklab, var(--brand-1) 65%, var(--brand-2));
-  --color-on-tertiary: var(--on-brand-1);
-  --color-tertiary-container: color-mix(in oklab, var(--brand-2) 70%, #fff);
-  --color-on-tertiary-container: var(--color-on-primary-fixed);
-  --color-tertiary-fixed: color-mix(in oklab, var(--brand-2) 25%, #fff);
-  --color-tertiary-fixed-dim: color-mix(in oklab, var(--brand-2) 45%, #fff);
-  --color-on-tertiary-fixed: var(--color-on-primary-fixed);
-  --color-on-tertiary-fixed-variant: var(--brand-1);
-  /* Orange d'alerte : se distingue du vert de la marque et du rouge de l'erreur (graphiques de seuil). */
-  --color-attention: #d97706;
-  /* Notifications : le succès est vert et l'information bleue, quelle que soit la couleur de la marque. */
-  --color-succes: #15803d;
-  --color-succes-container: #dcfce7;
-  --color-info: #1d4ed8;
-  --color-info-container: #dbeafe;
-  --color-error: #dc2626;
+  --color-surface-container-low: #f4f1ec;
+  --color-surface-container: #f3f1ec;
+  --color-surface-container-high: #e8e8e3;
+  --color-surface-container-highest: #e0ddd6;
+  --color-surface-variant: #f4f1ec;
+  --color-on-surface: #1a1c19;
+  --color-on-surface-variant: #574235;
+  --color-inverse-surface: #1f1207;
+  --color-inverse-on-surface: #f4efe8;
+  --color-outline: #8b7263;
+  --color-outline-variant: #dec1af;
+  --color-surface-tint: #ff8200;
+  --color-background: #fafaf5;
+  --color-on-background: #1a1c19;
+  /* Orange vif : boutons, liens, bandeaux. */
+  --color-primary: #ff8200;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #ff8200;
+  --color-on-primary-container: #ffffff;
+  --color-inverse-primary: #ffb068;
+  --color-primary-fixed: #ffe8d4;
+  --color-on-primary-fixed: #5f2c00;
+  --color-primary-fixed-dim: #ffd7b0;
+  --color-on-primary-fixed-variant: #5f2c00;
+  /* Vert du drapeau. L'encre est sombre : le blanc sur #009A44 reste sous 4,5:1. */
+  --color-secondary: #009a44;
+  --color-on-secondary: #1a1c19;
+  --color-secondary-container: #c8e8d4;
+  --color-on-secondary-container: #04532a;
+  --color-secondary-fixed: #e5f6ec;
+  --color-secondary-fixed-dim: #c8e8d4;
+  --color-on-secondary-fixed: #04532a;
+  --color-on-secondary-fixed-variant: #034024;
+  /* Orange assombri, même teinte que la bande, lisible en petit. */
+  --color-tertiary: #b95e00;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #ffe8d4;
+  --color-on-tertiary-container: #5f2c00;
+  --color-tertiary-fixed: #ffe8d4;
+  --color-tertiary-fixed-dim: #ffd7b0;
+  --color-on-tertiary-fixed: #5f2c00;
+  --color-on-tertiary-fixed-variant: #5f2c00;
+  --color-attention: #c96a00;
+  --color-succes: #009a44;
+  --color-succes-container: #e5f6ec;
+  --color-info: #0b5cad;
+  --color-info-container: #d6e6f8;
+  --color-error: #ba1a1a;
   --color-on-error: #ffffff;
-  --color-error-container: #fee2e2;
-  --color-on-error-container: #991b1b;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
   /* Bordure technique 1px des cartes (DESIGN.md, niveau 0). */
-  --color-hairline: #d8dae0;
+  --color-hairline: #e4d5c8;
 }
 
-/* Couleurs par défaut ; ui/Couleurs.tsx les remplace par celles enregistrées. */
+/* Paire du drapeau : orange Pantone 151 C et vert Pantone 347 C. */
 :root {
-  --brand-1: #042f32;
-  --brand-2: #d6ffcb;
+  --brand-1: #ff8200;
+  --brand-2: #009a44;
   --on-brand-1: #ffffff;
-  --on-brand-2: #0b1416;
+  --on-brand-2: #1a1c19;
   /* Hauteurs des barres fixes de l'application, remplacées par la mesure réelle (AppChrome). */
   --haut-entete: calc(4rem + env(safe-area-inset-top));
   --haut-pied: 0px;
@@ -167,12 +163,7 @@ body,
 
 body {
   margin: 0;
-  /* Fond dégradé fixe — substrat pour l'effet liquid glass macOS. */
-  background:
-    radial-gradient(ellipse at 20% 0%, color-mix(in oklab, var(--brand-1) 8%, transparent) 0%, transparent 55%),
-    radial-gradient(ellipse at 80% 100%, color-mix(in oklab, var(--brand-2) 35%, transparent) 0%, transparent 55%),
-    var(--color-background);
-  background-attachment: fixed;
+  background: var(--color-background);
   color: var(--color-on-surface);
   font-family: var(--font-sans);
   font-optical-sizing: auto;
@@ -203,8 +194,8 @@ table,
 
 /* Surfaces navigateur aux couleurs de la palette. */
 ::selection {
-  background: var(--color-primary-fixed);
-  color: var(--color-on-primary-fixed);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 /* Taille de base fluide : jamais sous la police choisie dans le navigateur (100 %), un peu plus
    grande sur les grands écrans (au plus 112,5 %). Tout étant en rem, l'interface entière suit.
@@ -221,7 +212,7 @@ button:focus-visible,
 a:focus-visible,
 [role="button"]:focus-visible,
 input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--color-secondary);
+  outline: 2px solid var(--color-primary-container);
   outline-offset: 2px;
 }
 
@@ -430,22 +421,20 @@ input[type="checkbox"]:focus-visible {
   transform-origin: left;
   animation: toast-progress linear forwards;
 }
-/* Notification : carte claire lavée de la teinte du message (--ton), médaillon à l'icône animée.
-   Pas de filet coloré sur le côté : la teinte vit dans le médaillon, le lavis et la barre de temps. */
+/* Notification : carte blanche, médaillon dans la teinte pleine du message (--ton) avec son encre (--encre). */
 .toast {
   --ton: var(--color-primary);
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--ton) 11%, transparent) 0%, transparent 62%),
-    var(--color-surface-container-lowest);
+  --encre: var(--color-on-primary);
+  background: var(--color-surface-container-lowest);
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.8) inset,
     0 2px 4px -1px rgb(11 28 48 / 0.08),
     0 18px 36px -14px rgb(11 28 48 / 0.32);
 }
 .toast-medaillon {
-  background: color-mix(in oklab, var(--ton) 14%, #fff);
-  color: color-mix(in oklab, var(--ton) 80%, #000);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ton) 24%, transparent);
+  background: var(--ton);
+  color: var(--encre);
+  box-shadow: none;
   animation: toast-pop 560ms var(--ease-out) 90ms both;
 }
 .toast-trace {
@@ -472,7 +461,7 @@ input[type="checkbox"]:focus-visible {
   position: absolute;
   inset: -22%;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in oklab, var(--color-secondary-container) 85%, transparent) 0%, transparent 68%);
+  background: var(--color-secondary-container);
   animation: orbite-halo 2.6s var(--ease-in-out) infinite;
 }
 .orbite-arcs {
@@ -482,7 +471,7 @@ input[type="checkbox"]:focus-visible {
   height: 100%;
   overflow: visible;
 }
-.orbite-piste { stroke: color-mix(in oklab, var(--color-primary) 12%, transparent); }
+.orbite-piste { stroke: var(--color-primary); }
 .orbite-tour {
   transform-origin: 50% 50%;
   animation: orbite-tour 1.5s cubic-bezier(0.45, 0.1, 0.35, 0.9) infinite;
@@ -522,7 +511,7 @@ input[type="checkbox"]:focus-visible {
   height: 0.25rem;
   overflow: hidden;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+  background: var(--color-surface-container);
 }
 .attente-piste::before,
 .attente-piste::after {
@@ -561,8 +550,8 @@ input[type="checkbox"]:focus-visible {
   width: 100%;
   transform-origin: left;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(90deg, var(--color-tertiary), var(--color-primary));
-  box-shadow: 0 1px 8px color-mix(in oklab, var(--color-primary) 45%, transparent);
+  background: var(--color-primary);
+  box-shadow: none;
   transition: transform 260ms linear;
 }
 .motion-spin {
@@ -580,7 +569,7 @@ input[type="checkbox"]:focus-visible {
   inset: 0;
   width: 40%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-secondary-container), var(--color-primary));
+  background: var(--color-primary);
   animation: indeterminate 1.2s var(--ease-in-out) infinite;
 }
 .motion-skeleton {
@@ -653,19 +642,40 @@ input[type="checkbox"]:focus-visible {
   background: inherit;
   animation: pulse-ring 2.2s var(--ease-out) infinite;
 }
-/* Jitter — ligne d'accent avec lumière qui voyage (couleurs du ministère) */
+/* Liseré du drapeau : orange, blanc, vert, bandes égales. */
 .motion-gradient-sweep {
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    var(--color-secondary-container) 20%,
-    var(--color-primary-container) 50%,
-    var(--color-secondary-container) 80%,
-    transparent 100%
+    #ff8200 0 33.33%,
+    #ffffff 33.33% 66.66%,
+    #009a44 66.66% 100%
   );
   background-size: 300% 100%;
   animation: gradient-sweep 5s linear infinite;
 }
+
+/* Barre latérale : le même orange vif que les boutons. */
+.nav-cacao {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.nav-cacao .text-error {
+  color: #fff1f0;
+}
+
+/* Le vert du drapeau en libellé sur blanc est à 3,7:1. L'encre #04532A, même teinte, reste lisible sur le blanc et sur les lavis. */
+.text-secondary {
+  color: #04532a;
+}
+
+/* Le survol reste dans l'orange, un cran plus soutenu, encre blanche. */
+.bg-primary.hover\:bg-primary-container:hover,
+.bg-primary-container.hover\:bg-primary:hover {
+  background-color: #f07000;
+  color: #ffffff;
+}
+
 /* Ripplix — bouton primaire avec ripple depuis le centre */
 .btn-ripple {
   position: relative;
@@ -1453,26 +1463,27 @@ a[class*="rounded"]:active {
 
 .bouton-action--principal {
   color: var(--color-on-primary);
-  background-image: linear-gradient(135deg, var(--color-primary), var(--color-primary-container));
-  box-shadow: 0 1px 2px color-mix(in oklab, var(--color-primary) 30%, transparent), 0 6px 16px -6px color-mix(in oklab, var(--color-primary) 55%, transparent);
+  background-color: var(--color-primary);
+  background-image: none;
+  box-shadow: none;
 }
 .bouton-action--principal:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 2px 4px color-mix(in oklab, var(--color-primary) 30%, transparent), 0 12px 22px -8px color-mix(in oklab, var(--color-primary) 65%, transparent);
-  filter: brightness(1.08);
+  background-color: var(--color-primary);
+  box-shadow: none;
 }
 
 .bouton-action--secondaire {
-  color: var(--color-primary);
-  background-color: color-mix(in oklab, white 85%, transparent);
-  border: 1.5px solid color-mix(in oklab, var(--color-primary) 45%, transparent);
-  box-shadow: 0 1px 2px color-mix(in oklab, var(--color-primary) 12%, transparent);
+  color: var(--color-on-surface);
+  background-color: #ffffff;
+  border: 1.5px solid var(--color-primary);
+  box-shadow: none;
 }
 .bouton-action--secondaire:hover:not(:disabled) {
   transform: translateY(-2px);
-  background-color: color-mix(in oklab, var(--color-primary) 9%, white);
+  background-color: #ffffff;
   border-color: var(--color-primary);
-  box-shadow: 0 8px 18px -8px color-mix(in oklab, var(--color-primary) 40%, transparent);
+  box-shadow: none;
 }
 
 .bouton-action--discret {
@@ -1588,7 +1599,7 @@ html[data-integre] {
 }
 /* Étape en attente de visa : un anneau qui s'élargit en boucle, et une légère respiration. */
 .fil-actuel {
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 18%, transparent);
+  box-shadow: 0 0 0 4px var(--color-primary);
 }
 .fil-actuel::after {
   content: "";

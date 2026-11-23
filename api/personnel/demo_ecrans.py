@@ -476,7 +476,7 @@ def charger_action_sociale(modele) -> None:
     Agent = modele("Agent")
     Prestation = modele("PrestationSociale")
     aujourd_hui = date.today()
-    libelles = {"commission": "Avis de la commission attendu", "conforme": "Conforme pour ordonnancement", "reserve": "Pièces manquantes", "mandatee": "Mandatée"}
+    libelles = {"commission": "Avis de la commission attendu", "conforme": "Conforme pour validation", "reserve": "Pièces manquantes", "mandatee": "Mandatée"}
     Prestation.objects.exclude(etat="").delete()
     for numero, (matricule, nature, objet, ayant, montant, pieces, avis, urgent, etat, jours) in enumerate(REQUETES, start=1):
         agent = Agent.objects.filter(matricule=matricule).first()

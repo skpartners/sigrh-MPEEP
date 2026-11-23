@@ -1,6 +1,7 @@
 import { Chargement } from "../../ui/Chargement";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { dateCourte, nombre } from "../../ui/format";
 import { Icone } from "../../ui/Icone";
@@ -9,8 +10,12 @@ import { CHAMP, Recherche, TableauListe } from "../dotation/commun";
 import { Select } from "../../ui/Select";
 import { correspond } from "../../ui/recherche";
 
-type Ventilation = { libelle: string; hommes: number; femmes: number; total: number };
-type Programme = { programme: string; hommes: number; femmes: number; total: number; structures: Ventilation[] };
+type Personne = {
+  matricule: string; nom_complet: string; grade: string; structure: string; sexe: string;
+  date_limite?: string; age_limite?: number; dossier?: string; categorie_a?: boolean;
+};
+type Ventilation = { libelle: string; hommes: number; femmes: number; total: number; agents: Personne[] };
+type Programme = { programme: string; hommes: number; femmes: number; total: number; agents: Personne[]; structures: Ventilation[] };
 type Etats = {
   date: string;
   perimetre: boolean;
@@ -20,7 +25,7 @@ type Etats = {
     par_categorie: Ventilation[]; par_grade: Ventilation[]; par_statut: Ventilation[]; par_famille: Ventilation[]; par_tranche_age: Ventilation[];
   };
   sorties: {
-    projection: { libelle: string; total: number; hommes: number; femmes: number; cadres_a: number }[];
+    projection: { libelle: string; total: number; hommes: number; femmes: number; cadres_a: number; agents: Personne[] }[];
     admis: {
       debut: number; fin: number; par_annee: { annee: number; total: number }[];
       agents: { matricule: string; nom_complet: string; grade: string; sexe: string; structure: string; age_limite: number; date_limite: string; annee: number; dossier: string; atteinte: boolean }[];
@@ -31,13 +36,47 @@ type Etats = {
       structures: { structure: string; niveau: string; programme: string; responsables: { matricule: string; nom_complet: string; fonction: string; role: string; interim: boolean }[] }[];
       structures_total: number; structures_pourvues: number; agents: number;
     };
-    detail: { famille: string; emploi: string; grade: string; genre: string; structure: string; effectif: number }[];
+    detail: { famille: string; emploi: string; grade: string; genre: string; structure: string; effectif: number; agents: Personne[] }[];
   };
 };
 
 const CARTE = "bg-surface-container-lowest rounded-xl border border-hairline p-6";
-const TITRE_PARTIE = "font-headline-sm text-headline-sm text-on-primary bg-primary-container rounded-xl px-5 py-3.5 font-bold flex items-center gap-3 shadow-sm";
+const TITRE_PARTIE = "font-headline-sm text-headline-sm text-on-primary-container bg-primary-container rounded-xl px-5 py-3.5 font-bold flex items-center gap-3 shadow-sm";
 const TITRE_ETAT = "font-headline-sm text-headline-sm text-on-surface font-bold";
+
+function personnesDe(agents: Personne[], sexe: "" | "H" | "F" | "A"): Personne[] {
+  if (sexe === "F") return agents.filter((agent) => agent.sexe === "Femme");
+  if (sexe === "H") return agents.filter((agent) => agent.sexe === "Homme");
+  if (sexe === "A") return agents.filter((agent) => agent.categorie_a);
+  return agents;
+}
+
+/** Le chiffre ouvre la liste des agents qu'il compte. */
+function Compte({ valeur, actif, libelle, onClick }: { valeur: number; actif: boolean; libelle: string; onClick: () => void }) {
+  if (!valeur) return <>{nombre(0)}</>;
+  return (
+    <button type="button" aria-expanded={actif} aria-label={libelle} className={`tabular-nums underline-offset-2 hover:underline ${actif ? "font-bold text-primary" : "text-primary"}`} onClick={onClick}>
+      {nombre(valeur)}
+    </button>
+  );
+}
+
+function ListePersonnes({ agents }: { agents: Personne[] }) {
+  return (
+    <ul className="my-2 space-y-1.5 rounded-lg bg-surface-container-low px-3 py-2">
+      {agents.map((agent) => (
+        <li key={agent.matricule} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <Link to={`/app/dossiers/${encodeURIComponent(agent.matricule)}`} className="font-semibold text-primary hover:underline">{agent.nom_complet}</Link>
+          <span className="text-on-surface-variant">{agent.matricule}</span>
+          <span>{agent.sexe}</span>
+          <span>{agent.grade}</span>
+          <span>{agent.structure}</span>
+          {agent.date_limite ? <span>Départ le {dateCourte(agent.date_limite)} ({agent.age_limite} ans){agent.dossier ? ` · ${agent.dossier}` : ""}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function Barre({ part }: { part: number }) {
   return (
@@ -49,9 +88,11 @@ function Barre({ part }: { part: number }) {
 
 /** Une ventilation des effectifs, avec le genre et la part de chaque modalité. */
 function TableauVentile({ lignes, libelle }: { lignes: Ventilation[]; libelle: string }) {
+  const [ouvert, setOuvert] = useState("");
   const total = lignes.reduce((n, l) => n + l.total, 0);
   const hommes = lignes.reduce((n, l) => n + l.hommes, 0);
   const femmes = lignes.reduce((n, l) => n + l.femmes, 0);
+  const basculer = (cle: string) => setOuvert((actuel) => actuel === cle ? "" : cle);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left font-body-sm text-body-sm">
@@ -65,15 +106,24 @@ function TableauVentile({ lignes, libelle }: { lignes: Ventilation[]; libelle: s
           </tr>
         </thead>
         <tbody>
-          {lignes.length === 0 ? <tr><td colSpan={5} className="py-4 text-on-surface-variant">Aucun agent.</td></tr> : lignes.map((l) => (
-            <tr key={l.libelle} className="border-b border-hairline text-on-surface">
-              <td className="py-2 pr-4 font-semibold">{l.libelle}</td>
-              <td className="py-2 pr-4 text-right">{nombre(l.hommes)}</td>
-              <td className="py-2 pr-4 text-right">{nombre(l.femmes)}</td>
-              <td className="py-2 pr-4 text-right font-bold">{nombre(l.total)}</td>
-              <td className="py-2"><span className="flex items-center gap-2"><Barre part={total ? (l.total * 100) / total : 0} /><span className="w-12 text-right text-on-surface-variant">{total ? Math.round((l.total * 1000) / total) / 10 : 0} %</span></span></td>
-            </tr>
-          ))}
+          {lignes.length === 0 ? <tr><td colSpan={5} className="py-4 text-on-surface-variant">Aucun agent.</td></tr> : lignes.map((l) => {
+            const cle = (sexe: string) => `${l.libelle}|${sexe}`;
+            const actif = ouvert.startsWith(`${l.libelle}|`) ? ouvert.slice(l.libelle.length + 1) as "" | "H" | "F" : "";
+            return (
+              <Fragment key={l.libelle}>
+                <tr className="border-b border-hairline text-on-surface">
+                  <td className="py-2 pr-4 font-semibold">{l.libelle}</td>
+                  <td className="py-2 pr-4 text-right"><Compte valeur={l.hommes} actif={ouvert === cle("H")} libelle={`Hommes de ${l.libelle}`} onClick={() => basculer(cle("H"))} /></td>
+                  <td className="py-2 pr-4 text-right"><Compte valeur={l.femmes} actif={ouvert === cle("F")} libelle={`Femmes de ${l.libelle}`} onClick={() => basculer(cle("F"))} /></td>
+                  <td className="py-2 pr-4 text-right font-bold"><Compte valeur={l.total} actif={ouvert === cle("")} libelle={`Agents de ${l.libelle}`} onClick={() => basculer(cle(""))} /></td>
+                  <td className="py-2"><span className="flex items-center gap-2"><Barre part={total ? (l.total * 100) / total : 0} /><span className="w-12 text-right text-on-surface-variant">{total ? Math.round((l.total * 1000) / total) / 10 : 0} %</span></span></td>
+                </tr>
+                {ouvert === cle("H") || ouvert === cle("F") || ouvert === cle("") ? (
+                  <tr className="border-b border-hairline"><td colSpan={5}><ListePersonnes agents={personnesDe(l.agents, actif)} /></td></tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </tbody>
         <tfoot>
           <tr className="font-bold text-on-surface">
@@ -112,37 +162,31 @@ export function EtatsPersonnel() {
   if (!d) return <div className={CARTE}><Chargement libelle="Chargement des états…" /></div>;
   const s = d.socio_demographie;
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <h2 className={TITRE_PARTIE}><Icone nom="groups" className="text-2xl" />I. Caractéristiques socio-démographiques</h2>
-        <EffectifsParStructure programmes={s.par_programme} />
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-          <Etat titre="Effectifs du personnel par catégorie"><TableauVentile lignes={s.par_categorie} libelle="Catégorie" /></Etat>
-          <Etat titre="Effectifs du personnel par statut"><TableauVentile lignes={s.par_statut} libelle="Statut" /></Etat>
-          <Etat titre="Effectifs du personnel par grade"><TableauVentile lignes={s.par_grade} libelle="Grade" /></Etat>
-          <Etat titre="Effectifs du personnel par famille d'emploi"><TableauVentile lignes={s.par_famille} libelle="Famille d'emploi" /></Etat>
-        </div>
-        <Etat titre="Tranche d'âge des agents"><TableauVentile lignes={s.par_tranche_age} libelle="Tranche d'âge" /></Etat>
-      </div>
+    <div className="flex flex-col gap-6">
+      <h2 className={TITRE_PARTIE}><Icone nom="groups" className="text-2xl" />I. Caractéristiques socio-démographiques</h2>
+      <EffectifsParStructure programmes={s.par_programme} />
+      <Etat titre="Effectifs du personnel par catégorie"><TableauVentile lignes={s.par_categorie} libelle="Catégorie" /></Etat>
+      <Etat titre="Effectifs du personnel par statut"><TableauVentile lignes={s.par_statut} libelle="Statut" /></Etat>
+      <Etat titre="Effectifs du personnel par grade"><TableauVentile lignes={s.par_grade} libelle="Grade" /></Etat>
+      <Etat titre="Effectifs du personnel par famille d'emploi"><TableauVentile lignes={s.par_famille} libelle="Famille d'emploi" /></Etat>
+      <Etat titre="Tranche d'âge des agents"><TableauVentile lignes={s.par_tranche_age} libelle="Tranche d'âge" /></Etat>
 
-      <div className="space-y-4">
-        <h2 className={TITRE_PARTIE}><Icone nom="event_busy" className="text-2xl" />II. État des sorties de carrière</h2>
-        <Projection lignes={d.sorties.projection} />
-        <AgentsAdmis admis={d.sorties.admis} periode={periode} onPeriode={setPeriode} />
-      </div>
+      <h2 className={TITRE_PARTIE}><Icone nom="event_busy" className="text-2xl" />II. État des sorties de carrière</h2>
+      <Projection lignes={d.sorties.projection} />
+      <AgentsAdmis admis={d.sorties.admis} periode={periode} onPeriode={setPeriode} />
 
-      <div className="space-y-4">
-        <h2 className={TITRE_PARTIE}><Icone nom="account_tree" className="text-2xl" />III. Autres états</h2>
-        <Responsables donnees={d.autres.responsables} />
-        <DetailAgents lignes={d.autres.detail} />
-      </div>
+      <h2 className={TITRE_PARTIE}><Icone nom="account_tree" className="text-2xl" />III. Autres états</h2>
+      <Responsables donnees={d.autres.responsables} />
+      <DetailAgents lignes={d.autres.detail} />
     </div>
   );
 }
 
 function EffectifsParStructure({ programmes }: { programmes: Programme[] }) {
   const [ouverts, setOuverts] = useState<Set<string>>(new Set());
+  const [liste, setListe] = useState("");
   const basculer = (p: string) => setOuverts((actuel) => { const suivant = new Set(actuel); if (!suivant.delete(p)) suivant.add(p); return suivant; });
+  const basculerListe = (cle: string) => setListe((actuel) => actuel === cle ? "" : cle);
   const total = programmes.reduce((n, p) => n + p.total, 0);
   return (
     <Etat titre="Effectifs du personnel par structure, par programme et par genre">
@@ -168,20 +212,31 @@ function EffectifsParStructure({ programmes }: { programmes: Programme[] }) {
                         <Icone nom={ouvert ? "expand_more" : "chevron_right"} className="text-lg" />{p.programme}
                       </button>
                     </td>
-                    <td className="py-2 pr-4 text-right">{nombre(p.hommes)}</td>
-                    <td className="py-2 pr-4 text-right">{nombre(p.femmes)}</td>
-                    <td className="py-2 pr-4 text-right font-bold">{nombre(p.total)}</td>
+                    <td className="py-2 pr-4 text-right"><Compte valeur={p.hommes} actif={liste === `p|${p.programme}|H`} libelle={`Hommes de ${p.programme}`} onClick={() => basculerListe(`p|${p.programme}|H`)} /></td>
+                    <td className="py-2 pr-4 text-right"><Compte valeur={p.femmes} actif={liste === `p|${p.programme}|F`} libelle={`Femmes de ${p.programme}`} onClick={() => basculerListe(`p|${p.programme}|F`)} /></td>
+                    <td className="py-2 pr-4 text-right font-bold"><Compte valeur={p.total} actif={liste === `p|${p.programme}|`} libelle={`Agents de ${p.programme}`} onClick={() => basculerListe(`p|${p.programme}|`)} /></td>
                     <td className="py-2"><span className="flex items-center gap-2"><Barre part={total ? (p.total * 100) / total : 0} /><span className="w-12 text-right font-normal text-on-surface-variant">{total ? Math.round((p.total * 1000) / total) / 10 : 0} %</span></span></td>
                   </tr>
-                  {ouvert ? p.structures.map((st) => (
-                    <tr key={st.libelle} className="border-b border-hairline text-on-surface">
-                      <td className="py-2 pr-4 pl-9">{st.libelle}</td>
-                      <td className="py-2 pr-4 text-right">{nombre(st.hommes)}</td>
-                      <td className="py-2 pr-4 text-right">{nombre(st.femmes)}</td>
-                      <td className="py-2 pr-4 text-right">{nombre(st.total)}</td>
-                      <td />
-                    </tr>
-                  )) : null}
+                  {liste.startsWith(`p|${p.programme}|`) ? (
+                    <tr className="border-b border-hairline"><td colSpan={5}><ListePersonnes agents={personnesDe(p.agents, liste.endsWith("|F") ? "F" : liste.endsWith("|H") ? "H" : "")} /></td></tr>
+                  ) : null}
+                  {ouvert ? p.structures.map((st) => {
+                    const cle = `s|${p.programme}|${st.libelle}`;
+                    return (
+                      <Fragment key={st.libelle}>
+                        <tr className="border-b border-hairline text-on-surface">
+                          <td className="py-2 pr-4 pl-9">{st.libelle}</td>
+                          <td className="py-2 pr-4 text-right"><Compte valeur={st.hommes} actif={liste === `${cle}|H`} libelle={`Hommes de ${st.libelle}`} onClick={() => basculerListe(`${cle}|H`)} /></td>
+                          <td className="py-2 pr-4 text-right"><Compte valeur={st.femmes} actif={liste === `${cle}|F`} libelle={`Femmes de ${st.libelle}`} onClick={() => basculerListe(`${cle}|F`)} /></td>
+                          <td className="py-2 pr-4 text-right"><Compte valeur={st.total} actif={liste === `${cle}|`} libelle={`Agents de ${st.libelle}`} onClick={() => basculerListe(`${cle}|`)} /></td>
+                          <td />
+                        </tr>
+                        {liste.startsWith(`${cle}|`) ? (
+                          <tr className="border-b border-hairline"><td colSpan={5}><ListePersonnes agents={personnesDe(st.agents, liste.endsWith("|F") ? "F" : liste.endsWith("|H") ? "H" : "")} /></td></tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  }) : null}
                 </Fragment>
               );
             })}
@@ -202,7 +257,9 @@ function EffectifsParStructure({ programmes }: { programmes: Programme[] }) {
 }
 
 function Projection({ lignes }: { lignes: Etats["sorties"]["projection"] }) {
+  const [ouvert, setOuvert] = useState("");
   const plus = Math.max(1, ...lignes.map((l) => l.total));
+  const basculer = (cle: string) => setOuvert((actuel) => actuel === cle ? "" : cle);
   return (
     <Etat titre="Projection de sortie de carrière pour motif de limite d'âge">
       <div className="overflow-x-auto">
@@ -218,16 +275,25 @@ function Projection({ lignes }: { lignes: Etats["sorties"]["projection"] }) {
             </tr>
           </thead>
           <tbody>
-            {lignes.map((l) => (
-              <tr key={l.libelle} className="border-b border-hairline text-on-surface">
-                <td className="py-2 pr-4 font-semibold">{l.libelle}</td>
-                <td className="py-2 pr-4 text-right">{nombre(l.hommes)}</td>
-                <td className="py-2 pr-4 text-right">{nombre(l.femmes)}</td>
-                <td className="py-2 pr-4 text-right font-bold">{nombre(l.total)}</td>
-                <td className="py-2 pr-4 text-right">{nombre(l.cadres_a)}</td>
-                <td className="py-2"><Barre part={(l.total * 100) / plus} /></td>
-              </tr>
-            ))}
+            {lignes.map((l) => {
+              const cle = (filtre: string) => `${l.libelle}|${filtre}`;
+              const filtre = ouvert.startsWith(`${l.libelle}|`) ? ouvert.slice(l.libelle.length + 1) as "" | "H" | "F" | "A" : "";
+              return (
+                <Fragment key={l.libelle}>
+                  <tr className="border-b border-hairline text-on-surface">
+                    <td className="py-2 pr-4 font-semibold">{l.libelle}</td>
+                    <td className="py-2 pr-4 text-right"><Compte valeur={l.hommes} actif={ouvert === cle("H")} libelle={`Hommes, ${l.libelle}`} onClick={() => basculer(cle("H"))} /></td>
+                    <td className="py-2 pr-4 text-right"><Compte valeur={l.femmes} actif={ouvert === cle("F")} libelle={`Femmes, ${l.libelle}`} onClick={() => basculer(cle("F"))} /></td>
+                    <td className="py-2 pr-4 text-right font-bold"><Compte valeur={l.total} actif={ouvert === cle("")} libelle={`Agents, ${l.libelle}`} onClick={() => basculer(cle(""))} /></td>
+                    <td className="py-2 pr-4 text-right"><Compte valeur={l.cadres_a} actif={ouvert === cle("A")} libelle={`Catégorie A, ${l.libelle}`} onClick={() => basculer(cle("A"))} /></td>
+                    <td className="py-2"><Barre part={(l.total * 100) / plus} /></td>
+                  </tr>
+                  {ouvert === cle("H") || ouvert === cle("F") || ouvert === cle("") || ouvert === cle("A") ? (
+                    <tr className="border-b border-hairline"><td colSpan={6}><ListePersonnes agents={personnesDe(l.agents, filtre)} /></td></tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr className="font-bold text-on-surface">
@@ -267,7 +333,7 @@ function AgentsAdmis({ admis, periode, onPeriode }: { admis: Etats["sorties"]["a
       <TableauListe colonnes={["Agent", "Grade", "Structure", "Limite d'âge", "Date de départ", "Dossier"]} vide={lignes.length ? null : admis.agents.length ? "Aucun agent ne correspond à cette recherche." : "Aucun agent n'atteint la limite d'âge sur cette période."} page={{ ...page, libelle: "agent" }}>
         {page.visibles.map((a) => (
           <tr key={a.matricule} className="border-b border-hairline text-on-surface align-top">
-            <td className="py-3 pr-4"><span className="font-semibold block">{a.nom_complet}</span><span className="text-on-surface-variant">{a.matricule}</span></td>
+            <td className="py-3 pr-4"><Link to={`/app/dossiers/${encodeURIComponent(a.matricule)}`} className="font-semibold block text-primary hover:underline">{a.nom_complet}</Link><span className="text-on-surface-variant">{a.matricule}</span></td>
             <td className="py-3 pr-4">{a.grade || "—"}</td>
             <td className="py-3 pr-4">{a.structure}</td>
             <td className="py-3 pr-4">{a.age_limite} ans</td>
@@ -298,7 +364,7 @@ function Responsables({ donnees }: { donnees: Etats["autres"]["responsables"] })
             <td className="py-3 pr-4">{l.programme}</td>
             <td className="py-3 pr-4">
               <ul className="space-y-1">
-                {l.responsables.map((r) => <li key={`${r.matricule}-${r.interim}`}><span className="font-semibold">{r.nom_complet}</span> <span className="text-on-surface-variant">· {r.fonction || r.role}{r.interim ? " (intérim)" : ""}</span></li>)}
+                {l.responsables.map((r) => <li key={`${r.matricule}-${r.interim}`}><Link to={`/app/dossiers/${encodeURIComponent(r.matricule)}`} className="font-semibold text-primary hover:underline">{r.nom_complet}</Link> <span className="text-on-surface-variant">· {r.fonction || r.role}{r.interim ? " (intérim)" : ""}</span></li>)}
               </ul>
             </td>
           </tr>
@@ -309,11 +375,12 @@ function Responsables({ donnees }: { donnees: Etats["autres"]["responsables"] })
 }
 
 function DetailAgents({ lignes }: { lignes: Etats["autres"]["detail"] }) {
+  const [ouvert, setOuvert] = useState("");
   const [recherche, setRecherche] = useState("");
   const [famille, setFamille] = useState("");
   const familles = useMemo(() => [...new Set(lignes.map((l) => l.famille))].sort(), [lignes]);
   const terme = recherche.trim().toLowerCase();
-  const filtrees = useMemo(() => lignes.filter((l) => (!famille || l.famille === famille) && (!terme || [l.emploi, l.grade, l.structure, l.famille].some((v) => correspond(v, terme)))), [lignes, famille, terme]);
+  const filtrees = useMemo(() => lignes.filter((l) => (!famille || l.famille === famille) && (!terme || [l.emploi, l.grade, l.structure, l.famille, ...l.agents.flatMap((agent) => [agent.nom_complet, agent.matricule])].some((v) => correspond(v, terme)))), [lignes, famille, terme]);
   const page = usePagination(filtrees, `${terme}|${famille}`);
   const total = filtrees.reduce((n, l) => n + l.effectif, 0);
   return (
@@ -327,16 +394,22 @@ function DetailAgents({ lignes }: { lignes: Etats["autres"]["detail"] }) {
         <span className="font-body-sm text-body-sm text-on-surface-variant">{nombre(total)} agent{total > 1 ? "s" : ""}</span>
       </div>
       <TableauListe colonnes={["Famille d'emploi", "Emploi", "Grade", "Genre", "Structure", "Effectif"]} vide={filtrees.length ? null : "Aucun agent ne correspond à ces critères."} page={{ ...page, libelle: "ligne" }}>
-        {page.visibles.map((l) => (
-          <tr key={`${l.famille}|${l.emploi}|${l.grade}|${l.genre}|${l.structure}`} className="border-b border-hairline text-on-surface align-top">
-            <td className="py-2.5 pr-4">{l.famille}</td>
-            <td className="py-2.5 pr-4 font-semibold">{l.emploi}</td>
-            <td className="py-2.5 pr-4">{l.grade}</td>
-            <td className="py-2.5 pr-4">{l.genre}</td>
-            <td className="py-2.5 pr-4">{l.structure}</td>
-            <td className="py-2.5 pr-4 text-right font-bold">{nombre(l.effectif)}</td>
-          </tr>
-        ))}
+        {page.visibles.map((l) => {
+          const cle = `${l.famille}|${l.emploi}|${l.grade}|${l.genre}|${l.structure}`;
+          return (
+            <Fragment key={cle}>
+              <tr className="border-b border-hairline text-on-surface align-top">
+                <td className="py-2.5 pr-4">{l.famille}</td>
+                <td className="py-2.5 pr-4 font-semibold">{l.emploi}</td>
+                <td className="py-2.5 pr-4">{l.grade}</td>
+                <td className="py-2.5 pr-4">{l.genre}</td>
+                <td className="py-2.5 pr-4">{l.structure}</td>
+                <td className="py-2.5 pr-4 text-right font-bold"><Compte valeur={l.effectif} actif={ouvert === cle} libelle={`Agents de ${l.emploi}, ${l.structure}`} onClick={() => setOuvert((actuel) => actuel === cle ? "" : cle)} /></td>
+              </tr>
+              {ouvert === cle ? <tr className="border-b border-hairline"><td colSpan={6}><ListePersonnes agents={l.agents} /></td></tr> : null}
+            </Fragment>
+          );
+        })}
       </TableauListe>
     </Etat>
   );

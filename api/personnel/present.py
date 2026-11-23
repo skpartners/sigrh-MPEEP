@@ -1,6 +1,19 @@
 from pathlib import Path
 from datetime import date
 
+
+def _pieces_demande(demande) -> list[dict]:
+    """Justificatif principal, puis les pièces supplémentaires."""
+    lignes = []
+    if demande.justificatif:
+        lignes.append({"nom": Path(demande.justificatif.name).name, "url": demande.justificatif.url})
+    lignes.extend(
+        {"nom": Path(piece.fichier.name).name, "url": piece.fichier.url}
+        for piece in demande.pieces_jointes.all()
+        if piece.fichier
+    )
+    return lignes
+
 from .normalisation import nom_complet_structure
 from .pieces import CATALOGUE_DOCUMENTS
 from .models import (
@@ -644,6 +657,7 @@ def agent_detail(agent: Agent) -> dict:
                     "fin": item.fin.isoformat() if item.fin else "",
                     "destinataire": item.destinataire,
                     "justificatif_url": item.justificatif.url if item.justificatif else "",
+                    "pieces": _pieces_demande(item),
                     "document_signe": bool(item.document_signe),
                     "signe_le": item.signe_le.isoformat() if item.signe_le else "",
                     "visas": [

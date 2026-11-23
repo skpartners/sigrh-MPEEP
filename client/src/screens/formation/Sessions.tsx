@@ -120,7 +120,7 @@ export function Sessions({ data }: { data: TableauFormation }) {
         action={
           <button type="button" className={BOUTON_PRIMAIRE} onClick={() => setEdition("nouvelle")}>
             <Icone nom="add_circle" className="text-lg" />
-            Planifier un module
+            Offre de formation
           </button>
         }
       />
@@ -320,7 +320,7 @@ function FormulaireSession({ data, session, preselection = [], onClose }: { data
 
   return (
     <Modale
-      titre={session ? "Modifier le module" : "Planifier un module"}
+      titre={session ? "Modifier le module" : "Offre de formation"}
       sousTitre={session ? `${session.code.toUpperCase()} · ${session.occupees} place(s) déjà attribuée(s)` : "Le module est créé « planifié » ; ouvrez ensuite les inscriptions."}
       onClose={onClose}
       onSubmit={soumettre}

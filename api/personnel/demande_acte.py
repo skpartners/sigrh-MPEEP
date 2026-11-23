@@ -86,11 +86,23 @@ def roles_pour(instance: str) -> set[str]:
     return ROLES_DEFAUT.get(instance) or {instance}
 
 
-def deposer(agent: Agent, payload: dict, justificatif=None) -> str | None:
+def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str | None:
     """Ouvre le circuit. Retourne un message d'erreur, ou None."""
     acte = ActeDemandable.objects.filter(code=str(payload.get("type") or "").strip()).first()
     if acte is None:
         return "Choisissez l'acte demandé."
+    fichiers = [fichier for fichier in (pieces or []) if fichier is not None]
+    if justificatif is not None and justificatif not in fichiers:
+        fichiers.insert(0, justificatif)
+    if len(fichiers) > 5:
+        return "Vous pouvez joindre 5 pièces au plus."
+    precision = ""
+    if acte.code == "autre":
+        precision = " ".join(str(payload.get("precision") or "").split())
+        if not precision:
+            return "Précisez le type d'acte que vous demandez."
+        if len(precision) > 140:
+            return "Le type d'acte est trop long (140 caractères au plus)."
     motif = " ".join(str(payload.get("motif") or "").split())
     if not motif:
         return "Précisez le motif de votre demande."
@@ -108,11 +120,12 @@ def deposer(agent: Agent, payload: dict, justificatif=None) -> str | None:
             return "La date de début ne peut pas être dans le passé."
         if acte.code not in SANS_PLAFOND and (fin - debut).days + 1 > DUREE_MAX_JOURS:
             return f"Une absence ne peut pas dépasser {DUREE_MAX_JOURS} jours."
-    if acte.justificatif_obligatoire and not justificatif:
+    if acte.justificatif_obligatoire and not fichiers:
         return "Joignez le justificatif de votre demande : cet acte n'est pas recevable sans pièce."
-    erreur_fichier = _controler_justificatif(justificatif)
-    if erreur_fichier:
-        return erreur_fichier
+    for fichier in fichiers:
+        erreur_fichier = _controler_justificatif(fichier)
+        if erreur_fichier:
+            return erreur_fichier
     if acte.code == "autorisation-speciale" and debut and fin:
         from .present import conges_agent
 
@@ -128,7 +141,6 @@ def deposer(agent: Agent, payload: dict, justificatif=None) -> str | None:
         demande = Demande.objects.create(
             reference=_reference(aujourd_hui.year),
             agent=agent,
-            nature=acte.libelle,
             icone=acte.icone,
             etape=f"Étape 2 : {etapes[0][0]}",
             responsable=etapes[0][1] or "Avis attendu",
@@ -136,12 +148,17 @@ def deposer(agent: Agent, payload: dict, justificatif=None) -> str | None:
             depose_le=aujourd_hui,
             categorie=CATEGORIE,
             type_acte=acte.code,
+            nature=precision or acte.libelle,
             motif=motif,
             debut=debut,
             fin=fin,
             destinataire=destinataire,
-            justificatif=justificatif or "",
+            justificatif=fichiers[0] if fichiers else "",
         )
+        from .models import PieceDemande
+
+        for fichier in fichiers[1:]:
+            PieceDemande.objects.create(demande=demande, fichier=fichier)
         VisaDemande.objects.create(
             demande=demande, ordre=1, instance="Requête déposée", titulaire=agent.nom_complet,
             fonction=agent.fonction or "Agent demandeur", avis="Déposée", commentaire=motif, date=aujourd_hui,

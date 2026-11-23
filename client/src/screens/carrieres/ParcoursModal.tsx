@@ -27,7 +27,7 @@ function message(erreur: unknown, defaut: string): string {
   return erreur instanceof ApiError ? erreur.message : defaut;
 }
 
-/** Suivi du parcours professionnel d'un agent : le gestionnaire ajoute, corrige et retire ; l'agent le consulte dans son profil. */
+/** Suivi du parcours fonction Publique d'un agent : le gestionnaire ajoute, corrige et retire ; l'agent le consulte dans son profil. */
 export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; nom: string; onClose: () => void }) {
   const client = useQueryClient();
   const feedback = useFeedback();
@@ -72,7 +72,7 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
 
   return (
     <Modale
-      titre="Parcours professionnel"
+      titre="Parcours fonction Publique"
       sousTitre={`${nom} · position, nominations, promotions, mutations`}
       icone="timeline"
       taille="xl"

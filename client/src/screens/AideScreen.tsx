@@ -963,7 +963,7 @@ export function AideScreen() {
               <Bandeau />
               <div className="p-6 sm:p-8">
                 <h1 className="font-headline-lg text-headline-lg">Comment utiliser le SIGRH</h1>
-                <p className="font-body-md text-body-md text-primary-fixed mt-3 max-w-3xl">
+                <p className="font-body-md text-body-md text-on-primary mt-3 max-w-3xl">
                   Chaque module dit ce qu'il fait, dans quel cas vous vous en servez, et quel circuit il suit. Le menu ouvre l'accueil du module. S'il a des sous-menus, ils s'affichent dans la barre latérale. Le menu que vous voyez dépend de votre habilitation.
                 </p>
               </div>
@@ -1004,7 +1004,7 @@ const TONS = {
   circuit: { fond: "bg-secondary-fixed", texte: "text-on-secondary-fixed", puce: "bg-secondary text-on-secondary" },
   obligations: { fond: "bg-error-container", texte: "text-on-error-container", puce: "bg-error text-on-error" },
   fonctionnement: { fond: "bg-tertiary-fixed", texte: "text-on-tertiary-fixed", puce: "bg-tertiary text-on-tertiary" },
-  fonctions: { fond: "bg-primary-container", texte: "text-on-primary", puce: "bg-primary-fixed text-on-primary-fixed" },
+  fonctions: { fond: "bg-primary-container", texte: "text-on-primary-container", puce: "bg-primary-fixed text-on-primary-fixed" },
   exports: { fond: "bg-inverse-surface", texte: "text-inverse-on-surface", puce: "bg-secondary-container text-on-secondary-container" },
   marche: { fond: "bg-primary-fixed-dim", texte: "text-on-primary-fixed", puce: "bg-primary text-on-primary" },
   cas: { fond: "bg-secondary-fixed-dim", texte: "text-on-secondary-fixed", puce: "bg-secondary text-on-secondary" },

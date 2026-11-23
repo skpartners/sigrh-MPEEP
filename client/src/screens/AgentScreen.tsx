@@ -48,7 +48,7 @@ function ProfilAgent({ matricule }: { matricule: string }) {
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             {introuvable ? null : (
-              <button type="button" className="h-8 px-3 rounded bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary" onClick={() => dossier.refetch()}>
+              <button type="button" className="h-8 px-3 rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:bg-primary" onClick={() => dossier.refetch()}>
                 Réessayer
               </button>
             )}

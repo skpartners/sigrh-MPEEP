@@ -66,6 +66,6 @@ def informer_position(agent: Agent, auteur, item, verbe: str) -> None:
 
 def informer_parcours(agent: Agent, auteur, item, verbe: str) -> None:
     informer_agent(
-        agent, auteur, f"Parcours professionnel : événement {verbe}",
+        agent, auteur, f"Parcours fonction Publique : événement {verbe}",
         f"{item.get_type_display()} « {item.intitule} » au {item.date_effet:%d/%m/%Y}.",
     )

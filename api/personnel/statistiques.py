@@ -432,7 +432,7 @@ def classeur(corps: dict) -> bytes:
             "sous_titre": "Catégories, âges, dotations, absences, plafonds, corps et domaines d'actes.",
             "notice": "Chaque bloc est identifié par la colonne Série.",
             "lignes": series,
-            "onglet": "FF0A5E3A",
+            "onglet": "FF009A44",
         },
         {
             "nom": "Comparaison",
@@ -440,7 +440,7 @@ def classeur(corps: dict) -> bytes:
             "sous_titre": f"Écart calculé pour l'exercice {corps['exercice']}.",
             "notice": "Une cellule vide signifie que l'indicateur n'est pas disponible pour l'année.",
             "lignes": tableau,
-            "onglet": "FF9E4300",
+            "onglet": "FFFF8200",
             "paysage": True,
         },
     ])
@@ -789,18 +789,18 @@ def _pptx(slides: list[tuple[str, list[str]]]) -> bytes:
 
 def _theme() -> str:
     couleurs = {
-        "dk1": "0B1C30",
+        "dk1": "1A1C19",
         "lt1": "FFFFFF",
-        "dk2": "004428",
-        "lt2": "F8F9FF",
-        "accent1": "0A5E3A",
-        "accent2": "9E4300",
-        "accent3": "495167",
-        "accent4": "8CD6A9",
-        "accent5": "FE7B28",
-        "accent6": "333A4F",
-        "hlink": "0A5E3A",
-        "folHlink": "9E4300",
+        "dk2": "1F1207",
+        "lt2": "FAFAF5",
+        "accent1": "FF8200",
+        "accent2": "FF8200",
+        "accent3": "009A44",
+        "accent4": "B95E00",
+        "accent5": "0B5CAD",
+        "accent6": "C96A00",
+        "hlink": "FF8200",
+        "folHlink": "FF8200",
     }
     scheme = "".join(f'<a:{nom}><a:srgbClr val="{valeur}"/></a:{nom}>' for nom, valeur in couleurs.items())
     return (

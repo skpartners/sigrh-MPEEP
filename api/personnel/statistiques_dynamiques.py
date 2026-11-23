@@ -632,13 +632,11 @@ def champs_demandes(texte) -> list[str]:
     return list(dict.fromkeys(_texte(item) for item in morceaux if _texte(item)))
 
 
-def calculer_cube(source_code, codes_champs, codes_croisements=None, periodes_brutes=None, visibles: set[str] | None = None) -> dict:
-    """Regroupe la source selon les champs et agrège chaque mesure numérique, croisements compris.
+PLAFOND_AGENTS = 8000
 
-    Avec un champ détaillé d'une source croisée (la nature d'une absence), les lignes du calcul sont les
-    enregistrements de cette source ; chaque groupe porte alors la liste des agents concernés, pour que
-    le tableau compte les agents distincts dans les sous-totaux.
-    """
+
+def _contexte_cube(source_code, codes_champs, codes_croisements=None, periodes_brutes=None, visibles: set[str] | None = None):
+    """Requête annotée d'un tableau : une colonne d0… par champ, au grain de la source ou du détail."""
     source = source_demandee(source_code)
     croisements = croisements_demandes(source, codes_croisements)
     periodes = periodes_demandees(croisements, periodes_brutes)
@@ -663,9 +661,20 @@ def calculer_cube(source_code, codes_champs, codes_croisements=None, periodes_br
         numeriques = [item for item in source.mesures if item.numerique]
         numeriques += [item for code in croisements for item in mesures_croisees(code)]
 
-    annotations = {}
-    for indice, item in enumerate(champs):
-        annotations[f"d{indice}"] = _expression_champ(item, prefixe, ref, periodes)
+    annotations = {f"d{indice}": _expression_champ(item, prefixe, ref, periodes) for indice, item in enumerate(champs)}
+    return source, croisements, periodes, champs, detail, qs, annotations, numeriques, ref
+
+
+def calculer_cube(source_code, codes_champs, codes_croisements=None, periodes_brutes=None, visibles: set[str] | None = None) -> dict:
+    """Regroupe la source selon les champs et agrège chaque mesure numérique, croisements compris.
+
+    Avec un champ détaillé d'une source croisée (la nature d'une absence), les lignes du calcul sont les
+    enregistrements de cette source ; chaque groupe porte alors la liste des agents concernés, pour que
+    le tableau compte les agents distincts dans les sous-totaux.
+    """
+    source, croisements, periodes, champs, detail, qs, annotations, numeriques, ref = _contexte_cube(
+        source_code, codes_champs, codes_croisements, periodes_brutes, visibles,
+    )
     for indice, item in enumerate(numeriques):
         annotations[f"m{indice}"] = _expression_mesure(item, ref, periodes, detail)
     agregats = {"n": Count("pk")}
@@ -715,6 +724,51 @@ def calculer_cube(source_code, codes_champs, codes_croisements=None, periodes_br
         "groupes": list(groupes.values()),
         "total": len(set().union(*agents.values())) if detail else sum(item["n"] for item in groupes.values()),
         "calcule_le": timezone.now().isoformat(),
+    }
+
+
+def _champs_identite(modele, *, direct: bool) -> tuple[str, str, str]:
+    if direct:
+        for nom in ("matricule", "nom", "prenoms"):
+            try:
+                modele._meta.get_field(nom)
+            except Exception as exc:
+                raise CompositionInvalide("Ce graphique ne porte pas sur des agents.") from exc
+        return ("matricule", "nom", "prenoms")
+    try:
+        champ = modele._meta.get_field("agent")
+    except Exception as exc:
+        raise CompositionInvalide("Ce graphique ne porte pas sur des agents.") from exc
+    if getattr(champ, "related_model", None) is not Agent:
+        raise CompositionInvalide("Ce graphique ne porte pas sur des agents.")
+    return ("agent__matricule", "agent__nom", "agent__prenoms")
+
+
+def lister_agents(source_code, codes_champs, codes_croisements=None, periodes_brutes=None, visibles: set[str] | None = None) -> dict:
+    """Agents qui composent le graphique, avec la valeur de chaque champ du tableau."""
+    source, _croisements, _periodes, champs, detail, qs, annotations, _numeriques, _ref = _contexte_cube(
+        source_code, codes_champs, codes_croisements, periodes_brutes, visibles,
+    )
+    modele = PAR_CODE[detail].modele if detail else source.modele
+    identite = _champs_identite(modele, direct=not detail and modele is Agent)
+    cles = [f"d{indice}" for indice in range(len(champs))]
+    brutes = qs.annotate(**annotations).order_by(*identite).values(*identite, *cles)[: PLAFOND_AGENTS + 1]
+    lignes = []
+    for ligne in brutes:
+        matricule = ligne[identite[0]] or ""
+        if not matricule:
+            continue
+        lignes.append({
+            "matricule": matricule,
+            "nom": ligne[identite[1]] or "",
+            "prenoms": ligne[identite[2]] or "",
+            "valeurs": [_etiquette(champ, ligne[cle]) for champ, cle in zip(champs, cles)],
+        })
+    tronque = len(lignes) > PLAFOND_AGENTS
+    return {
+        "champs": [{"code": item.code, "libelle": item.libelle} for item in champs],
+        "lignes": lignes[:PLAFOND_AGENTS],
+        "tronque": tronque,
     }
 
 

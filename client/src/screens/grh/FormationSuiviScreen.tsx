@@ -89,7 +89,7 @@ export function FormationSuiviScreen() {
       resume={s ? `Exercice ${s.exercice} : exécution du plan, module par module.` : undefined}
       chargement={suivi.isLoading}
       erreur={suivi.isError ? "Le suivi n'a pas pu être chargé." : undefined}
-      actions={<Link to="/app/formation" className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-surface-container-low text-primary font-label-md text-label-md">Planifier un module</Link>}
+      actions={<Link to="/app/formation" className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-surface-container-low text-primary font-label-md text-label-md">Offre de formation</Link>}
     >
       {s ? (
         <>

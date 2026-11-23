@@ -221,6 +221,15 @@ export type SuiviDisciplinaire = {
 export type Dossier = AgentBrief & {
   /** Droit de modifier le dossier ; absent quand le serveur ne le précise pas (le serveur reste juge). */
   modifiable?: boolean;
+  /** Vrai quand l'agent saisit son propre espace : l'enregistrement part vers un agent RH. */
+  validation_profil?: boolean;
+  maj_profil?: {
+    statut: "en_attente" | "refusee";
+    depose_le: string;
+    motif: string;
+    peut_decider: boolean;
+    champs: { champ: string; libelle: string; avant: string; apres: string }[];
+  } | null;
   anciennete: string;
   prise_service: string;
   /** Direction en toutes lettres : la saisie peut n'en donner que le sigle. */
@@ -405,6 +414,7 @@ export type Dossier = AgentBrief & {
     fin: string;
     destinataire: string;
     justificatif_url: string;
+    pieces?: { nom: string; url: string }[];
     /** Document final signé, versé par le secrétariat : l'intéressé peut le télécharger. */
     document_signe: boolean;
     signe_le: string;

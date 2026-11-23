@@ -47,6 +47,7 @@ type ATraiter = {
   fin: string;
   destinataire: string;
   justificatif_url: string;
+  pieces?: { nom: string; url: string }[];
   etape: string;
   depose_le: string;
 };
@@ -113,7 +114,9 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
   const [motif, setMotif] = useState("");
   const [debut, setDebut] = useState("");
   const [fin, setFin] = useState("");
+  const [precision, setPrecision] = useState("");
   const [justificatif, setJustificatif] = useState<File | null>(null);
+  const [pieces, setPieces] = useState<File[]>([]);
   const [erreurFichier, setErreurFichier] = useState("");
   const [champFichier, setChampFichier] = useState(0);
   const type = types.find((item) => item.code === code);
@@ -132,11 +135,13 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       corps.set("motif", motif);
       corps.set("debut", debut);
       corps.set("fin", fin);
-      if (justificatif) corps.set("justificatif", justificatif);
+      if (code === "autre") corps.set("precision", precision.trim());
+      if (code === "autre") pieces.forEach((fichier) => corps.append("pieces", fichier));
+      else if (justificatif) corps.set("justificatif", justificatif);
       // Hors ligne, la demande (justificatif compris) est gardée chiffrée sur l'appareil et part au retour de la connexion.
       const resultat = await feedback.run(
         "Transmission de la demande…",
-        () => apiHorsLigne<Dossier>(`/api/v1/agents/${encodeURIComponent(agent.matricule)}/actes-demandes/`, { capacite: "acte", corps, libelle: `Demande d’acte : ${(type?.libelle ?? "acte administratif").toLowerCase()}` }),
+        () => apiHorsLigne<Dossier>(`/api/v1/agents/${encodeURIComponent(agent.matricule)}/actes-demandes/`, { capacite: "acte", corps, libelle: `Demande d’acte : ${(code === "autre" ? precision.trim() : type?.libelle) || "acte administratif"}` }),
         { error: "La demande n’a pas été transmise." },
       );
       if (resultat.enAttente) {
@@ -151,7 +156,9 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       setMotif("");
       setDebut("");
       setFin("");
+      setPrecision("");
       setJustificatif(null);
+      setPieces([]);
       setChampFichier((cle) => cle + 1);
       onClose();
       // La fenêtre se ferme : la nouvelle demande figure en tête de « Mes demandes d'actes », où l'on amène l'agent.
@@ -175,6 +182,24 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
     setJustificatif(choisi);
   }
 
+  function choisirPieces(liste: FileList | null) {
+    setErreurFichier("");
+    const choisis = Array.from(liste ?? []);
+    if (choisis.length > 5) {
+      setErreurFichier("Vous pouvez joindre 5 pièces au plus.");
+      setPieces([]);
+      setChampFichier((cle) => cle + 1);
+      return;
+    }
+    if (choisis.some((fichier) => fichier.size > 5 * 1024 * 1024)) {
+      setErreurFichier("Une pièce dépasse 5 Mo.");
+      setPieces([]);
+      setChampFichier((cle) => cle + 1);
+      return;
+    }
+    setPieces(choisis);
+  }
+
   // Pourquoi « Transmettre la demande » est désactivé ; vide quand la demande est complète.
   const raison = enCours
     ? "Transmission en cours."
@@ -182,7 +207,9 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       ? "Choisissez d’abord l’acte demandé."
       : type?.periode && (!debut || !fin)
         ? "Indiquez la date de début et la date de fin."
-        : !motif.trim()
+        : code === "autre" && !precision.trim()
+          ? "Précisez le type d’acte que vous demandez."
+          : !motif.trim()
           ? "Précisez le motif de votre demande."
           : type?.justificatif_obligatoire && !justificatif
             ? "Joignez le justificatif : il est obligatoire pour cet acte."
@@ -224,6 +251,12 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
             ))}
           </Select>
         </div>
+        {code === "autre" ? (
+          <div>
+            <label htmlFor="precision-demande" className="block font-label-md text-on-surface mb-2">Type d’acte demandé</label>
+            <input id="precision-demande" value={precision} onChange={(e) => setPrecision(e.target.value)} required maxLength={140} placeholder="Indiquez l’acte que vous demandez…" className={CHAMP} />
+          </div>
+        ) : null}
         {type?.periode ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -240,7 +273,16 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
           <label htmlFor="motif-demande" className="block font-label-md text-on-surface mb-2">Motif / précisions</label>
           <textarea id="motif-demande" rows={4} value={motif} onChange={(e) => setMotif(e.target.value)} required maxLength={600} placeholder="Précisez l’objet de votre demande…" className={CHAMP} />
         </div>
-        {type ? (
+        {type && code === "autre" ? (
+          <div>
+            <label htmlFor="pieces-demande" className="block font-label-md text-on-surface mb-2">
+              Pièces jointes <span className="font-normal text-on-surface-variant">(facultatif, 5 fichiers au plus)</span>
+            </label>
+            <input key={champFichier} id="pieces-demande" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(e) => choisirPieces(e.target.files)}
+              className="block w-full text-sm text-on-surface file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-on-primary" />
+            {pieces.length > 0 ? <p className="mt-2 font-body-sm text-on-surface-variant">{pieces.map((fichier) => fichier.name).join(", ")}</p> : null}
+          </div>
+        ) : type ? (
           <div>
             <label htmlFor="justificatif-demande" className="block font-label-md text-on-surface mb-2">
               Justificatif <span className={type.justificatif_obligatoire ? "text-error" : "font-normal text-on-surface-variant"}>{type.justificatif_obligatoire ? "(obligatoire)" : "(facultatif)"}</span>
@@ -255,7 +297,7 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
           <ApercuActe agent={agent} code={code} debut={debut} fin={fin} />
         </div>
       ) : null}
-      {code && !aModeleActe(code) ? (
+      {code && code !== "autre" && !aModeleActe(code) ? (
         <p role="status" className="mx-auto mt-2 flex w-full max-w-[44rem] items-start gap-2 rounded-lg border border-error bg-error-container p-4 text-sm font-medium text-on-error-container">
           <Icone nom="error" className="text-xl text-error" />
           <span>Le modèle de document de cet acte n’est pas encore disponible : aucun aperçu ne peut être affiché. Votre demande suit son circuit normalement, et le document sera établi dès que le ministère aura fourni son exemplaire.</span>
@@ -270,7 +312,12 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
 function CarteDemande({ demande }: { demande: Demande }) {
   const etat = statut(demande);
   const [erreur, setErreur] = useState("");
-  const [apercu, setApercu] = useState(false);
+  const [apercu, setApercu] = useState<string | null>(null);
+  const pieces = demande.pieces?.length
+    ? demande.pieces
+    : demande.justificatif_url
+      ? [{ nom: `Justificatif ${demande.reference}`, url: demande.justificatif_url }]
+      : [];
   const refus = demande.visas.find((visa) => visa.avis === "Refusée");
 
   async function telechargerActe() {
@@ -298,7 +345,7 @@ function CarteDemande({ demande }: { demande: Demande }) {
       </div>
       {demande.motif ? <p className="font-body-sm text-on-surface-variant">Motif : {demande.motif}</p> : null}
       {demande.destinataire ? <p className="font-body-sm text-on-surface-variant">À l’attention de : {demande.destinataire}</p> : null}
-      {demande.justificatif_url ? <LienJustificatif chemin={demande.justificatif_url} nom={`Justificatif ${demande.reference}`} onApercu={() => setApercu(true)} /> : null}
+      {pieces.map((piece) => <LienJustificatif key={piece.url} chemin={piece.url} nom={piece.nom} etiquette={piece.nom} onApercu={() => setApercu(piece.url)} />)}
       <FilVisas visas={demande.visas} enCours={etat.libelle === "En cours"} libelle={`Circuit de la demande ${demande.reference}`} />
       {refus ? <p role="note" className="rounded-lg bg-error-container text-on-error-container p-3 text-sm">Motif du refus : {refus.commentaire}</p> : null}
       <DocumentSigne demande={demande} />
@@ -308,17 +355,17 @@ function CarteDemande({ demande }: { demande: Demande }) {
         </button>
       ) : null}
       {erreur ? <p role="alert" className="text-sm text-error">{erreur}</p> : null}
-      {apercu ? <ApercuFichier chemin={demande.justificatif_url} titre={`Justificatif ${demande.reference}`} sousTitre={demande.nature} onClose={() => setApercu(false)} /> : null}
+      {apercu ? <ApercuFichier chemin={apercu} titre={`Pièce ${demande.reference}`} sousTitre={demande.nature} onClose={() => setApercu(null)} /> : null}
     </li>
   );
 }
 
 /** Le justificatif joint à une demande : visualisable et téléchargeable. */
-function LienJustificatif({ chemin, nom, onApercu }: { chemin: string; nom: string; onApercu: () => void }) {
+function LienJustificatif({ chemin, nom, etiquette = "Justificatif joint", onApercu }: { chemin: string; nom: string; etiquette?: string; onApercu: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2 font-body-sm text-on-surface-variant">
       <Icone nom="attach_file" className="text-lg text-primary" />
-      <span>Justificatif joint</span>
+      <span>{etiquette}</span>
       <button type="button" onClick={onApercu} className="inline-flex items-center gap-1 rounded px-2 py-1 text-primary hover:bg-surface-container-low">
         <Icone nom="visibility" className="text-base" />Voir
       </button>
@@ -332,7 +379,7 @@ function LienJustificatif({ chemin, nom, onApercu }: { chemin: string; nom: stri
 function DemandesAViser({ demandes }: { demandes: ATraiter[] }) {
   const client = useQueryClient();
   const [refus, setRefus] = useState<ATraiter | null>(null);
-  const [justificatif, setJustificatif] = useState<ATraiter | null>(null);
+  const [justificatif, setJustificatif] = useState<{ url: string; titre: string; sousTitre: string } | null>(null);
   const [erreur, setErreur] = useState("");
 
   const decision = useMutation({
@@ -366,7 +413,9 @@ function DemandesAViser({ demandes }: { demandes: ATraiter[] }) {
                 {item.reference} · {item.etape}{item.debut ? ` · ${periode(item.debut, item.fin)}` : ""}
               </p>
               <p className="font-body-sm text-on-surface-variant">Motif : {item.motif}</p>
-              {item.justificatif_url ? <LienJustificatif chemin={item.justificatif_url} nom={`Justificatif ${item.reference}`} onApercu={() => setJustificatif(item)} /> : null}
+              {(item.pieces?.length ? item.pieces : item.justificatif_url ? [{ nom: `Justificatif ${item.reference}`, url: item.justificatif_url }] : []).map((piece) => (
+                <LienJustificatif key={piece.url} chemin={piece.url} nom={piece.nom} etiquette={piece.nom} onApercu={() => setJustificatif({ url: piece.url, titre: piece.nom, sousTitre: `${item.nature} · ${item.agent.nom_complet}` })} />
+              ))}
             </div>
             <div className="flex gap-2 shrink-0">
               <button type="button" disabled={decision.isPending} onClick={() => decision.mutate({ reference: item.reference, sens: "valider" })}
@@ -381,7 +430,7 @@ function DemandesAViser({ demandes }: { demandes: ATraiter[] }) {
           </li>
         ))}
       </ul>
-      {justificatif ? <ApercuFichier chemin={justificatif.justificatif_url} titre={`Justificatif ${justificatif.reference}`} sousTitre={`${justificatif.nature} · ${justificatif.agent.nom_complet}`} onClose={() => setJustificatif(null)} /> : null}
+      {justificatif ? <ApercuFichier chemin={justificatif.url} titre={justificatif.titre} sousTitre={justificatif.sousTitre} onClose={() => setJustificatif(null)} /> : null}
       {erreur && !refus ? <p role="alert" className="mt-3 text-sm text-error">{erreur}</p> : null}
       {refus ? <ModaleRefus demande={refus} enCours={decision.isPending} erreur={erreur} onClose={() => setRefus(null)}
         onConfirmer={(motif) => decision.mutate({ reference: refus.reference, sens: "refuser", motif })} /> : null}

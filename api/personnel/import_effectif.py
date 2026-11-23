@@ -111,10 +111,10 @@ def modele() -> bytes:
         {"nom": "Consignes", "titre": "Mode d'emploi du chargement de l'effectif", "sous_titre": "Ce classeur alimente l'application en une fois, à la place de la saisie dossier par dossier.",
          "notice": "1. Remplissez la feuille Agents. 2. Dans Paramètres, chargez le classeur. 3. Si une ligne est incorrecte, rien n'est enregistré et les lignes à corriger sont listées. 4. Au premier chargement, vous pouvez remplacer les données de démonstration : elles disparaissent alors.",
          "lignes": consignes, "onglet": "FF0B1C30"},
-        {"nom": "Structures", "titre": "Structures du ministère", "sous_titre": "Recopiez le nom exact dans la colonne Structure d'affectation.", "notice": "Cette feuille n'est pas importée. Les structures se gèrent dans Paramètres > Structures du ministère.", "lignes": structures, "onglet": "FF9E4300"},
-        {"nom": "Grades", "titre": "Grades", "sous_titre": "Recopiez le code dans la colonne Grade.", "notice": "Cette feuille n'est pas importée.", "lignes": grades, "onglet": "FF9E4300"},
-        {"nom": "Emplois", "titre": "Emplois reconnus par la Fonction publique", "sous_titre": "Recopiez le nom exact dans la colonne Emploi.", "notice": "Cette feuille n'est pas importée.", "lignes": emplois, "onglet": "FF9E4300"},
-        {"nom": "Valeurs", "titre": "Valeurs admises", "sous_titre": "Sexe, type d'agent, rôle et situation matrimoniale.", "notice": "Cette feuille n'est pas importée.", "lignes": valeurs, "onglet": "FF9E4300"},
+        {"nom": "Structures", "titre": "Structures du ministère", "sous_titre": "Recopiez le nom exact dans la colonne Structure d'affectation.", "notice": "Cette feuille n'est pas importée. Les structures se gèrent dans Paramètres > Structures du ministère.", "lignes": structures, "onglet": "FFFF8200"},
+        {"nom": "Grades", "titre": "Grades", "sous_titre": "Recopiez le code dans la colonne Grade.", "notice": "Cette feuille n'est pas importée.", "lignes": grades, "onglet": "FFFF8200"},
+        {"nom": "Emplois", "titre": "Emplois reconnus par la Fonction publique", "sous_titre": "Recopiez le nom exact dans la colonne Emploi.", "notice": "Cette feuille n'est pas importée.", "lignes": emplois, "onglet": "FFFF8200"},
+        {"nom": "Valeurs", "titre": "Valeurs admises", "sous_titre": "Sexe, type d'agent, rôle et situation matrimoniale.", "notice": "Cette feuille n'est pas importée.", "lignes": valeurs, "onglet": "FFFF8200"},
     ])
 
 

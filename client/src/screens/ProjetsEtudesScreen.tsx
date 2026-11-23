@@ -10,7 +10,7 @@ export function ProjetsEtudesScreen() {
       <div className={PAGE}>
         <section className="max-w-3xl rounded-xl border border-hairline bg-surface-container-lowest p-6 sm:p-8">
           <div className="flex items-start gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-container text-on-primary">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-container text-on-primary-container">
               <Icone nom="assignment" className="text-2xl" />
             </span>
             <div>

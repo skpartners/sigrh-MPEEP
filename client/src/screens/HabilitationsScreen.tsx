@@ -132,7 +132,7 @@ export function HabilitationsScreen() {
           {circuits.isError ? (
             <div className={`${CARD} p-6`} role="alert">
               <p className="font-label-lg text-label-lg text-error">Les habilitations n'ont pas pu être chargées.</p>
-              <button type="button" className="mt-3 h-8 px-3 rounded bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary" onClick={() => circuits.refetch()}>
+              <button type="button" className="mt-3 h-8 px-3 rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:bg-primary" onClick={() => circuits.refetch()}>
                 Réessayer
               </button>
             </div>

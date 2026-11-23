@@ -792,7 +792,7 @@ function VueFil({ id, onRetour }: { id: number; onRetour: () => void }) {
                 <div className={`flex max-w-[88%] items-end gap-1 ${message.de_moi ? "flex-row-reverse" : ""}`}>
                   <div
                     className={`min-w-0 space-y-1.5 px-3 py-2 rounded-2xl font-body-md text-body-md break-words ${
-                      message.de_moi ? "bg-primary-container text-on-primary rounded-br-md" : "bg-surface-container-lowest text-on-surface border border-hairline rounded-bl-md"
+                      message.de_moi ? "bg-primary-container text-on-primary-container rounded-br-md" : "bg-surface-container-lowest text-on-surface border border-hairline rounded-bl-md"
                     } ${message.envoi ? "opacity-70" : ""}`}
                   >
                     {message.reponse_a ? (

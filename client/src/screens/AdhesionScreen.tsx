@@ -83,7 +83,7 @@ export function AdhesionScreen() {
                 aria-current={actuelle ? "step" : undefined}
                 className={`flex min-w-0 flex-1 basis-40 items-center gap-2 rounded-xl border px-3 py-2 court:py-1 ${actuelle ? "border-primary bg-primary-fixed/40" : "border-hairline bg-surface-container-lowest"}`}
               >
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-label-md text-label-md ${faite ? "bg-primary text-on-primary" : actuelle ? "bg-primary-container text-on-primary" : "bg-surface-container-high text-on-surface-variant"}`}>
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-label-md text-label-md ${faite ? "bg-primary text-on-primary" : actuelle ? "bg-primary-container text-on-primary-container" : "bg-surface-container-high text-on-surface-variant"}`}>
                   {faite ? <Icone nom="check" className="text-base leading-none" /> : index + 1}
                 </span>
                 <span className="min-w-0 font-label-md text-label-md">{document.libelle}</span>

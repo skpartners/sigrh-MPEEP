@@ -107,7 +107,7 @@ export function CarrieresScreen() {
           {carrieres.isError ? (
             <div className={`${CARD} p-6 mt-6`} role="alert">
               <p className="font-label-lg text-label-lg text-error">Les données de la sous-direction n'ont pas pu être chargées.</p>
-              <button type="button" className="mt-3 h-8 px-3 rounded bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary" onClick={() => carrieres.refetch()}>
+              <button type="button" className="mt-3 h-8 px-3 rounded bg-primary-container text-on-primary-container font-label-md text-label-md hover:bg-primary" onClick={() => carrieres.refetch()}>
                 Réessayer
               </button>
             </div>

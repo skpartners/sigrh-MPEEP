@@ -1,17 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, api, mediaUrl } from "../api/client";
-import {
-  CLE_COULEURS,
-  COULEURS_DEFAUT,
-  appliquerCouleurs,
-  couleursCourantes,
-  couleurValide,
-  paletteGraphique,
-  principaleAjustee,
-  useCouleursEnregistrees,
-  type Couleurs,
-} from "../ui/Couleurs";
+import { COULEURS_DEFAUT, COULEURS_NATIONALES, type Couleurs } from "../ui/Couleurs";
 import { useFeedback } from "../ui/Feedback";
 import { BOUTON_DANGER, BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../ui/Modale";
 import { AppChrome } from "./AppChrome";
@@ -457,7 +447,7 @@ export function ParametresScreen() {
 
         <SectionSignataire peutModifier={Boolean(data?.peut_modifier)} pret={Boolean(data)} enregistre={data?.signataire?.matricule ?? ""} />
 
-        <SectionCouleurs peutModifier={Boolean(data?.peut_modifier)} pret={Boolean(data)} />
+        <SectionCouleurs />
 
         <CarteHorsLigne />
       </div>
@@ -466,102 +456,33 @@ export function ParametresScreen() {
 }
 
 const CHAMPS_COULEUR = [
-  { cle: "principale", libelle: "Couleur principale", aide: "Barre latérale, bannières, boutons et liens." },
-  { cle: "accent", libelle: "Couleur d'accent", aide: "Repères, pastilles, onglet actif et fonds teintés." },
+  { cle: "principale", libelle: "Orange", aide: "Bande orange du drapeau, Pantone 151 C : boutons, liens et barre." },
+  { cle: "accent", libelle: "Vert", aide: "Bande verte du drapeau, Pantone 347 C : repères, succès et graphiques." },
 ] as const;
 
-function SectionCouleurs({ peutModifier, pret }: { peutModifier: boolean; pret: boolean }) {
-  const client = useQueryClient();
-  const feedback = useFeedback();
-  const enregistrees = useCouleursEnregistrees();
-  const [brouillon, setBrouillon] = useState<Couleurs>(couleursCourantes);
-  const [erreur, setErreur] = useState("");
-  const [enCours, setEnCours] = useState(false);
-  const reference = enregistrees.data ?? COULEURS_DEFAUT;
-  const valides = couleurValide(brouillon.principale) && couleurValide(brouillon.accent);
-  const modifiees = brouillon.principale !== reference.principale || brouillon.accent !== reference.accent;
-  const parDefaut = brouillon.principale === COULEURS_DEFAUT.principale && brouillon.accent === COULEURS_DEFAUT.accent;
-  const tropClaire = principaleAjustee(brouillon.principale);
-
-  useEffect(() => {
-    if (enregistrees.data) setBrouillon(enregistrees.data);
-  }, [enregistrees.data]);
-
-  // Aperçu en direct : tout l'écran prend les couleurs du brouillon.
-  useEffect(() => {
-    if (valides) appliquerCouleurs(brouillon);
-  }, [brouillon, valides]);
-
-  // En quittant la page sans enregistrer, les couleurs enregistrées reviennent.
-  useEffect(() => {
-    return () => appliquerCouleurs(client.getQueryData<Couleurs>(CLE_COULEURS) ?? COULEURS_DEFAUT);
-  }, [client]);
-
-  function changer(cle: keyof Couleurs, valeur: string) {
-    setErreur("");
-    const texte = valeur.trim();
-    setBrouillon((precedent) => ({ ...precedent, [cle]: (texte.startsWith("#") ? texte : `#${texte}`).toUpperCase() }));
-  }
-
-  async function enregistrer() {
-    if (!valides) {
-      setErreur("Chaque couleur doit s'écrire #RRVVBB, par exemple #042F32.");
-      return;
-    }
-    setEnCours(true);
-    setErreur("");
-    try {
-      const reponse = await feedback.run(
-        "Enregistrement des couleurs…",
-        () => api<Parametres>("/api/v1/parametres/couleurs/", { method: "POST", body: JSON.stringify(brouillon) }),
-        { success: { title: "Couleurs enregistrées", message: "Le SIGRH s'affiche désormais avec ces couleurs pour tous." } },
-      );
-      client.setQueryData(["parametres"], reponse);
-      client.setQueryData(CLE_COULEURS, reponse.couleurs);
-    } catch (cause) {
-      setErreur(cause instanceof ApiError ? cause.message : "Les couleurs n'ont pas pu être enregistrées.");
-    } finally {
-      setEnCours(false);
-    }
-  }
-
+function SectionCouleurs() {
   return (
     <section className="motion-rise rounded-xl border border-hairline bg-surface-container-lowest p-6" style={{ "--delay": "240ms" } as CSSProperties} aria-labelledby="titre-couleurs">
       <h2 id="titre-couleurs" className="font-headline-sm text-headline-sm text-on-surface">Couleurs de l'application</h2>
+      <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">
+        Orange, blanc et vert du drapeau de la Côte d'Ivoire. Elles sont en lecture seule et ne peuvent pas être modifiées.
+      </p>
 
-      <form
-        className="mt-6 space-y-6"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void enregistrer();
-        }}
-      >
+      <div className="mt-6 space-y-6">
         <div className="grid gap-4 sm:grid-cols-2">
           {CHAMPS_COULEUR.map((champ) => {
-            const valeur = brouillon[champ.cle];
-            const bloque = enCours || !pret || !peutModifier;
+            const valeur = COULEURS_DEFAUT[champ.cle];
             return (
               <div key={champ.cle} className="space-y-1.5">
                 <label htmlFor={`couleur-${champ.cle}`} className="font-label-sm text-label-sm text-on-surface-variant">{champ.libelle}</label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label={`${champ.libelle} : nuancier`}
-                    className="h-10 w-12 shrink-0 cursor-pointer rounded border border-outline-variant bg-surface-container-lowest p-1 disabled:cursor-not-allowed"
-                    value={couleurValide(valeur) ? valeur.toLowerCase() : "#000000"}
-                    disabled={bloque}
-                    onChange={(event) => changer(champ.cle, event.target.value)}
-                  />
+                  <span className="h-10 w-12 shrink-0 rounded border border-outline-variant" style={{ backgroundColor: valeur }} aria-hidden="true" />
                   <input
                     id={`couleur-${champ.cle}`}
-                    className={`${CHAMP} font-code-num uppercase`}
+                    className={`${CHAMP} cursor-default bg-surface-container-low font-code-num uppercase`}
                     value={valeur}
-                    maxLength={7}
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={!couleurValide(valeur)}
-                    disabled={bloque}
-                    onChange={(event) => changer(champ.cle, event.target.value)}
+                    readOnly
+                    aria-readonly="true"
                   />
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">{champ.aide}</p>
@@ -580,34 +501,13 @@ function SectionCouleurs({ peutModifier, pret }: { peutModifier: boolean; pret: 
             <span className="font-label-md text-label-md text-primary underline">Lien</span>
             <span className="rounded bg-primary-fixed px-2 py-0.5 font-label-sm text-label-sm text-on-primary-fixed">Étiquette</span>
             <span className="ml-auto flex h-6 items-end gap-0.5" aria-hidden="true">
-              {(valides ? paletteGraphique(brouillon) : []).map((teinte, index) => (
-                <span key={index} className="w-2.5 rounded-sm" style={{ backgroundColor: teinte, height: `${40 + ((index * 37) % 60)}%` }} />
+              {COULEURS_NATIONALES.map((teinte, index) => (
+                <span key={teinte} className="w-2.5 rounded-sm border border-outline-variant" style={{ backgroundColor: teinte, height: `${40 + ((index * 37) % 60)}%` }} />
               ))}
             </span>
           </div>
         </div>
-
-        {tropClaire ? (
-          <p className="font-body-sm text-body-sm text-on-surface" role="status">
-            Cette couleur principale est trop claire pour porter du texte. L'application l'assombrit automatiquement (boutons, liens, titres, barre latérale) afin que tout reste lisible. Une teinte plus foncée rendra exactement la couleur choisie.
-          </p>
-        ) : null}
-
-        {peutModifier ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={BOUTON_PRIMAIRE} disabled={enCours || !pret || !modifiees || !valides}>Enregistrer</button>
-            <button type="button" className={BOUTON_SECONDAIRE} disabled={enCours || !modifiees} onClick={() => { setErreur(""); setBrouillon(reference); }}>
-              Annuler
-            </button>
-            <button type="button" className={BOUTON_SECONDAIRE} disabled={enCours || parDefaut} onClick={() => { setErreur(""); setBrouillon(COULEURS_DEFAUT); }}>
-              Couleurs par défaut
-            </button>
-            {erreur ? <p className="font-body-sm text-body-sm text-error" role="alert">{erreur}</p> : null}
-          </div>
-        ) : pret ? (
-          <p className="font-body-sm text-body-sm text-on-surface-variant">La modification est réservée aux comptes habilités à saisir ces paramètres.</p>
-        ) : null}
-      </form>
+      </div>
     </section>
   );
 }

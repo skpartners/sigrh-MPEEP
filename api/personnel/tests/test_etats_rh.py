@@ -31,6 +31,14 @@ def test_etats_socio_demographiques_somment_l_effectif(api):
     assert sum(p["total"] for p in socio["par_programme"]) == total
     assert all(sum(s["total"] for s in p["structures"]) == p["total"] for p in socio["par_programme"])
     assert all(l["libelle"].startswith("Catégorie") or l["libelle"] == "Non renseigné" for l in socio["par_categorie"])
+    for cle in ("par_categorie", "par_grade", "par_statut", "par_famille", "par_tranche_age"):
+        for ligne in socio[cle]:
+            assert len(ligne["agents"]) == ligne["total"], cle
+            assert sum(agent["sexe"] == "Femme" for agent in ligne["agents"]) == ligne["femmes"]
+            assert all(agent["nom_complet"] and agent["structure"] and agent["matricule"] for agent in ligne["agents"])
+    for programme in socio["par_programme"]:
+        assert len(programme["agents"]) == programme["total"]
+        assert all(len(structure["agents"]) == structure["total"] for structure in programme["structures"])
 
 
 def test_sorties_de_carriere_projection_et_agents_admis(api):
@@ -42,6 +50,11 @@ def test_sorties_de_carriere_projection_et_agents_admis(api):
     assert len(corps["admis"]["agents"]) <= avec_date
     assert all(a["date_limite"][:4] == str(a["annee"]) for a in corps["admis"]["agents"])
     assert corps["projection"][-1]["libelle"].isdigit() and len(corps["projection"]) >= 11
+    for ligne in corps["projection"]:
+        assert len(ligne["agents"]) == ligne["total"]
+        assert sum(agent["sexe"] == "Femme" for agent in ligne["agents"]) == ligne["femmes"]
+        assert sum(agent["categorie_a"] for agent in ligne["agents"]) == ligne["cadres_a"]
+        assert all(agent["nom_complet"] and agent["structure"] and agent["date_limite"] and agent["age_limite"] for agent in ligne["agents"])
     assert api.get("/api/v1/dashboard/etats/?debut=2030&fin=2024").status_code == 400
 
 
@@ -50,6 +63,7 @@ def test_responsables_et_detail_par_emploi_et_perimetre(api):
     assert autres["responsables"]["structures_pourvues"] >= 1
     assert any("Direction des Ressources Humaines" == l["structure"] for l in autres["responsables"]["structures"])
     assert sum(l["effectif"] for l in autres["detail"]) == Agent.objects.count()
+    assert all(len(l["agents"]) == l["effectif"] and all(a["nom_complet"] and a["structure"] for a in l["agents"]) for l in autres["detail"])
     # Un agent simple ne voit que son périmètre.
     assert _client("318490K").get("/api/v1/dashboard/etats/").status_code == 403  # un agent simple n'a pas le tableau de bord
     from personnel.models import ModuleHabilitation, Profil

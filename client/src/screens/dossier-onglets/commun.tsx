@@ -83,7 +83,7 @@ export function CircuitDemande({ demande, clos = false, suite }: { demande: Dema
           <div className="flex items-center gap-2">
             <span className={`w-2.5 h-2.5 rounded-full ${clos ? "bg-primary" : "bg-secondary-container animate-pulse"}`} />
             <h2 className="font-headline-sm text-headline-sm text-on-surface">
-              {clos ? `Circuit clos : Demande #${demande.reference}` : `Circuit d'Ordonnancement en Cours : Demande #${demande.reference}`}
+              {clos ? `Circuit clos : Demande #${demande.reference}` : `Circuit de Validation en Cours : Demande #${demande.reference}`}
             </h2>
           </div>
           <p className="font-body-sm text-body-sm text-on-surface-variant">
