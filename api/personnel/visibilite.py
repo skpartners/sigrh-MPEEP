@@ -14,8 +14,26 @@ def matricules_visibles(user) -> set[str] | None:
     return perimetre_matricules(user)
 
 
+def matricules_administrateur() -> set[str]:
+    """Le compte administrateur du système n'est pas un agent du ministère."""
+    from .models import ParametresMinistere, Profil
+
+    matricules = set(Profil.objects.filter(administrateur=True).values_list("user__username", flat=True))
+    objet = ParametresMinistere.objects.filter(pk=1).only("admin_matricule").first()
+    if objet and objet.admin_matricule:
+        matricules.add(objet.admin_matricule)
+    return {matricule for matricule in matricules if matricule}
+
+
+def hors_administrateur(qs, champ: str = "matricule"):
+    """Retire l'administrateur du système d'une liste d'agents."""
+    exclus = matricules_administrateur()
+    return qs.exclude(**{f"{champ}__in": exclus}) if exclus else qs
+
+
 def agents_visibles(qs, user, champ: str = "matricule"):
     """Restreint un queryset au périmètre ; `champ` désigne le matricule de l'agent (ex. « agent__matricule »)."""
+    qs = hors_administrateur(qs, champ)
     visibles = matricules_visibles(user)
     return qs if visibles is None else qs.filter(**{f"{champ}__in": visibles})
 

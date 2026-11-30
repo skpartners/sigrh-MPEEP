@@ -1,6 +1,9 @@
 """Carrières · Procédures disciplinaires : registre, commission paritaire, effacement des sanctions."""
 
+import calendar
+import unicodedata
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
@@ -12,7 +15,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Agent, BlocEcran, Notification, PieceJointe, PositionAdministrative, ProcedureDisciplinaire, SanctionDisciplinaire, SessionParitaire
+from .models import Agent, BlocEcran, Notification, PieceJointe, PositionAdministrative, ProcedureDisciplinaire, SanctionDisciplinaire, SessionParitaire, libelle_sanction
 from .roles import ROLES_SIMPLES
 from .rapports.convocation import Signataire, rendre_convocation
 from .parcours import peut_gerer_carriere, refus_carriere
@@ -31,6 +34,79 @@ REGLES_DEFAUT = {
 
 # L'échelle des sanctions compte deux degrés : le 1er degré, et le 2nd devant le conseil de discipline.
 DEGRES = {1, 2}
+# Propositions selon l'autorité saisie : 1 ministre de tutelle, 2 ministère de la fonction publique.
+# La liste n'est pas close : une sanction absente est mémorisée pour la même autorité.
+SANCTIONS_AUTORITE = {
+    1: (
+        ("avertissement", "Avertissement"),
+        ("blame", "Blâme"),
+    ),
+    2: (
+        ("deplacement", "Déplacement d'office"),
+        ("retrogradation", "Rétrogradation"),
+        ("exclusion", "Exclusion temporaire"),
+        ("revocation", "Révocation"),
+    ),
+}
+CLE_SANCTIONS = "sanctions_ajoutees"
+
+
+def _plier(texte: str) -> str:
+    brut = unicodedata.normalize("NFD", " ".join(str(texte).split()).casefold())
+    return "".join(caractere for caractere in brut if unicodedata.category(caractere) != "Mn")
+
+
+def _sanctions_connues() -> dict[str, str]:
+    table = {}
+    for couples in SANCTIONS_AUTORITE.values():
+        for code, libelle in couples:
+            table[_plier(code)] = code
+            table[_plier(libelle)] = code
+    return table
+
+
+def catalogue_sanctions(blocs: dict) -> list[dict]:
+    """Sanctions proposées, de base puis celles ajoutées, chacune rattachée à son autorité."""
+    ajouts = blocs.get(CLE_SANCTIONS) or {}
+    lignes = []
+    vus: set[tuple[int, str]] = set()
+    connues = _sanctions_connues()
+    for degre, couples in SANCTIONS_AUTORITE.items():
+        for code, libelle in couples:
+            lignes.append({"code": code, "libelle": libelle, "degre": degre})
+            vus.add((degre, _plier(libelle)))
+        for libelle in ajouts.get(str(degre)) or []:
+            texte = " ".join(str(libelle).split())
+            if not texte or (degre, _plier(texte)) in vus or _plier(texte) in connues:
+                continue
+            lignes.append({"code": texte, "libelle": texte, "degre": degre})
+            vus.add((degre, _plier(texte)))
+    return lignes
+
+
+def resoudre_sanction(texte: str) -> tuple[str, bool]:
+    """(valeur enregistrée, True si elle doit rejoindre le catalogue de l'autorité)."""
+    propre = " ".join((texte or "").split())
+    if not propre:
+        return "", False
+    code = _sanctions_connues().get(_plier(propre))
+    if code:
+        return code, False
+    return propre[:160], True
+
+
+def memoriser_sanction(degre: int, libelle: str) -> None:
+    if degre not in DEGRES or not libelle:
+        return
+    bloc, _ = BlocEcran.objects.get_or_create(ecran="discipline", cle=CLE_SANCTIONS, defaults={"contenu": {}})
+    contenu = dict(bloc.contenu or {})
+    cle = str(degre)
+    deja = [str(item) for item in contenu.get(cle) or []]
+    if any(_plier(item) == _plier(libelle) for item in deja):
+        return
+    contenu[cle] = [*deja, libelle]
+    bloc.contenu = contenu
+    bloc.save(update_fields=["contenu"])
 
 
 def _echelle(blocs: dict) -> dict:
@@ -93,15 +169,18 @@ def procedure_row(item: ProcedureDisciplinaire, aujourd_hui: date, delai: int) -
         "phase_libelle": item.get_phase_display(),
         "decision": item.decision,
         "sanction_nature": item.sanction_nature,
-        "sanction_libelle": dict(SanctionDisciplinaire.Nature.choices).get(item.sanction_nature, ""),
+        "sanction_libelle": libelle_sanction(item.sanction_nature),
         "date_decision": item.date_decision.isoformat() if item.date_decision else "",
         "executee_le": item.executee_le.isoformat() if item.executee_le else "",
         "duree_jours": item.duree_jours,
+        "duree_unite": item.duree_unite or "jours",
         "reintegre_le": item.reintegre_le.isoformat() if item.reintegre_le else "",
         # Exclusion en cours : l'agent peut être réintégré maintenant, ou l'être automatiquement à la date de reprise.
         "exclusion_en_cours": exclusion is not None,
         "reprise_le": reprise.isoformat() if reprise else "",
         "jours_avant_reprise": (reprise - aujourd_hui).days if reprise else None,
+        "arrete_url": item.arrete.url if item.arrete else "",
+        "arrete_nom": Path(item.arrete.name).name if item.arrete else "",
     }
 
 
@@ -169,7 +248,7 @@ def procedures(request):
                 for code, libelle in ProcedureDisciplinaire.Avis.choices
                 if code not in {ProcedureDisciplinaire.Avis.SANCTION, ProcedureDisciplinaire.Avis.CLASSEE}
             ],
-            "natures_sanction": [{"code": code, "libelle": libelle} for code, libelle in SanctionDisciplinaire.Nature.choices],
+            "natures_sanction": catalogue_sanctions(blocs),
             "sessions": [_session_row(item) for item in sessions],
             "effacements": [
                 {
@@ -438,6 +517,21 @@ def fixer_session(request):
     return Response(_session_row(item), status=201)
 
 
+EXTENSIONS_ARRETE = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
+TAILLE_MAX_ARRETE = 5 * 1024 * 1024
+
+
+def _controler_arrete(fichier) -> str | None:
+    """L'arrêté est facultatif ; s'il est joint, c'est un PDF ou une image de 5 Mo au plus."""
+    if fichier is None:
+        return None
+    if Path(getattr(fichier, "name", "") or "").suffix.lower() not in EXTENSIONS_ARRETE:
+        return "L'arrêté doit être un PDF ou une image (PNG, JPG, WEBP)."
+    if fichier.size > TAILLE_MAX_ARRETE:
+        return "L'arrêté dépasse 5 Mo."
+    return None
+
+
 def _jour(valeur, libelle: str):
     """(date | None, erreur)."""
     if not valeur:
@@ -484,8 +578,12 @@ def procedure(request, pk: int):
     try:
         duree = int(duree) if duree not in (None, "") else None
     except (TypeError, ValueError):
-        return Response({"detail": "La durée de la sanction est un nombre de jours."}, status=400)
-    if duree is not None and not 1 <= duree <= 3650:
+        return Response({"detail": "La durée de la sanction est un nombre."}, status=400)
+    unite = str(donnees.get("duree_unite", item.duree_unite) or "jours")
+    if unite not in {"jours", "mois", "annees"}:
+        return Response({"detail": "Choisissez une durée en jours, en mois ou en années."}, status=400)
+    plafond = {"jours": 3650, "mois": 120, "annees": 10}[unite]
+    if duree is not None and not 1 <= duree <= plafond:
         return Response({"detail": "La durée de la sanction va de 1 jour à 10 ans."}, status=400)
 
     rapporteur = item.rapporteur
@@ -501,13 +599,18 @@ def procedure(request, pk: int):
     if phase not in {code for code, _libelle in ProcedureDisciplinaire.Phase.choices}:
         return Response({"detail": "Choisissez la phase de la procédure."}, status=400)
     decision = (donnees.get("decision", item.decision) or "").strip()[:240]
-    nature = donnees.get("sanction_nature", item.sanction_nature) or ""
-    if nature and nature not in {code for code, _libelle in SanctionDisciplinaire.Nature.choices}:
-        return Response({"detail": "La nature de la sanction n'est pas valide."}, status=400)
+    nature_brute = str(donnees.get("sanction_nature", item.sanction_nature) or "")
+    if len(" ".join(nature_brute.split())) > 160:
+        return Response({"detail": "La sanction prononcée tient en 160 caractères."}, status=400)
+    nature, nouvelle = resoudre_sanction(nature_brute)
     date_decision, erreur = _jour(donnees.get("date_decision", item.date_decision), "La date de la décision")
     if erreur:
         return Response({"detail": erreur}, status=400)
     executee_le, erreur = _jour(donnees.get("executee_le", item.executee_le), "La date d'exécution")
+    if erreur:
+        return Response({"detail": erreur}, status=400)
+    fichier = request.FILES.get("arrete")
+    erreur = _controler_arrete(fichier)
     if erreur:
         return Response({"detail": erreur}, status=400)
 
@@ -541,8 +644,15 @@ def procedure(request, pk: int):
         item.stade = item.get_phase_display()
         item.decision, item.sanction_nature, item.date_decision, item.executee_le = decision, nature, date_decision, executee_le
         item.duree_jours = duree
+        item.duree_unite = unite if duree else "jours"
+        if fichier and phase == ProcedureDisciplinaire.Phase.DECISION:
+            if item.arrete:
+                item.arrete.delete(save=False)
+            item.arrete = fichier
         item.save()
-        _appliquer_exclusion(item, nature, date_decision, executee_le, duree)
+        if phase == ProcedureDisciplinaire.Phase.DECISION and not non_lieu and nouvelle and degre in DEGRES:
+            memoriser_sanction(degre, nature)
+        _appliquer_exclusion(item, nature, date_decision, executee_le, duree, unite if duree else "jours")
         # La sanction du registre suit la décision : créée, mise à jour, ou retirée avec elle.
         if nature and date_decision:
             SanctionDisciplinaire.objects.update_or_create(
@@ -557,7 +667,22 @@ def procedure(request, pk: int):
 # --- Durée de la sanction, exclusion temporaire et réintégration -------------------------------------------
 
 
-def _appliquer_exclusion(item: ProcedureDisciplinaire, nature: str, date_decision, executee_le, duree: int | None) -> None:
+def _echeance(debut: date, duree: int, unite: str) -> date:
+    """Dernier jour inclus : la reprise a lieu le lendemain."""
+    if unite == "mois":
+        return _decaler_mois(debut, duree) - timedelta(days=1)
+    if unite == "annees":
+        return _decaler_mois(debut, duree * 12) - timedelta(days=1)
+    return debut + timedelta(days=duree - 1)
+
+
+def _decaler_mois(jour: date, mois: int) -> date:
+    index = jour.month - 1 + mois
+    annee, mois_final = jour.year + index // 12, index % 12 + 1
+    return date(annee, mois_final, min(jour.day, calendar.monthrange(annee, mois_final)[1]))
+
+
+def _appliquer_exclusion(item: ProcedureDisciplinaire, nature: str, date_decision, executee_le, duree: int | None, unite: str = "jours") -> None:
     """Une exclusion temporaire place l'agent dans une position à dates : elle prend fin toute seule à la date de reprise.
 
     La durée court à partir de l'exécution, à défaut de la décision. Sans durée, l'exclusion dure jusqu'à la réintégration.
@@ -566,7 +691,7 @@ def _appliquer_exclusion(item: ProcedureDisciplinaire, nature: str, date_decisio
 
     debut = executee_le or date_decision
     if nature == SanctionDisciplinaire.Nature.EXCLUSION and debut is not None:
-        fin = debut + timedelta(days=duree - 1) if duree else None
+        fin = _echeance(debut, duree, unite) if duree else None
         PositionAdministrative.objects.update_or_create(
             procedure=item,
             defaults={

@@ -21,14 +21,10 @@ export function AdhesionScreen() {
       api<AdhesionEtat>("/api/v1/adhesion/", { method: "POST", body: JSON.stringify({ document: document.code, version: document.version }) }),
     onSuccess: (suite) => {
       // Le compte est déclaré à jour avant de quitter la page : sinon la garde de /app, qui lit encore l'ancien état,
-      // renvoie ici et l'écran reste vide jusqu'à l'actualisation.
-      if (suite.complet) client.setQueryData<SessionUser>(["me"], (me) => (me ? { ...me, adhesion_complete: true } : me));
+      // renvoie ici et les deux écrans se renvoient l'un l'autre sans rien afficher.
+      if (suite.complet) client.setQueryData<SessionUser>(["me"], (actuel) => (actuel ? { ...actuel, adhesion_complete: true } : actuel));
       client.setQueryData(["adhesion"], suite);
-      if (suite.complet) {
-        // Dernier document accepté : on entre dans l'application par un chargement complet. L'écran du parcours se démonte
-        // sans attendre la route suivante, et c'est ce qui laissait une page vide jusqu'à l'actualisation.
-        window.location.replace(`${import.meta.env.BASE_URL}app`);
-      }
+      if (suite.complet) navigate("/app", { replace: true });
     },
   });
 

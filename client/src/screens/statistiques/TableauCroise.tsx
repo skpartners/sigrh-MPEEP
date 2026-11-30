@@ -74,7 +74,7 @@ export function chargerCube(config: Requete, champs: string[]): Promise<Cube> {
 type Modele = { titre: string; detail: string; config: Partial<ConfigTcd> };
 
 const MODELES: Modele[] = [
-  { titre: "Effectif par corps et par sexe", detail: "Dossiers agents", config: { source: "agents", lignes: ["corps"], colonnes: ["sexe"] } },
+  { titre: "Effectif par type d'agent et par sexe", detail: "Dossiers agents", config: { source: "agents", lignes: ["corps"], colonnes: ["sexe"] } },
   {
     titre: "Pyramide des âges",
     detail: "Tranches d'âge, femmes et hommes",

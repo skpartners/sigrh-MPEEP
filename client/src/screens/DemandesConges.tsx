@@ -1,4 +1,3 @@
-import { QuorumStructures } from "./QuorumStructures";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api/client";
@@ -34,7 +33,6 @@ export function DemandesConges({ agent }: { agent: Dossier }) {
   return (
     <div className="space-y-6">
       {monProfil ? <PlanificationConges personnel /> : null}
-      {monProfil ? <QuorumStructures /> : null}
       <section className="bg-surface-container-lowest rounded-xl border border-hairline p-6" aria-labelledby="titre-solde-conges">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

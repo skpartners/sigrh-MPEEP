@@ -10,6 +10,7 @@ Protocole (JSON) :
 """
 
 import asyncio
+import logging
 
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.db import database_sync_to_async
@@ -68,6 +69,7 @@ from .models import (
 
 DELAI_AUTH_S = 10
 FERMETURE_NON_AUTHENTIFIE = 4401
+journal = logging.getLogger(__name__)
 
 
 def groupe(user_id: int) -> str:
@@ -85,8 +87,12 @@ def diffuser(user_ids, evenement: dict) -> None:
     destinataires = list(dict.fromkeys(user_ids))
 
     def envoyer():
-        for user_id in destinataires:
-            async_to_sync(couche.group_send)(groupe(user_id), {"type": "evenement", "donnees": evenement})
+        # Une diffusion ratée ne doit pas transformer une action déjà enregistrée en erreur serveur.
+        try:
+            for user_id in destinataires:
+                async_to_sync(couche.group_send)(groupe(user_id), {"type": "evenement", "donnees": evenement})
+        except Exception:
+            journal.exception("La diffusion temps réel n'a pas abouti.")
 
     transaction.on_commit(envoyer)
 
@@ -108,7 +114,10 @@ def _pousser_changement() -> None:
     couche = get_channel_layer()
     if couche is None:
         return
-    async_to_sync(couche.group_send)(GROUPE_SESSIONS, {"type": "evenement", "donnees": {"type": "registre.change"}})
+    try:
+        async_to_sync(couche.group_send)(GROUPE_SESSIONS, {"type": "evenement", "donnees": {"type": "registre.change"}})
+    except Exception:
+        journal.exception("L'annonce de changement n'a pas abouti.")
 
 
 @database_sync_to_async

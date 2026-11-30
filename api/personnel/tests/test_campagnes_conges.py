@@ -39,9 +39,16 @@ def test_crud_des_campagnes_de_conges(api):
     assert api.get(URL, **simple).status_code == 403
     assert api.get(URL, **drh).json()["campagnes"] == [] and api.get(URL, **drh).json()["peut_ouvrir"] is True
 
+    # Un communiqué resté d'une campagne supprimée ne doit pas empêcher d'en rouvrir une.
+    from personnel.models import Publication
+
+    Publication.objects.create(reference="PLAN-CONGES-2031", nature="communique", intitule="Ancien", corps="Ancien texte", statut="diffuse")
+
     # Créer : une seule campagne en cours à la fois.
     cree = api.post(URL, _corps(2031), format="json", **drh)
-    assert cree.status_code == 201 and [c["exercice"] for c in cree.json()["campagnes"]] == [2031] and cree.json()["peut_ouvrir"] is False
+    assert cree.status_code == 201, cree.content
+    assert [c["exercice"] for c in cree.json()["campagnes"]] == [2031] and cree.json()["peut_ouvrir"] is False
+    assert Publication.objects.get(reference="PLAN-CONGES-2031").corps == "Choisissez vos congés"
     identifiant = cree.json()["campagnes"][0]["id"]
     assert api.post(URL, _corps(2032), format="json", **drh).status_code == 409
 

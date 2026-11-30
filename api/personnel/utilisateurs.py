@@ -264,7 +264,7 @@ def _alerte_hierarchie(profil: Profil, structure=None) -> str:
     if profil.role in ROLES_SIMPLES:
         responsable = _referent(structure, identifiant)
         if responsable is None:
-            return "Cette structure n'a pas encore de premier responsable."
+            return "Le premier responsable de cette structure n'est pas encore désigné."
         if superieur is None or superieur.pk != responsable.pk:
             return f"Le supérieur doit être {responsable.get_full_name()}, premier responsable de cette structure."
         return ""
@@ -369,6 +369,16 @@ def _constater_interim(user: User, structure, grantor: User) -> None:
             destinataire=destinataire, categorie=Notification.Categorie.VISA, titre="Note de service à viser",
             message=message, lien="/app/communication", urgente=True, creee_le=maintenant,
         )
+
+
+def _rattacher_sans_chef(user: User) -> None:
+    """Quand le premier responsable est désigné, les agents de sa structure qui n'avaient pas de supérieur lui sont rattachés."""
+    profil = getattr(user, "profil", None)
+    if profil is None or profil.role in ROLES_SIMPLES or profil.structure_id is None:
+        return
+    if _responsable(profil.structure, user.username) is not None:
+        return
+    Profil.objects.filter(structure=profil.structure, role__in=ROLES_SIMPLES, superieur__isnull=True).update(superieur=user)
 
 
 def _responsable(structure, sauf: str = ""):
@@ -577,10 +587,13 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
     if role in ROLES_SIMPLES:
         responsable = _referent(structure, matricule)
         if responsable is None:
-            return None, Response({"detail": "Désignez d'abord le premier responsable de cette structure."}, status=400)
-        if matricule_superieur != responsable.username:
+            if matricule_superieur:
+                return None, Response({"detail": "Le supérieur d'un agent est le premier responsable de sa structure, ou l'intérimaire si le poste n'est pas désigné."}, status=400)
+            superieur = None
+        elif matricule_superieur != responsable.username:
             return None, Response({"detail": "Le supérieur d'un agent est le premier responsable de sa structure, ou l'intérimaire si le poste n'est pas désigné."}, status=400)
-        superieur = responsable
+        else:
+            superieur = responsable
     else:
         if _responsable(structure, matricule) is not None:
             return None, Response({"detail": "Cette structure a déjà un premier responsable."}, status=400)
@@ -614,7 +627,7 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
     precisions, erreur = _precisions_demande(data, role, habilitations, grantor)
     if erreur:
         return None, erreur
-    if creation and not _racine_ministere(grantor):
+    if creation and not _racine_ministere(grantor) and not est_administrateur(grantor):
         if superieur is None or superieur.pk != grantor.pk:
             return None, Response(
                 {"detail": "Vous ne pouvez ouvrir un compte que pour une personne sous votre supervision."},
@@ -734,6 +747,7 @@ def utilisateurs(request):
     )
     _constater_interim(user, saisie["structure"], request.user)
     _constater_pleinement(user, request.user)
+    _rattacher_sans_chef(user)
     return Response(_ligne(user, request.user), status=201)
 
 
@@ -780,6 +794,7 @@ def utilisateur(request, matricule: str):
     profil.save()
     _constater_interim(user, saisie["structure"], request.user)
     _constater_pleinement(user, request.user)
+    _rattacher_sans_chef(user)
     return Response(_ligne(user, request.user))
 
 

@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { Icone } from "../ui/Icone";
 import { AppChrome } from "./AppChrome";
-import { destinationModule, moduleAutorise, NAV, sousMenus, type EnfantNav, type LienNav } from "./navigation";
+import { destinationModule, moduleAutorise, NAV, sousMenus, type LienNav } from "./navigation";
 
 /** Sous-menus montrés sur une carte ; les autres se résument en « +N de plus ». */
 const PUCES_VISIBLES = 3;
@@ -16,7 +15,6 @@ export const ACCENTS = [
     barre: "bg-primary",
     icone: "bg-primary text-on-primary",
     badge: "bg-primary text-on-primary border border-primary",
-    puce: "bg-white text-on-surface border border-primary",
     titre: "group-hover:text-primary",
     cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary",
   },
@@ -24,7 +22,6 @@ export const ACCENTS = [
     barre: "bg-secondary",
     icone: "bg-secondary text-on-secondary",
     badge: "bg-secondary text-on-secondary border border-secondary",
-    puce: "bg-white text-on-surface border border-secondary",
     titre: "group-hover:text-secondary",
     cta: "group-hover:bg-secondary group-hover:text-on-secondary group-hover:border-secondary",
   },
@@ -32,7 +29,6 @@ export const ACCENTS = [
     barre: "bg-primary",
     icone: "bg-secondary text-on-secondary",
     badge: "bg-secondary text-on-secondary border border-secondary",
-    puce: "bg-white text-on-surface border border-primary",
     titre: "group-hover:text-primary",
     cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary",
   },
@@ -235,21 +231,21 @@ export function CarteModule({
           </span>
         </div>
 
-        {/* Sous-menus en chips */}
         {enfants.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5" role="list" aria-label={`Sous-menus de ${lien.libelle}`}>
-            {enfants.slice(0, PUCES_VISIBLES).map((enfant) => (
-              <span
-                key={enfant.to}
-                role="listitem"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-label-sm text-label-sm ${accent.puce}`}
-              >
-                <Icone nom={enfant.icone} className="text-xs opacity-60 shrink-0" />
+          <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            {enfants.slice(0, PUCES_VISIBLES).map((enfant, index) => (
+              <span key={enfant.to}>
+                {index > 0 ? <span aria-hidden="true"> · </span> : null}
                 {enfant.libelle}
               </span>
             ))}
-            {enfants.length > PUCES_VISIBLES ? <PuceSuite enfants={enfants.slice(PUCES_VISIBLES)} classe={accent.puce} /> : null}
-          </div>
+            {enfants.length > PUCES_VISIBLES ? (
+              <span title={enfants.slice(PUCES_VISIBLES).map((enfant) => enfant.libelle).join(", ")}>
+                <span aria-hidden="true"> · </span>
+                +{enfants.length - PUCES_VISIBLES} de plus
+              </span>
+            ) : null}
+          </p>
         ) : null}
       </div>
 
@@ -282,52 +278,3 @@ export function CarteModule({
   );
 }
 
-/** « +N de plus » : une infobulle liste les sous-menus masqués. Rendue hors de la carte, qui rogne son contenu. */
-function PuceSuite({ enfants, classe }: { enfants: EnfantNav[]; classe: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
-  const id = useId();
-
-  function montrer() {
-    const boite = ref.current?.getBoundingClientRect();
-    if (boite) setPosition({ x: Math.min(boite.left, window.innerWidth - 280), y: boite.bottom + 6 });
-  }
-
-  return (
-    <>
-      <span
-        ref={ref}
-        role="listitem"
-        tabIndex={0}
-        aria-describedby={position ? id : undefined}
-        onMouseEnter={montrer}
-        onMouseLeave={() => setPosition(null)}
-        onFocus={montrer}
-        onBlur={() => setPosition(null)}
-        className={`inline-flex items-center px-2 py-0.5 rounded-full font-label-sm text-label-sm font-semibold cursor-help ${classe}`}
-      >
-        +{enfants.length} de plus
-      </span>
-      {position
-        ? createPortal(
-            <div
-              id={id}
-              role="tooltip"
-              style={{ left: position.x, top: position.y }}
-              className="fixed z-[80] w-64 rounded-xl border border-hairline bg-surface-container-lowest p-3 shadow-xl pointer-events-none"
-            >
-              <ul className="space-y-1.5">
-                {enfants.map((enfant) => (
-                  <li key={enfant.to} className="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
-                    <Icone nom={enfant.icone} className="text-sm text-primary shrink-0" />
-                    {enfant.libelle}
-                  </li>
-                ))}
-              </ul>
-            </div>,
-            document.body,
-          )
-        : null}
-    </>
-  );
-}

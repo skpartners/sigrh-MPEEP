@@ -36,6 +36,54 @@ def structure_de(agent: Agent, par_nom: dict):
     )
 
 
+# Les trois directions de tutelle. DGEPN est le nom usuel de la structure enregistrée « DGPN ».
+_DIRECTIONS_CENTRALES = {"cabinet": "Cabinet", "dgpe": "DGPE", "dgpn": "DGEPN"}
+
+
+def index_directions_centrales():
+    """Structures hors ministère, leur parent, et la direction de tutelle (Cabinet, DGPE ou DGEPN) de chacune."""
+    entites = list(EntiteTutelle.objects.exclude(niveau="ministere").only("id", "code", "nom", "parent_id"))
+    par_id = {entite.id: entite for entite in entites}
+    libelle_de: dict[int, str] = {}
+    for entite in entites:
+        courant, vus, libelle = entite, set(), ""
+        while courant is not None and courant.id not in vus:
+            vus.add(courant.id)
+            if courant.code in _DIRECTIONS_CENTRALES:
+                libelle = _DIRECTIONS_CENTRALES[courant.code]
+                break
+            courant = par_id.get(courant.parent_id)
+        if libelle:
+            libelle_de[entite.id] = libelle
+    return entites, par_id, libelle_de
+
+
+def _chaine(entite, par_id) -> list:
+    suite, vus, courant = [], set(), entite
+    while courant is not None and courant.id not in vus:
+        vus.add(courant.id)
+        suite.append(courant)
+        courant = par_id.get(courant.parent_id)
+    return suite
+
+
+def direction_centrale(agent: Agent, contexte) -> str:
+    """Cabinet, DGPE ou DGEPN. Un même libellé peut exister sous plusieurs tutelles : on garde la branche cohérente avec les autres niveaux saisis."""
+    entites, par_id, libelle_de = contexte
+    noms = {normaliser(valeur) for valeur in (agent.direction, agent.sous_direction, agent.service, agent.structure) if normaliser(valeur)}
+    for valeur in (agent.direction, agent.sous_direction, agent.service, agent.structure):
+        cle = normaliser(valeur)
+        if not cle:
+            continue
+        homonymes = [entite for entite in entites if normaliser(entite.nom) == cle and entite.id in libelle_de]
+        coherents = [entite for entite in homonymes if noms <= {normaliser(item.nom) for item in _chaine(entite, par_id)}]
+        if len(coherents) == 1:
+            return libelle_de[coherents[0].id]
+        if len(homonymes) == 1:
+            return libelle_de[homonymes[0].id]
+    return ""
+
+
 def structures_sous(racines) -> set[int]:
     """Identifiants des structures données et de toutes celles qu'elles contiennent."""
     ids = {structure.id for structure in racines}

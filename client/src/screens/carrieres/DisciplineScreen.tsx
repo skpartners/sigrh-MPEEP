@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ApiError, api, telecharger } from "../../api/client";
-import type { AgentBrief } from "../../api/types";
+import { ApiError, api, mediaUrl, telecharger } from "../../api/client";
+import type { AgentBrief, EntiteTutelle } from "../../api/types";
 import { ouvreAuClic } from "../../ui/clicLigne";
 import { useFeedback } from "../../ui/Feedback";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../../ui/Modale";
@@ -33,13 +33,16 @@ type Procedure = {
   sanction_libelle: string;
   date_decision: string;
   executee_le: string;
-  /** Durée de la sanction en jours, quand elle en a une. */
+  /** Durée de la sanction, dans l'unité choisie. */
   duree_jours: number | null;
+  duree_unite: "jours" | "mois" | "annees";
   reintegre_le: string;
   /** Exclusion temporaire en cours : réintégration manuelle possible, ou automatique à la date de reprise. */
   exclusion_en_cours: boolean;
   reprise_le: string;
   jours_avant_reprise: number | null;
+  arrete_url: string;
+  arrete_nom: string;
 };
 type Teinte = "primary" | "secondary" | "error";
 type DegreEchelle = {
@@ -60,7 +63,7 @@ type Registre = {
   etats_session: { code: string; libelle: string }[];
   phases: { code: string; libelle: string }[];
   avis_possibles: { code: string; libelle: string }[];
-  natures_sanction: { code: string; libelle: string }[];
+  natures_sanction: { code: string; libelle: string; degre: number }[];
   sessions: { code: string; intitule: string; date: string; etat: "convoquee" | "a_confirmer" | "tenue"; etat_libelle: string; ordre_du_jour: string; description: string; composition: string[]; lieu: string }[];
   effacements: { agent: AgentBrief; nature: string; annee: number; le: string }[];
   agents: { matricule: string; nom_complet: string; organisme_sigle: string }[];
@@ -93,9 +96,107 @@ function deuxChiffres(valeur: number | undefined): string {
   return valeur === undefined ? "—" : String(valeur).padStart(2, "0");
 }
 
+function enfantsDe(structures: EntiteTutelle[], parent: string): EntiteTutelle[] {
+  return structures
+    .filter((item) => (item.parent || "") === parent)
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Noms de la structure choisie et de toutes celles qu'elle contient. */
+function nomsSous(structures: EntiteTutelle[], code: string): string[] {
+  const parCode = new Map(structures.map((item) => [item.code, item]));
+  const noms: string[] = [];
+  const vus = new Set<string>();
+  const pile = [code];
+  while (pile.length > 0) {
+    const courant = pile.pop();
+    if (!courant || vus.has(courant)) continue;
+    vus.add(courant);
+    const item = parCode.get(courant);
+    if (item) noms.push(item.nom);
+    for (const enfant of enfantsDe(structures, courant)) pile.push(enfant.code);
+  }
+  return noms;
+}
+
+function cheminVers(structures: EntiteTutelle[], code: string): string[] {
+  const parCode = new Map(structures.map((item) => [item.code, item]));
+  const suite: string[] = [];
+  let courant = parCode.get(code);
+  while (courant) {
+    suite.unshift(courant.code);
+    courant = courant.parent ? parCode.get(courant.parent) : undefined;
+  }
+  return suite;
+}
+
+function libelleNiveau(options: EntiteTutelle[]): string {
+  const libelles = [...new Set(options.flatMap((item) => (item.niveau_libelle ? [item.niveau_libelle] : [])))];
+  return libelles.length === 1 ? libelles[0] : "Structure";
+}
+
+/** Un niveau de l'organigramme par liste : le choix ouvre le niveau suivant. */
+function FiltreHierarchie({ structures, valeur, onChange }: { structures: EntiteTutelle[]; valeur: string; onChange: (code: string) => void }) {
+  const racines = enfantsDe(structures, "");
+  const ancre = racines.length === 1 ? racines[0].code : "";
+  const chemin = (ancre ? cheminVers(structures, valeur).filter((code) => code !== ancre) : cheminVers(structures, valeur));
+  const etages: { parent: string; options: EntiteTutelle[]; choix: string }[] = [];
+  let parent = ancre;
+  for (let index = 0; ; index += 1) {
+    const options = enfantsDe(structures, parent);
+    if (options.length === 0) break;
+    const choix = chemin[index] ?? "";
+    etages.push({ parent: parent || "racine", options, choix });
+    if (!choix) break;
+    parent = choix;
+  }
+  if (etages.length === 0) {
+    return (
+      <Select aria-label="Filtrer par structure" className="pl-9 pr-8 py-2 bg-surface-container-low text-on-surface font-body-sm text-body-sm rounded focus:outline-none min-w-56" value="">
+        <option value="">Toutes les structures</option>
+      </Select>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      {etages.map((etage, index) => {
+        const libelle = libelleNiveau(etage.options);
+        return (
+          <Fragment key={etage.parent}>
+            {index > 0 ? <Icone nom="chevron_right" className="mb-2.5 text-on-surface-variant text-base" /> : null}
+            <label className="flex flex-col gap-1 min-w-52">
+              <span className="px-1 font-label-sm text-label-sm text-on-surface-variant">{libelle}</span>
+              <span className="relative block w-full">
+                {index === 0 ? <Icone nom="filter_list" className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-base pointer-events-none" /> : null}
+                <Select
+                  recherche
+                  aria-label={libelle}
+                  className={`${index === 0 ? "pl-9" : "pl-3"} pr-8 py-2 w-full bg-surface-container-low text-on-surface font-body-sm text-body-sm rounded focus:outline-none focus:bg-surface-container`}
+                  value={etage.choix}
+                  onChange={(event) => {
+                    const code = event.target.value;
+                    const suite = code ? [...chemin.slice(0, index), code] : chemin.slice(0, index);
+                    onChange(suite.at(-1) ?? "");
+                  }}
+                >
+                  <option value="">{index === 0 ? "Toutes les structures" : "Toutes"}</option>
+                  {etage.options.map((item) => (
+                    <option key={item.code} value={item.code}>{item.nom}</option>
+                  ))}
+                </Select>
+              </span>
+            </label>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Procédures disciplinaires : registre, commission paritaire et effacement des sanctions. */
 export function DisciplineScreen() {
   const registre = useQuery({ queryKey: ["carrieres-discipline"], queryFn: () => api<Registre>(ROUTE) });
+  const annuaire = useQuery({ queryKey: ["structures"], queryFn: () => api<{ structures: EntiteTutelle[] }>("/api/v1/structures/") });
   const [entite, setEntite] = useState("");
   const [degre, setDegre] = useState("");
   const [page, setPage] = useState(1);
@@ -104,18 +205,19 @@ export function DisciplineScreen() {
   const [edition, setEdition] = useState<Procedure | null>(null);
   const donnees = registre.data;
   const indicateurs = donnees?.indicateurs;
-  // L'échelle ne compte que deux degrés : le 1er degré et le 2nd (conseil convoqué).
-  const degres = (donnees?.echelle.degres ?? []).filter((degre) => degre.degre <= 2);
   const procedures = donnees?.procedures ?? [];
+  const structures = annuaire.data?.structures ?? [];
+  const nomsStructure = useMemo(() => (entite ? nomsSous(structures, entite) : []), [structures, entite]);
   const filtrees = useMemo(
-    () => procedures.filter((item) => (!entite || item.agent.organisme_sigle === entite) && (!degre || (degre === "1" ? item.degre === 1 : item.degre >= 2))),
-    [procedures, entite, degre],
+    () => procedures.filter((item) => {
+      const memeStructure = !entite || nomsStructure.some((nom) => item.agent.structure.localeCompare(nom, "fr", { sensitivity: "accent" }) === 0);
+      return memeStructure && (!degre || (degre === "1" ? item.degre === 1 : item.degre >= 2));
+    }),
+    [procedures, entite, nomsStructure, degre],
   );
   const pages = Math.max(1, Math.ceil(filtrees.length / PAR_PAGE));
   const pageCourante = Math.min(page, pages);
   const visibles = filtrees.slice((pageCourante - 1) * PAR_PAGE, pageCourante * PAR_PAGE);
-  const entites = [...new Set(procedures.map((item) => item.agent.organisme_sigle))].sort();
-
   return (
     <AppChrome>
       <div className="flex flex-col w-full">
@@ -182,16 +284,8 @@ export function DisciplineScreen() {
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">{donnees?.registre_texte.texte}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative">
-                  <Icone nom="filter_list" className="absolute left-3 top-2.5 text-on-surface-variant text-base pointer-events-none" />
-                  <Select aria-label="Filtrer par entité" className="pl-9 pr-8 py-2 bg-surface-container-low text-on-surface font-body-sm text-body-sm rounded focus:outline-none focus:bg-surface-container" value={entite} onChange={(event) => { setEntite(event.target.value); setPage(1); }}>
-                    <option value="">Toutes les entités</option>
-                    {entites.map((sigle) => (
-                      <option key={sigle} value={sigle}>{sigle}</option>
-                    ))}
-                  </Select>
-                </div>
+              <div className="flex flex-wrap items-end gap-2.5">
+                <FiltreHierarchie structures={structures} valeur={entite} onChange={(code) => { setEntite(code); setPage(1); }} />
                 <Select aria-label="Filtrer par degré de sanction" className="px-3 py-2 bg-surface-container-low text-on-surface font-body-sm text-body-sm rounded focus:outline-none" value={degre} onChange={(event) => { setDegre(event.target.value); setPage(1); }}>
                   <option value="">Tous degrés confondus</option>
                   <option value="1">1er degré</option>
@@ -246,7 +340,7 @@ export function DisciplineScreen() {
           </div>
         </div>
       </div>
-      {saisie ? <SaisineCommission agents={donnees?.agents ?? []} degres={degres} fautes={fautesConnues(procedures)} onClose={() => setSaisie(false)} /> : null}
+      {saisie ? <SaisineCommission agents={donnees?.agents ?? []} fautes={fautesConnues(procedures)} onClose={() => setSaisie(false)} /> : null}
       {edition && donnees ? <ModifierProcedure procedure={edition} registre={donnees} onClose={() => setEdition(null)} /> : null}
       {dossier ? <DossierInstruction procedure={dossier} onClose={() => setDossier(null)} /> : null}
     </AppChrome>
@@ -282,17 +376,43 @@ function fautesConnues(procedures: Procedure[]): string[] {
   return [...vues.values()].sort((a, b) => a.localeCompare(b, "fr"));
 }
 
+function libelleSanction(code: string, natures: { code: string; libelle: string }[]): string {
+  if (!code) return "";
+  return natures.find((item) => item.code === code)?.libelle ?? code;
+}
+
+function estExclusion(valeur: string): boolean {
+  const plie = valeur.trim().toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return plie === "exclusion" || plie === "exclusion temporaire";
+}
+
 /** « 1er degré », « 2e degré » ; 0 est le non-lieu. */
 function libelleDegre(degre: number): string {
   return degre === 0 ? "Non-lieu" : `${degre}${degre === 1 ? "er" : "e"} degré`;
 }
 
-/** Jour de reprise : le lendemain du dernier jour d'une sanction qui court à partir de `debut` pendant `jours` jours. */
-function finSanction(debut: string, jours: string): string {
-  const duree = Number(jours);
+type UniteDuree = "jours" | "mois" | "annees";
+
+function libelleDuree(valeur: number, unite: UniteDuree = "jours"): string {
+  if (unite === "mois") return `${valeur} mois`;
+  if (unite === "annees") return `${valeur} an${valeur > 1 ? "s" : ""}`;
+  return `${valeur} jour${valeur > 1 ? "s" : ""}`;
+}
+
+/** Jour de reprise : le lendemain du dernier jour, en jours, en mois ou en années civiles. */
+function finSanction(debut: string, valeur: string, unite: UniteDuree): string {
+  const duree = Number(valeur);
   if (!debut || !Number.isInteger(duree) || duree < 1) return "";
   const reprise = new Date(`${debut}T00:00:00`);
-  reprise.setDate(reprise.getDate() + duree);
+  if (unite === "jours") reprise.setDate(reprise.getDate() + duree);
+  else {
+    const jour = reprise.getDate();
+    const mois = unite === "annees" ? duree * 12 : duree;
+    reprise.setDate(1);
+    reprise.setMonth(reprise.getMonth() + mois);
+    const dernier = new Date(reprise.getFullYear(), reprise.getMonth() + 1, 0).getDate();
+    reprise.setDate(Math.min(jour, dernier));
+  }
   return `${reprise.getFullYear()}-${String(reprise.getMonth() + 1).padStart(2, "0")}-${String(reprise.getDate()).padStart(2, "0")}`;
 }
 
@@ -393,14 +513,14 @@ function DossierInstruction({ procedure, onClose }: { procedure: Procedure; onCl
     ["Entité", `${agent.organisme_sigle}${agent.fonction ? ` · ${agent.fonction}` : ""}`],
     ["Faute", procedure.grief],
     ["Degré", libelleDegre(procedure.degre)],
-    ["Rapporteur", procedure.rapporteur || "Non désigné"],
+    ["Suivi du dossier", procedure.rapporteur || "Non désigné"],
     ["Saisine", dateCourte(procedure.saisine)],
     ["Échéance", dateCourte(procedure.echeance)],
     ["Phase", procedure.phase_libelle],
     ...(procedure.decision ? [
       ["Décision", `${procedure.decision}${procedure.sanction_libelle ? ` (${procedure.sanction_libelle})` : ""} · ${dateCourte(procedure.date_decision)}`],
       ["Exécution", procedure.executee_le ? dateCourte(procedure.executee_le) : "Non exécutée"],
-      ...(procedure.duree_jours ? [["Durée de la sanction", `${procedure.duree_jours} jour${procedure.duree_jours > 1 ? "s" : ""}`]] : []),
+      ...(procedure.duree_jours ? [["Durée de la sanction", libelleDuree(procedure.duree_jours, procedure.duree_unite)]] : []),
       ...(procedure.reprise_le ? [["Reprise de poste", dateCourte(procedure.reprise_le)]] : []),
       ...(procedure.reintegre_le ? [["Réintégré le", dateCourte(procedure.reintegre_le)]] : []),
     ] : []),
@@ -422,6 +542,12 @@ function DossierInstruction({ procedure, onClose }: { procedure: Procedure; onCl
         </>
       )}
     >
+      {procedure.arrete_url ? (
+        <a href={mediaUrl(procedure.arrete_url)} target="_blank" rel="noreferrer" className="mb-4 inline-flex items-center gap-1 font-label-md text-label-md text-primary underline">
+          <Icone nom="attach_file" className="text-base" />
+          {procedure.arrete_nom || "Arrêté de décision"}
+        </a>
+      ) : null}
       <dl className="space-y-3">
         {faits.map(([libelle, valeur]) => (
           <div key={libelle} className="grid grid-cols-1 sm:grid-cols-[9rem_1fr] gap-1 sm:gap-3">
@@ -440,9 +566,14 @@ function DossierInstruction({ procedure, onClose }: { procedure: Procedure; onCl
 
 const CHAMP = "w-full h-10 px-3 rounded border border-outline-variant bg-surface-container-lowest text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary";
 const LIBELLE = "block font-label-md text-label-md text-on-surface font-semibold mb-1";
+/** Autorité saisie à l'ouverture : le degré encouru en découle et reste la valeur enregistrée. */
+const AUTORITES_DISCIPLINAIRES = [
+  { degre: "2", libelle: "Ministère fonction publique (2ème degré encouru)" },
+  { degre: "1", libelle: "Ministre de tutelle (1er degré encouru)" },
+];
 
 /** Ouvrir une procédure : le dossier s'ouvre en instruction, avec son rapporteur et un délai de 30 jours. La sanction vient à la décision. */
-function SaisineCommission({ agents, degres, fautes, onClose }: { agents: Registre["agents"]; degres: DegreEchelle[]; fautes: string[]; onClose: () => void }) {
+function SaisineCommission({ agents, fautes, onClose }: { agents: Registre["agents"]; fautes: string[]; onClose: () => void }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const [saisie, setSaisie] = useState({ matricule: "", grief: "", description: "", degre: "1", rapporteur: "" });
@@ -499,28 +630,28 @@ function SaisineCommission({ agents, degres, fautes, onClose }: { agents: Regist
             </Select>
           </label>
           <label className="block">
-            <span className={LIBELLE}>Degré de sanction encouru <span className="text-error">*</span></span>
+            <span className={LIBELLE}>Autorité disciplinaire saisie <span className="text-error">*</span></span>
             <Select className={CHAMP} value={saisie.degre} onChange={champ("degre")}>
-              {degres.map((degre) => (
-                <option key={degre.degre} value={degre.degre}>{degre.option}</option>
+              {AUTORITES_DISCIPLINAIRES.map((autorite) => (
+                <option key={autorite.degre} value={autorite.degre}>{autorite.libelle}</option>
               ))}
             </Select>
           </label>
         </div>
         <label className="block">
           <span className={LIBELLE}>Nature de la faute statutaire <span className="text-error">*</span></span>
-          <input className={CHAMP} required maxLength={160} list="fautes-existantes" autoComplete="off" value={saisie.grief} onChange={champ("grief")} placeholder="Saisissez, ou choisissez une faute déjà enregistrée" />
+          <input className={CHAMP} required maxLength={160} list="fautes-existantes" autoComplete="off" value={saisie.grief} onChange={champ("grief")} placeholder="Ex. : abandon de poste, insubordination hiérarchique, manquement au secret professionnel" />
           <datalist id="fautes-existantes">{fautes.map((faute) => <option key={faute} value={faute} />)}</datalist>
           {fautes.length ? <span className="mt-1 block font-label-sm text-label-sm text-on-surface-variant">{fautes.length} faute{fautes.length > 1 ? "s" : ""} déjà enregistrée{fautes.length > 1 ? "s" : ""} : elle{fautes.length > 1 ? "s" : ""} s’affiche{fautes.length > 1 ? "nt" : ""} pendant la saisie.</span> : null}
         </label>
         <label className="block">
           <span className={LIBELLE}>Faits reprochés <span className="text-error">*</span></span>
-          <textarea className={`${CHAMP} h-auto py-2`} required rows={3} value={saisie.description} onChange={champ("description")} />
+          <textarea className={`${CHAMP} h-auto py-2`} required rows={3} value={saisie.description} onChange={champ("description")} placeholder="Ex. : absence continue de plus de 15 jours, sans justificatif ni autorisation du chef de service." />
         </label>
         <label className="block">
-          <span className={LIBELLE}>Rapporteur désigné <span className="font-normal text-on-surface-variant">— facultatif</span></span>
+          <span className={LIBELLE}>Personne chargée du suivi du dossier <span className="font-normal text-on-surface-variant">— facultatif</span></span>
           <Select className={CHAMP} value={saisie.rapporteur} onChange={(event) => { setRapporteurChoisi(true); champ("rapporteur")(event); }}>
-            <option value="">Aucun rapporteur désigné pour l'instant</option>
+            <option value="">Aucune personne désignée pour l'instant</option>
             {rapporteurs.map((agent) => (
               <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.organisme_sigle}</option>
             ))}
@@ -542,18 +673,47 @@ function ModifierProcedure({ procedure, registre, onClose }: { procedure: Proced
     degre: String(procedure.degre),
     rapporteur: "",
     decision: procedure.decision,
-    sanction_nature: procedure.sanction_nature,
+    sanction_nature: libelleSanction(procedure.sanction_nature, registre.natures_sanction),
     date_decision: procedure.date_decision,
     executee_le: procedure.executee_le,
     duree_jours: procedure.duree_jours != null ? String(procedure.duree_jours) : "",
+    duree_unite: procedure.duree_unite || "jours",
   });
+  const [arrete, setArrete] = useState<File | null>(null);
   const decision = saisie.phase === "decision";
+  const audience = saisie.phase === "audience";
+  const dossierFige = audience || decision;
   const nonLieu = saisie.degre === "0";
   const envoi = useMutation({
-    mutationFn: () => feedback.run("Enregistrement de la procédure…", () => api<Procedure>(`${ROUTE}${procedure.id}/`, {
-      method: "PATCH",
-      body: JSON.stringify({ ...saisie, degre: Number(saisie.degre), rapporteur: saisie.rapporteur || undefined, duree_jours: nonLieu || !saisie.duree_jours ? null : Number(saisie.duree_jours) }),
-    })),
+    mutationFn: () => {
+      const charge = {
+        ...saisie,
+        grief: dossierFige ? procedure.grief : saisie.grief,
+        description: dossierFige ? procedure.description : saisie.description,
+        degre: Number(saisie.degre),
+        duree_jours: nonLieu || !saisie.duree_jours ? null : Number(saisie.duree_jours),
+        duree_unite: saisie.duree_unite,
+      };
+      const corps = decision && arrete
+        ? (() => {
+          const form = new FormData();
+          form.append("phase", charge.phase);
+          form.append("grief", charge.grief);
+          form.append("description", charge.description);
+          form.append("degre", String(charge.degre));
+          if (!dossierFige && saisie.rapporteur) form.append("rapporteur", saisie.rapporteur);
+          form.append("decision", charge.decision);
+          form.append("sanction_nature", charge.sanction_nature);
+          form.append("date_decision", charge.date_decision);
+          form.append("executee_le", charge.executee_le);
+          if (charge.duree_jours != null) form.append("duree_jours", String(charge.duree_jours));
+          form.append("duree_unite", charge.duree_unite);
+          form.append("arrete", arrete);
+          return form;
+        })()
+        : JSON.stringify({ ...charge, rapporteur: dossierFige ? undefined : saisie.rapporteur || undefined });
+      return feedback.run("Enregistrement de la procédure…", () => api<Procedure>(`${ROUTE}${procedure.id}/`, { method: "PATCH", body: corps }));
+    },
     onSuccess: async (item) => {
       await client.invalidateQueries({ queryKey: ["carrieres-discipline"] });
       feedback.toast("Procédure mise à jour", `${item.reference} · ${item.phase_libelle}`);
@@ -561,7 +721,6 @@ function ModifierProcedure({ procedure, registre, onClose }: { procedure: Proced
     },
   });
   const champ = (cle: keyof typeof saisie) => (event: { target: { value: string } }) => setSaisie({ ...saisie, [cle]: event.target.value });
-  const degres = (registre.echelle.degres ?? []).filter((degre) => degre.degre <= 2);
   return (
     <Modale
       titre={`Modifier ${procedure.reference}`}
@@ -576,82 +735,123 @@ function ModifierProcedure({ procedure, registre, onClose }: { procedure: Proced
       <div className="space-y-4">
         <label className="block">
           <span className={LIBELLE}>Phase</span>
-          <Select className={CHAMP} value={saisie.phase} onChange={champ("phase")}>
+          <Select className={CHAMP} value={saisie.phase} onChange={(event) => {
+            const phase = event.target.value;
+            setSaisie({
+              ...saisie,
+              phase,
+              ...(phase === "audience" || phase === "decision" ? { grief: procedure.grief, description: procedure.description, rapporteur: "" } : {}),
+            });
+          }}>
             {registre.phases.map((phase) => <option key={phase.code} value={phase.code}>{phase.libelle}</option>)}
           </Select>
+          {audience ? <span className="mt-1 block font-label-sm text-label-sm text-on-surface-variant">En audience, le dossier se consulte sans modification.</span> : null}
         </label>
+        {decision ? null : (
+          <>
+            <label className="block">
+              <span className={LIBELLE}>Personne chargée du suivi du dossier <span className="font-normal text-on-surface-variant">— actuelle : {procedure.rapporteur || "non désignée"}</span></span>
+              {dossierFige ? (
+                <p className={`${CHAMP} flex items-center bg-surface-container-low text-on-surface-variant`}>{procedure.rapporteur || "Non désignée"}</p>
+              ) : (
+                <Select className={CHAMP} value={saisie.rapporteur} onChange={champ("rapporteur")}>
+                  <option value="">Conserver la personne actuelle</option>
+                  {registre.agents.filter((agent) => agent.matricule !== procedure.agent.matricule).map((agent) => (
+                    <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.organisme_sigle}</option>
+                  ))}
+                </Select>
+              )}
+            </label>
+            <label className="block">
+              <span className={LIBELLE}>Nature de la faute {dossierFige ? null : <span className="text-error">*</span>}</span>
+              <input className={`${CHAMP} read-only:bg-surface-container-low read-only:text-on-surface-variant read-only:cursor-default read-only:focus:ring-0`} required={!dossierFige} readOnly={dossierFige} maxLength={160} list="fautes-existantes-modif" autoComplete="off" value={dossierFige ? procedure.grief : saisie.grief} onChange={champ("grief")} />
+              {dossierFige ? null : <datalist id="fautes-existantes-modif">{fautesConnues(registre.procedures).map((faute) => <option key={faute} value={faute} />)}</datalist>}
+            </label>
+            <label className="block">
+              <span className={LIBELLE}>Faits reprochés {dossierFige ? null : <span className="text-error">*</span>}</span>
+              <textarea className={`${CHAMP} h-auto py-2 read-only:bg-surface-container-low read-only:text-on-surface-variant read-only:cursor-default read-only:focus:ring-0`} required={!dossierFige} readOnly={dossierFige} rows={3} value={dossierFige ? procedure.description : saisie.description} onChange={champ("description")} />
+            </label>
+          </>
+        )}
         {decision ? (
           <div className="space-y-4 rounded-lg bg-surface-container-low p-4">
+            <label className="block">
+              <span className={LIBELLE}>Issue de la décision <span className="text-error">*</span></span>
+              <Select className={CHAMP} value={nonLieu ? "non_lieu" : "sanction"} onChange={(event) => {
+                const classeSansSuite = event.target.value === "non_lieu";
+                setSaisie({
+                  ...saisie,
+                  degre: classeSansSuite ? "0" : String(procedure.degre > 0 ? procedure.degre : 1),
+                  ...(classeSansSuite ? { executee_le: "", duree_jours: "" } : {}),
+                });
+              }}>
+                <option value="sanction">Sanction</option>
+                <option value="non_lieu">Non-lieu</option>
+              </Select>
+            </label>
             {nonLieu ? (
               <p className="rounded-lg bg-surface-container px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">Non-lieu : la procédure est classée sans sanction.</p>
             ) : (
               <label className="block">
                 <span className={LIBELLE}>Sanction prononcée <span className="text-error">*</span></span>
-                <Select className={CHAMP} required value={saisie.sanction_nature} onChange={champ("sanction_nature")}>
-                  <option value="">Choisir la sanction…</option>
-                  {registre.natures_sanction.map((nature) => <option key={nature.code} value={nature.code}>{nature.libelle}</option>)}
-                </Select>
+                <input className={CHAMP} required maxLength={160} list={`sanctions-autorite-${procedure.id}`} autoComplete="off" value={saisie.sanction_nature} onChange={champ("sanction_nature")} placeholder={procedure.degre >= 2 ? "Ex. : déplacement d'office, rétrogradation, exclusion temporaire" : "Ex. : avertissement, blâme"} />
+                <datalist id={`sanctions-autorite-${procedure.id}`}>
+                  {registre.natures_sanction.filter((nature) => nature.degre === (procedure.degre >= 2 ? 2 : 1)).map((nature) => <option key={nature.code} value={nature.libelle} />)}
+                </datalist>
+                <span className="mt-1 block font-label-sm text-label-sm text-on-surface-variant">
+                  {procedure.degre >= 2 ? "Ministère fonction publique (2ème degré)" : "Ministre de tutelle (1er degré)"}. Une sanction absente de la liste la rejoint.
+                </span>
               </label>
             )}
             <label className="block">
               <span className={LIBELLE}>Décision <span className="text-error">*</span></span>
-              <input className={CHAMP} required maxLength={240} value={saisie.decision} onChange={champ("decision")} placeholder="Ex. : blâme notifié par arrêté n°…" />
+              <input className={CHAMP} required maxLength={240} value={saisie.decision} onChange={champ("decision")} placeholder={nonLieu ? "Ex. : non-lieu prononcé par arrêté n°…" : "Ex. : blâme notifié par arrêté n°…"} />
             </label>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label className="block">
                 <span className={LIBELLE}>Date de la décision <span className="text-error">*</span></span>
                 <input className={CHAMP} required type="date" max={jourLocal()} value={saisie.date_decision} onChange={champ("date_decision")} />
               </label>
-              <label className="block">
-                <span className={LIBELLE}>Date d'exécution</span>
-                <input className={CHAMP} type="date" min={saisie.date_decision || undefined} value={saisie.executee_le} onChange={champ("executee_le")} />
-              </label>
+              {nonLieu ? null : (
+                <label className="block">
+                  <span className={LIBELLE}>Date d'exécution</span>
+                  <input className={CHAMP} type="date" min={saisie.date_decision || undefined} value={saisie.executee_le} onChange={champ("executee_le")} />
+                </label>
+              )}
             </div>
             {nonLieu ? null : (
               <label className="block">
                 <span className={LIBELLE}>Durée de la sanction <span className="font-normal text-on-surface-variant">— facultatif</span></span>
                 <div className="flex items-center gap-2">
-                  <input className={`${CHAMP} max-w-40`} type="number" min={1} max={3650} inputMode="numeric" value={saisie.duree_jours} onChange={champ("duree_jours")} placeholder="Ex. : 30" />
-                  <span className="font-body-sm text-body-sm text-on-surface-variant">jours</span>
+                  <input className={`${CHAMP} max-w-28`} type="number" min={1} max={saisie.duree_unite === "annees" ? 10 : saisie.duree_unite === "mois" ? 120 : 3650} inputMode="numeric" value={saisie.duree_jours} onChange={champ("duree_jours")} placeholder={saisie.duree_unite === "annees" ? "Ex. : 1" : saisie.duree_unite === "mois" ? "Ex. : 3" : "Ex. : 30"} />
+                  <Select aria-label="Unité de la durée" className={`${CHAMP} max-w-36`} value={saisie.duree_unite} onChange={champ("duree_unite")}>
+                    <option value="jours">jours</option>
+                    <option value="mois">mois</option>
+                    <option value="annees">années</option>
+                  </Select>
                 </div>
-                {saisie.sanction_nature === "exclusion" ? (
+                {estExclusion(saisie.sanction_nature) ? (
                   <span className="mt-1 block font-label-sm text-label-sm text-on-surface-variant">
-                    {finSanction(saisie.executee_le || saisie.date_decision, saisie.duree_jours)
-                      ? `Reprise de poste le ${dateCourte(finSanction(saisie.executee_le || saisie.date_decision, saisie.duree_jours))} : l'agent est alors réintégré automatiquement, et l'équipe RH alertée 7 jours puis 1 jour avant.`
+                    {finSanction(saisie.executee_le || saisie.date_decision, saisie.duree_jours, saisie.duree_unite)
+                      ? `Reprise de poste le ${dateCourte(finSanction(saisie.executee_le || saisie.date_decision, saisie.duree_jours, saisie.duree_unite))} : l'agent est alors réintégré automatiquement, et l'équipe RH alertée 7 jours puis 1 jour avant.`
                       : "Sans durée, l'exclusion dure jusqu'à la réintégration, à faire depuis la liste (bouton « Réintégrer »)."}
                   </span>
                 ) : null}
               </label>
             )}
+            <div>
+              <label htmlFor={`arrete-${procedure.id}`} className={LIBELLE}>Arrêté de décision <span className="font-normal text-on-surface-variant">— facultatif</span></label>
+              <input id={`arrete-${procedure.id}`} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(event) => setArrete(event.target.files?.[0] ?? null)}
+                className="block w-full text-sm text-on-surface file:mr-4 file:rounded file:border-0 file:bg-primary file:px-3 file:py-2 file:text-on-primary file:font-label-md" />
+              <p className="mt-1 font-label-sm text-label-sm text-on-surface-variant">
+                PDF, PNG, JPG ou WEBP, 5 Mo maximum.
+                {procedure.arrete_url && !arrete ? (
+                  <> Arrêté actuel : <a className="text-primary underline" href={mediaUrl(procedure.arrete_url)} target="_blank" rel="noreferrer">{procedure.arrete_nom || "ouvrir"}</a>. Choisir un fichier le remplace.</>
+                ) : null}
+              </p>
+            </div>
           </div>
         ) : null}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label className="block">
-            <span className={LIBELLE}>Degré de sanction encouru</span>
-            <Select className={CHAMP} value={saisie.degre} onChange={champ("degre")}>
-              {degres.map((degre) => <option key={degre.degre} value={degre.degre}>{degre.option}</option>)}
-              <option value="0">Non-lieu</option>
-            </Select>
-          </label>
-          <label className="block">
-            <span className={LIBELLE}>Rapporteur (actuel : {procedure.rapporteur || "non désigné"})</span>
-            <Select className={CHAMP} value={saisie.rapporteur} onChange={champ("rapporteur")}>
-              <option value="">Conserver</option>
-              {registre.agents.filter((agent) => agent.matricule !== procedure.agent.matricule).map((agent) => (
-                <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.organisme_sigle}</option>
-              ))}
-            </Select>
-          </label>
-        </div>
-        <label className="block">
-          <span className={LIBELLE}>Nature de la faute <span className="text-error">*</span></span>
-          <input className={CHAMP} required maxLength={160} list="fautes-existantes-modif" autoComplete="off" value={saisie.grief} onChange={champ("grief")} />
-          <datalist id="fautes-existantes-modif">{fautesConnues(registre.procedures).map((faute) => <option key={faute} value={faute} />)}</datalist>
-        </label>
-        <label className="block">
-          <span className={LIBELLE}>Faits reprochés <span className="text-error">*</span></span>
-          <textarea className={`${CHAMP} h-auto py-2`} required rows={3} value={saisie.description} onChange={champ("description")} />
-        </label>
       </div>
     </Modale>
   );

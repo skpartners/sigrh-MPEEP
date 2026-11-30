@@ -31,7 +31,7 @@ def _presence(agent: Agent, absence: Absence | None) -> dict:
     return {"ton": "conge", "badge": "En congé", "libelle": f"{absence.nature} : jusqu'au {jusqu_au}"}
 
 
-def _membre(agent: Agent, relation: str, entite, absence: Absence | None) -> dict:
+def _membre(agent: Agent, relation: str, entite, absence: Absence | None, superieur: str) -> dict:
     return {
         "matricule": agent.matricule,
         "nom_complet": agent.nom_complet,
@@ -43,6 +43,7 @@ def _membre(agent: Agent, relation: str, entite, absence: Absence | None) -> dic
         "telephone": agent.telephone,
         "relation": relation,
         "relation_libelle": RELATIONS[relation],
+        "superieur": superieur,
         "presence": _presence(agent, absence),
     }
 
@@ -83,10 +84,14 @@ def equipe(request, matricule: str):
         .exclude(decision=Absence.Decision.INVALIDEE)
         .select_related("agent")
     }
+    chefs = {
+        profil.user.username: profil.superieur.username
+        for profil in Profil.objects.filter(user__username__in=relations, superieur__isnull=False).select_related("user", "superieur")
+    }
     ordre = list(RELATIONS)
     membres = sorted(
         (
-            _membre(agent, relations[agent.matricule], entites[agent.matricule], absences.get(agent.matricule))
+            _membre(agent, relations[agent.matricule], entites[agent.matricule], absences.get(agent.matricule), chefs.get(agent.matricule, ""))
             for agent in Agent.objects.filter(matricule__in=relations)
         ),
         key=lambda item: (ordre.index(item["relation"]), item["nom_complet"]),

@@ -1,9 +1,8 @@
-import { api, mediaUrl } from "../api/client";
 import { srcArmoiries } from "./Logo";
 
 /**
- * Logos de l'en-tête des feuilles Excel. Armoiries et logo sont ronds, côte à côte
- * à gauche du bandeau, et repris dans l'en-tête de page à partir de la deuxième page.
+ * Armoiries de l'en-tête des feuilles Excel. Le sceau est rond, à gauche du bandeau,
+ * et repris dans l'en-tête de page à partir de la deuxième page.
  */
 
 const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -243,17 +242,7 @@ function types(fichiers: FichiersClasseur, feuilles: number[]): void {
 async function charger(): Promise<Entete | null> {
   const armoiries = await image(srcArmoiries());
   if (!armoiries) return null;
-  const sceaux = [armoiries];
-  try {
-    const identite = await api<{ logo_url: string }>("/api/v1/public/identite/");
-    if (identite.logo_url) {
-      const structure = await image(mediaUrl(identite.logo_url));
-      if (structure) sceaux.push(structure);
-    }
-  } catch {
-    /* les armoiries seules restent l'en-tête */
-  }
-  return composer(sceaux);
+  return composer([armoiries]);
 }
 
 async function image(url: string): Promise<ImageBitmap | null> {

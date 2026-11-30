@@ -1348,7 +1348,7 @@ def _corps_synthese(feuille, corps) -> list:
         ("repartition", "Répartition par catégorie"),
         ("ages", "Répartition par âge"),
         ("absences", "Absences"),
-        ("corps", "Répartition par corps"),
+        ("corps", "Répartition par type d'agent"),
     ):
         items = corps.get(cle) or []
         if not items:
@@ -1410,7 +1410,7 @@ def _identite_serree(feuille, agent) -> Table:
         for libelle, valeur in (
             ("Nom et prénoms", agent.nom_complet),
             ("Matricule", agent.matricule),
-            ("Corps", agent.corps),
+            ("Type d'agent", agent.corps),
             ("Grade", grade),
             ("Emploi", agent.fonction or agent.emploi),
             ("Organisme", organisme),
@@ -1538,7 +1538,7 @@ def _champs_identite(agent) -> list[tuple[str, str]]:
     return [
         ("Nom et prénoms", agent.nom_complet),
         ("Matricule", agent.matricule),
-        ("Corps", agent.corps),
+        ("Type d'agent", agent.corps),
         ("Grade", grade),
         ("Emploi", agent.fonction or agent.emploi),
         ("Organisme", organisme),

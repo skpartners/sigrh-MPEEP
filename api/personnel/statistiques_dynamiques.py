@@ -135,7 +135,7 @@ SEXE = {"H": "Homme", "F": "Femme"}
 CHAMPS_AGENT: tuple[Champ, ...] = (
     _c("organisme", "Organisme", "organisme__nom"),
     _c("sexe", "Sexe", "sexe", SEXE),
-    _c("corps", "Corps", "corps"),
+    _c("corps", "Type d'agent", "corps"),
     _c("grade", "Grade", "grade"),
     _c("categorie", "Catégorie", "categorie"),
     _c("situation", "Situation", "situation"),

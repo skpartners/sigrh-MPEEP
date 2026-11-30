@@ -181,7 +181,7 @@ def _identite(feuille, agent) -> Table:
         ("Nom", agent.nom_complet),
         ("Matricule", agent.matricule),
         ("Organisme", organisme),
-        ("Corps", agent.corps),
+        ("Type d'agent", agent.corps),
         ("Grade", _grade(agent)),
         ("Affectation", affectation),
     ]

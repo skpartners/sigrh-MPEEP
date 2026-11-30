@@ -23,6 +23,11 @@ const SEUIL_RECHERCHE = 7;
 
 type Choix = { valeur: string; libelle: string; groupe: string; desactive: boolean };
 
+type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
+  /** Force la liste filtrable, même courte : une cascade de structures en a besoin à chaque niveau. */
+  recherche?: boolean;
+};
+
 function texteDe(noeud: ReactNode): string {
   if (typeof noeud === "string" || typeof noeud === "number") return String(noeud);
   if (Array.isArray(noeud)) return noeud.map(texteDe).join("");
@@ -51,10 +56,10 @@ function lireChoix(enfants: ReactNode, groupe = "", sortie: Choix[] = []): Choix
  * Remplace <select> : même écriture (value, onChange, <option>, <optgroup>), mais une longue liste se filtre
  * au fil de la frappe. Une liste courte reste un <select> natif.
  */
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ recherche, ...props }: SelectProps) {
   const { children, multiple, value } = props;
   const choix = useMemo(() => lireChoix(children), [children]);
-  if (multiple || value === undefined || choix.length <= SEUIL_RECHERCHE) return <select {...props} />;
+  if (multiple || value === undefined || (!recherche && choix.length <= SEUIL_RECHERCHE)) return <select {...props} />;
   return <ListeRecherche {...props} choix={choix} />;
 }
 
@@ -84,7 +89,10 @@ function ListeRecherche({
   const affichage = courant === "" ? "" : (selection?.libelle ?? courant);
 
   const filtres = useMemo(() => {
-    return choix.filter((item) => item.valeur !== "" && correspond(`${item.libelle} ${item.groupe}`, saisie));
+    const trouves = choix.filter((item) => item.valeur !== "" && correspond(`${item.libelle} ${item.groupe}`, saisie));
+    if (saisie.trim()) return trouves;
+    const vide = choix.find((item) => item.valeur === "");
+    return vide ? [vide, ...trouves] : trouves;
   }, [choix, saisie]);
 
   useEffect(() => setActif(0), [saisie, ouvert]);

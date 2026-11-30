@@ -406,7 +406,7 @@ def classeur(corps: dict) -> bytes:
     for item in corps["branches"]:
         series.append(["Plafond", item["libelle"], f"{item['effectif']} / {item['plafond']}"])
     for item in corps["corps"]:
-        series.append(["Corps", item["libelle"], item["total"]])
+        series.append(["Type d'agent", item["libelle"], item["total"]])
     for item in corps["domaines"]:
         series.append(["Domaine d'acte", item["libelle"], item["total"]])
     annees = [point["annee"] for point in corps["comparaison"][0]["valeurs"]] if corps["comparaison"] else []
@@ -429,7 +429,7 @@ def classeur(corps: dict) -> bytes:
         {
             "nom": "Répartitions",
             "titre": f"SIGRH  ·  Répartitions {corps['exercice']}",
-            "sous_titre": "Catégories, âges, dotations, absences, plafonds, corps et domaines d'actes.",
+            "sous_titre": "Catégories, âges, dotations, absences, plafonds, types d'agent et domaines d'actes.",
             "notice": "Chaque bloc est identifié par la colonne Série.",
             "lignes": series,
             "onglet": "FF009A44",

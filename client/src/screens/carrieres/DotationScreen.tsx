@@ -9,7 +9,7 @@ import { useFeedback } from "../../ui/Feedback";
 import { Modale } from "../../ui/Modale";
 import { useAction } from "../../ui/useAction";
 import { AppChrome } from "../AppChrome";
-import { optionsEntites } from "../../ui/Entites";
+import { CascadeStructures } from "../../ui/Entites";
 import { Icone } from "../../ui/Icone";
 import { Select } from "../../ui/Select";
 
@@ -255,14 +255,20 @@ export function DotationScreen({ ongletInitial = "affectation" }: { ongletInitia
           </div>
           <div className="grid gap-3 px-6 pb-4 md:grid-cols-3">
             <input className={CHAMP} value={filtre} placeholder="Référence, poste, entité…" onChange={(event) => { setFiltre(event.target.value); setPage(1); }} />
-            <Select className={CHAMP} value={entite} onChange={(event) => { setEntite(event.target.value); setPage(1); }}>
-              <option value="">Toutes les entités</option>
-              {optionsEntites(data.entites)}
-            </Select>
             <Select className={CHAMP} value={statut} onChange={(event) => { setStatut(event.target.value); setPage(1); }}>
               <option value="">Tous les statuts</option>
               {data.statuts.map((item) => <option key={item.code} value={item.code}>{item.libelle}</option>)}
             </Select>
+            <div className="md:col-span-3">
+              <CascadeStructures
+                entites={data.entites}
+                valeur={entite}
+                disposition="ligne"
+                classeChamp={CHAMP}
+                vide="Toutes les entités"
+                onChange={(code) => { setEntite(code); setPage(1); }}
+              />
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[55rem] text-left">
@@ -402,16 +408,20 @@ export function DotationScreen({ ongletInitial = "affectation" }: { ongletInitia
       {panneau === "plan" || panneau === "modifier" ? (
         <Modale titre={panneau === "modifier" ? `Modifier ${demande?.reference ?? ""}` : ongletActif.saisie} onClose={fermer} large>
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); (panneau === "modifier" ? modifier : creer).mutate(); }}>
-            <label className="block sm:col-span-2">Entité
-              <Select className={`${CHAMP} mt-1`} required value={plan.entite} onChange={(event) => {
-                const code = event.target.value;
-                const choisi = data.entites.find((item) => item.code === code);
-                setPlan({ ...plan, entite: code, direction: choisi?.nom ?? "", poste: posteAuto(data.postes, code, plan.poste) });
-              }}>
-                <option value="">Choisir</option>
-                {optionsEntites(data.entites)}
-              </Select>
-            </label>
+            <div className="sm:col-span-2 space-y-1">
+              <span className="font-label-sm text-label-sm text-on-surface-variant">Entité</span>
+              <CascadeStructures
+                entites={data.entites}
+                valeur={plan.entite}
+                required
+                classeChamp={CHAMP}
+                vide="Choisir"
+                onChange={(code) => {
+                  const choisi = data.entites.find((item) => item.code === code);
+                  setPlan({ ...plan, entite: code, direction: choisi?.nom ?? "", poste: posteAuto(data.postes, code, plan.poste) });
+                }}
+              />
+            </div>
             <label className="block">Direction
               <input className={`${CHAMP} mt-1`} required value={plan.direction} onChange={(event) => setPlan({ ...plan, direction: event.target.value })} />
             </label>

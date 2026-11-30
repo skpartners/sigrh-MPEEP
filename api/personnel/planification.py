@@ -429,25 +429,37 @@ def _tableau(user) -> dict:
 
 
 def _publier_communique(campagne: CampagnePlanConge, user) -> None:
-    Publication.objects.create(
+    # La référence est unique : une campagne supprimée laisse son communiqué. On le remet à jour.
+    Publication.objects.update_or_create(
         reference=f"PLAN-CONGES-{campagne.exercice}",
-        nature=Publication.Nature.COMMUNIQUE,
-        urgence=Publication.Urgence.IMPORTANT,
-        intitule=f"Planification des congés annuels {campagne.exercice}",
-        corps=campagne.communique,
-        perimetre=Publication.Perimetre.TOUS,
-        statut=Publication.Statut.DIFFUSE,
-        signataire=_nom(user),
-        auteur=user,
-        publiee_le=timezone.now(),
-        accuse=False,
+        defaults={
+            "nature": Publication.Nature.COMMUNIQUE,
+            "urgence": Publication.Urgence.IMPORTANT,
+            "intitule": f"Planification des congés annuels {campagne.exercice}",
+            "corps": campagne.communique,
+            "perimetre": Publication.Perimetre.TOUS,
+            "statut": Publication.Statut.DIFFUSE,
+            "signataire": _nom(user),
+            "auteur": user,
+            "publiee_le": timezone.now(),
+            "accuse": False,
+        },
     )
-    for agent in _participants():
-        _notifier(
-            agent, f"Planification des congés {campagne.exercice}",
-            f"Choisissez vos dates avant le {campagne.limite_agents:%d/%m/%Y}. Passé ce délai, votre responsable les fixera.",
-            urgente=True,
-        )
+    # Un seul enregistrement pour tous les agents : une notification par personne
+    # bloquait la réponse, alors que la campagne était déjà ouverte.
+    maintenant = timezone.now()
+    titre = f"Planification des congés {campagne.exercice}"
+    message = f"Choisissez vos dates avant le {campagne.limite_agents:%d/%m/%Y}. Passé ce délai, votre responsable les fixera."[:280]
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                destinataire=agent, categorie="demande", titre=titre, message=message,
+                lien=LIEN, urgente=True, creee_le=maintenant,
+            )
+            for agent in _participants()
+        ],
+        batch_size=400,
+    )
 
 
 def _bornes(corps) -> tuple | Response:
@@ -492,10 +504,13 @@ def exporter(_request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def ouvrir(request):
-    return _ouvrir(request)
+    resultat = _ouvrir(request)
+    if isinstance(resultat, Response):
+        return resultat
+    return Response(_tableau(request.user), status=201)
 
 
-def _ouvrir(request):
+def _ouvrir(request) -> Response | CampagnePlanConge:
     if not (_est_rh(request.user) or _est_drh(request.user)):
         return Response({"detail": "L'équipe RH ouvre la planification, avec l'accord du DRH."}, status=403)
     if CampagnePlanConge.objects.exclude(statut=CampagnePlanConge.Statut.PUBLIEE).filter(cloturee_le__isnull=True).exists():
@@ -510,18 +525,19 @@ def _ouvrir(request):
     if CampagnePlanConge.objects.filter(exercice=exercice).exists():
         return Response({"detail": f"L'exercice {exercice} a déjà une planification."}, status=409)
     directe = _est_drh(request.user)
-    campagne = CampagnePlanConge.objects.create(
-        exercice=exercice, delai=bornes[0], limite_agents=bornes[1], limite_hierarchie=bornes[2], limite_rh=bornes[3], limite_drh=bornes[4],
-        communique=communique,
-        statut=CampagnePlanConge.Statut.OUVERTE if directe else CampagnePlanConge.Statut.ACCORD,
-        ouverte_par=request.user, accordee_par=request.user if directe else None,
-    )
-    if directe:
-        _publier_communique(campagne, request.user)
-    else:
-        for drh in User.objects.filter(profil__role="DRH"):
-            _notifier(drh, "Accord sur la planification des congés", f"L'équipe RH propose d'ouvrir la campagne {exercice}. Votre accord est attendu.", urgente=True)
-    return Response(_tableau(request.user), status=201)
+    with transaction.atomic():
+        campagne = CampagnePlanConge.objects.create(
+            exercice=exercice, delai=bornes[0], limite_agents=bornes[1], limite_hierarchie=bornes[2], limite_rh=bornes[3], limite_drh=bornes[4],
+            communique=communique,
+            statut=CampagnePlanConge.Statut.OUVERTE if directe else CampagnePlanConge.Statut.ACCORD,
+            ouverte_par=request.user, accordee_par=request.user if directe else None,
+        )
+        if directe:
+            _publier_communique(campagne, request.user)
+        else:
+            for drh in User.objects.filter(profil__role="DRH"):
+                _notifier(drh, "Accord sur la planification des congés", f"L'équipe RH propose d'ouvrir la campagne {exercice}. Votre accord est attendu.", urgente=True)
+    return campagne
 
 
 @api_view(["POST"])
@@ -864,9 +880,9 @@ def campagnes(request):
     if refus:
         return refus
     if request.method == "POST":
-        reponse = _ouvrir(request)
-        if reponse.status_code >= 400:
-            return reponse
+        resultat = _ouvrir(request)
+        if isinstance(resultat, Response):
+            return resultat
         return Response(_liste_campagnes(request.user), status=201)
     return Response(_liste_campagnes(request.user))
 

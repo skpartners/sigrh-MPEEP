@@ -7,14 +7,13 @@ import { BOUTON_DANGER, BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../ui/Modale"
 import { AppChrome } from "./AppChrome";
 import { CarteEffectif } from "./EffectifCarte";
 import { CarteHorsLigne } from "./ParametresHorsLigne";
-import { CarteEmplois, CarteLogo } from "./ParametresReferentiel";
+import { CarteEmplois } from "./ParametresReferentiel";
 import { Icone } from "../ui/Icone";
 import { Select } from "../ui/Select";
 import type { Signataire } from "../ui/DocumentOfficiel";
 
 type Parametres = {
   photo_url: string;
-  logo_url: string;
   referentiel: { emplois_fonction_publique: number; emplois_ministere: number; grades: number };
   effectif: { agents: number; donnees_factices: boolean };
   peut_modifier: boolean;
@@ -357,8 +356,6 @@ export function ParametresScreen() {
         </section>
 
         <CarteEffectif reglages={data} />
-
-        <CarteLogo reglages={data} />
 
         <CarteEmplois reglages={data} />
 

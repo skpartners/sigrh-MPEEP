@@ -35,7 +35,7 @@ AXES_EFFECTIFS = (
     ("grade", "Grade", "grade"),
     ("emploi", "Emploi", "emploi"),
     ("structure", "Structure", "structure"),
-    ("corps", "Corps", "corps"),
+    ("corps", "Type d'agent", "corps"),
     ("situation", "Situation", "situation"),
     ("tranche_age", "Tranche d'âge", None),
 )

@@ -10,8 +10,8 @@ type Reponse = { quorum_ministere: number; structures: StructureQuorum[] };
 const CLE = ["mes-quorums"];
 
 /**
- * Quorum de présence des structures dont la personne est responsable : c'est elle qui le définit, depuis son profil.
- * La moyenne de ces quorums devient, par défaut, le quorum du ministère.
+ * Taux de présence des structures dont la personne est responsable : c'est elle qui le définit, dans l'onglet Ma team.
+ * La moyenne de ces taux devient, par défaut, le taux du ministère.
  */
 export function QuorumStructures() {
   const requete = useQuery({ queryKey: CLE, queryFn: () => api<Reponse>("/api/v1/conges/mes-quorums/") });
@@ -21,11 +21,11 @@ export function QuorumStructures() {
     <section className="bg-surface-container-lowest rounded-xl border border-hairline p-6 space-y-4" aria-labelledby="titre-quorum-structure">
       <div>
         <h2 id="titre-quorum-structure" className="flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface font-bold">
-          <Icone nom="verified_user" className="text-xl text-primary" />Quorum de présence de {structures.filter((s) => s.principale).length > 1 ? "vos structures" : "votre structure"}
+          <Icone nom="verified_user" className="text-xl text-primary" />Configuration du Taux de présence de {structures.filter((s) => s.principale).length > 1 ? "vos structures" : "votre structure"}
         </h2>
         <p className="font-body-sm text-body-sm text-on-surface-variant">
-          Part minimale des agents présents pour assurer la continuité du service. Au-dessous, un congé qui retire un agent entre en conflit de quorum.
-          Sans quorum défini, la structure reprend celui de la structure qui la contient, puis celui du ministère ({ministere} %).
+          Part minimale des agents présents pour assurer la continuité du service. Au-dessous, un congé qui retire un agent passe sous ce taux.
+          Sans taux défini, la structure reprend celui de la structure qui la contient, puis celui du ministère ({ministere} %).
         </p>
       </div>
       <ul className="divide-y divide-hairline">
@@ -46,15 +46,15 @@ function LigneQuorum({ structure }: { structure: StructureQuorum }) {
     setEnCours(true);
     try {
       await feedback.run(
-        "Enregistrement du quorum…",
+        "Enregistrement du taux…",
         () => api(`/api/v1/structures/${encodeURIComponent(structure.code)}/quorum/`, { method: "PATCH", body: JSON.stringify({ quorum_presence_pourcent: nouveau }) }),
-        { success: { title: nouveau === null ? "Quorum hérité" : "Quorum enregistré", message: nouveau === null ? `${structure.nom} reprend le quorum de la structure qui la contient.` : `${structure.nom} : ${nouveau} % de présence minimale.` } },
+        { success: { title: nouveau === null ? "Taux hérité" : "Taux enregistré", message: nouveau === null ? `${structure.nom} reprend le taux de la structure qui la contient.` : `${structure.nom} : ${nouveau} % de présence minimale.` } },
       );
       setSaisie(null);
       await client.invalidateQueries({ queryKey: CLE });
       await client.invalidateQueries({ queryKey: ["carrieres-conges"] });
     } catch (cause) {
-      feedback.toast("Quorum non enregistré", cause instanceof ApiError ? cause.message : undefined, "error");
+      feedback.toast("Taux non enregistré", cause instanceof ApiError ? cause.message : undefined, "error");
     } finally {
       setEnCours(false);
     }
@@ -74,14 +74,14 @@ function LigneQuorum({ structure }: { structure: StructureQuorum }) {
         <input
           className="h-9 w-20 rounded border border-outline-variant bg-surface-container-lowest px-2 font-code-num text-code-num font-bold text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
           type="number" min={1} max={100} inputMode="numeric" placeholder={String(structure.valeur)} value={valeur}
-          onChange={(event) => setSaisie(event.target.value)} aria-label={`Quorum de ${structure.nom} en pourcentage`}
+          onChange={(event) => setSaisie(event.target.value)} aria-label={`Taux de présence de ${structure.nom} en pourcentage`}
         />
         <span className="font-body-sm text-body-sm text-on-surface-variant">%</span>
         <button type="submit" disabled={enCours || !modifie || valeur === ""} className="inline-flex h-9 items-center gap-1.5 rounded bg-primary px-3 font-label-md text-label-md text-on-primary disabled:opacity-50">
           <Icone nom="save" className="text-base" />Enregistrer
         </button>
         {structure.propre != null ? (
-          <button type="button" disabled={enCours} onClick={() => void enregistrer(null)} className="inline-flex h-9 items-center gap-1.5 rounded border border-outline-variant px-3 font-label-md text-label-md text-on-surface hover:bg-surface-container-low disabled:opacity-50" title="Reprendre le quorum de la structure qui la contient">
+          <button type="button" disabled={enCours} onClick={() => void enregistrer(null)} className="inline-flex h-9 items-center gap-1.5 rounded border border-outline-variant px-3 font-label-md text-label-md text-on-surface hover:bg-surface-container-low disabled:opacity-50" title="Reprendre le taux de la structure qui la contient">
             <Icone nom="undo" className="text-base" />Hériter
           </button>
         ) : null}

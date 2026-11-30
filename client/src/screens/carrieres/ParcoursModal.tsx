@@ -1,7 +1,7 @@
 import { Chargement } from "../../ui/Chargement";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, api } from "../../api/client";
+import { ApiError, api, mediaUrl } from "../../api/client";
 import type { EtapeParcours } from "../../api/types";
 import { ouvreAuClic } from "../../ui/clicLigne";
 import { useFeedback } from "../../ui/Feedback";
@@ -14,13 +14,13 @@ const CHAMP = "w-full h-10 px-3 rounded border border-outline-variant bg-surface
 const LIBELLE = "block font-label-md text-label-md text-on-surface font-semibold mb-1";
 
 export const TYPES_PARCOURS: [string, string][] = [
-  ["position", "Position"],
   ["nomination", "Nomination"],
   ["promotion", "Promotion"],
   ["mutation", "Mutation"],
   ["autre", "Autre événement"],
 ];
 
+const TAILLE_MAX = 5 * 1024 * 1024;
 const VIDE = { type: "nomination", intitule: "", date_effet: "", reference_acte: "", detail: "" };
 
 function message(erreur: unknown, defaut: string): string {
@@ -35,6 +35,9 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
   const liste = useQuery({ queryKey: ["parcours", matricule], queryFn: () => api<EtapeParcours[]>(base) });
   const [edition, setEdition] = useState<{ id?: number } | null>(null);
   const [saisie, setSaisie] = useState(VIDE);
+  const [acte, setActe] = useState<File | null>(null);
+  const [erreurActe, setErreurActe] = useState("");
+  const actuel = liste.data?.find((item) => item.origine === "parcours" && item.id === edition?.id);
 
   async function rafraichir() {
     await Promise.all([
@@ -44,7 +47,12 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
   }
 
   const enregistrer = useMutation({
-    mutationFn: () => api<EtapeParcours>(edition?.id ? `${base}${edition.id}/` : base, { method: edition?.id ? "PATCH" : "POST", body: JSON.stringify(saisie) }),
+    mutationFn: () => {
+      const corps = new FormData();
+      Object.entries(saisie).forEach(([cle, valeur]) => corps.set(cle, valeur));
+      if (acte) corps.set("document", acte);
+      return api<EtapeParcours>(edition?.id ? `${base}${edition.id}/` : base, { method: edition?.id ? "PATCH" : "POST", body: corps });
+    },
     onSuccess: async () => {
       await rafraichir();
       feedback.toast(edition?.id ? "Événement mis à jour" : "Événement ajouté", nom);
@@ -62,8 +70,20 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
 
   function ouvrir(item?: EtapeParcours) {
     enregistrer.reset();
-    setSaisie(item ? { type: item.type, intitule: item.intitule, date_effet: item.date_effet, reference_acte: item.reference_acte, detail: item.detail } : VIDE);
+    setActe(null);
+    setErreurActe("");
+    const type = item && TYPES_PARCOURS.some(([code]) => code === item.type) ? item.type : VIDE.type;
+    setSaisie(item ? { type, intitule: item.intitule, date_effet: item.date_effet, reference_acte: item.reference_acte, detail: item.detail } : VIDE);
     setEdition({ id: item?.id });
+  }
+  function choisirActe(choisi: File | null) {
+    setErreurActe("");
+    if (choisi && choisi.size > TAILLE_MAX) {
+      setErreurActe("L'acte dépasse 5 Mo.");
+      setActe(null);
+      return;
+    }
+    setActe(choisi);
   }
   async function confirmerRetrait(item: EtapeParcours) {
     if (await feedback.confirm(`Retirer « ${item.intitule} » du parcours ?`, { message: "L'agent ne le verra plus dans son profil.", confirmLabel: "Retirer" })) retirer.mutate(item);
@@ -73,7 +93,7 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
   return (
     <Modale
       titre="Parcours fonction Publique"
-      sousTitre={`${nom} · position, nominations, promotions, mutations`}
+      sousTitre={`${nom} · nominations, promotions, mutations`}
       icone="timeline"
       taille="xl"
       onClose={onClose}
@@ -83,9 +103,9 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
           <button type="button" className={BOUTON_PRIMAIRE} onClick={() => ouvrir()}><Icone nom="add" className="text-lg" />Ajouter un événement</button>
         </>
       )}
-      onSubmit={edition ? () => enregistrer.mutate() : undefined}
+      onSubmit={edition ? () => { if (!erreurActe) enregistrer.mutate(); } : undefined}
       enCours={enregistrer.isPending}
-      erreur={edition && enregistrer.isError ? message(enregistrer.error, "L'événement n'a pas été enregistré.") : undefined}
+      erreur={edition ? (erreurActe || (enregistrer.isError ? message(enregistrer.error, "L'événement n'a pas été enregistré.") : undefined)) : undefined}
     >
       {edition ? (
         <div className="space-y-4">
@@ -113,6 +133,17 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
             <span className={LIBELLE}>Détail</span>
             <input className={CHAMP} maxLength={300} value={saisie.detail} onChange={champ("detail")} />
           </label>
+          <div>
+            <label htmlFor="acte-parcours" className={LIBELLE}>Acte à joindre</label>
+            <input id="acte-parcours" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(e) => choisirActe(e.target.files?.[0] ?? null)}
+              className="block w-full text-sm text-on-surface file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-on-primary" />
+            <p className="mt-1 font-label-sm text-label-sm text-on-surface-variant">
+              Arrêté ou décision (PDF, PNG, JPG ou WEBP, 5 Mo maximum).
+              {actuel?.document_url && !acte ? (
+                <> Acte actuel : <a className="text-primary underline" href={mediaUrl(actuel.document_url)} target="_blank" rel="noreferrer">{actuel.document_nom || "Acte joint"}</a>. Choisir un fichier le remplace.</>
+              ) : null}
+            </p>
+          </div>
           <button type="button" className={BOUTON_SECONDAIRE} onClick={() => setEdition(null)} disabled={enregistrer.isPending}>Revenir à la liste</button>
         </div>
       ) : liste.isPending ? (
@@ -133,6 +164,11 @@ export function ParcoursModal({ matricule, nom, onClose }: { matricule: string; 
                 <p className="mt-1 font-label-md text-label-md text-on-surface font-bold">{item.intitule}</p>
                 {item.reference_acte ? <p className="font-label-sm text-label-sm text-on-surface-variant">{item.reference_acte}</p> : null}
                 {item.detail ? <p className="font-body-sm text-body-sm text-on-surface-variant">{item.detail}</p> : null}
+                {item.document_url ? (
+                  <a href={mediaUrl(item.document_url)} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="mt-1 inline-flex items-center gap-1 font-label-sm text-label-sm text-primary underline">
+                    <Icone nom="attach_file" className="text-sm" />{item.document_nom || "Acte joint"}
+                  </a>
+                ) : null}
               </div>
               {item.origine === "position" ? (
                 <span className="font-label-sm text-label-sm text-on-surface-variant shrink-0">Voir « Position »</span>

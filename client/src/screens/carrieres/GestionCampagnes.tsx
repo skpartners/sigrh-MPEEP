@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ApiError, api } from "../../api/client";
 import { dateCourte } from "../../ui/format";
 import { ouvreAuClic } from "../../ui/clicLigne";
@@ -32,6 +33,58 @@ const ROUTE = "/api/v1/conges/planification/campagnes/";
 const CHAMP = "w-full h-10 px-3 rounded border border-outline-variant bg-surface-container-lowest text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-primary";
 const LIBELLE = "block font-label-md text-label-md text-on-surface font-semibold mb-1";
 const BOUTON_LIGNE = "inline-flex items-center gap-1.5 rounded-lg border border-outline-variant px-3 py-1.5 font-label-md text-label-md text-on-surface hover:bg-surface-container-low disabled:opacity-50";
+
+const EXPLICATIONS = {
+  exercice: "Année des congés planifiés. Une seule campagne existe pour une année.",
+  limite_agents: "Dernier jour où chaque agent choisit ses dates. Le lendemain, le dépôt est fermé : le responsable fixe les dates qui manquent.",
+  limite_hierarchie: "Après le choix des agents, le responsable vise les dates reçues et fixe celles qui manquent, jusqu’à ce jour.",
+  limite_rh: "Dernier jour pour l’équipe RH : tous les plans doivent être réunis et soumis au DRH.",
+  limite_drh: "Dernier jour pour le DRH : il vise l’ensemble et publie l’arrêté des congés.",
+  delai: "Date ultime de la campagne. Les échéances des agents, des responsables, de l’équipe RH et du DRH restent avant ou, pour le DRH, au plus tard ce jour.",
+} as const;
+
+/** Icône qui explique le champ au focus, et au survol. Rendue hors de la modale, qui rogne son contenu. */
+function InfoDate({ libelle, texte }: { libelle: string; texte: string }) {
+  const id = useId();
+  const bouton = useRef<HTMLButtonElement>(null);
+  const [boite, setBoite] = useState<{ x: number; y: number } | null>(null);
+
+  function ouvrir() {
+    const rect = bouton.current?.getBoundingClientRect();
+    if (!rect) return;
+    const largeur = 288;
+    setBoite({
+      x: Math.min(Math.max(8, rect.left), window.innerWidth - largeur - 8),
+      y: Math.min(rect.bottom + 6, window.innerHeight - 120),
+    });
+  }
+
+  return (
+    <>
+      <button
+        ref={bouton}
+        type="button"
+        className="inline-flex shrink-0 rounded-full text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        aria-label={`Explication : ${libelle}`}
+        aria-describedby={boite ? id : undefined}
+        onFocus={ouvrir}
+        onBlur={() => setBoite(null)}
+        onMouseEnter={ouvrir}
+        onMouseLeave={() => setBoite(null)}
+      >
+        <Icone nom="info" className="text-base" />
+      </button>
+      {boite
+        ? createPortal(
+            <span id={id} role="tooltip" style={{ left: boite.x, top: boite.y, width: 288 }} className="fixed z-[80] rounded-lg border border-hairline bg-surface-container-lowest p-2.5 font-body-sm text-body-sm text-on-surface shadow-xl pointer-events-none">
+              {texte}
+            </span>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
 
 function plusJours(jours: number): string {
   const date = new Date();
@@ -197,30 +250,31 @@ function FormulaireCampagne({ campagne, onClose, onFait }: { campagne: Campagne 
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          <label className="block">
-            <span className={LIBELLE}>Exercice <span className="text-error">*</span></span>
-            <input className={CHAMP} type="number" required min={2000} max={2100} value={saisie.exercice} onChange={champ("exercice")} />
-          </label>
-          <label className="block">
-            <span className={LIBELLE}>Choix des agents jusqu'au <span className="text-error">*</span></span>
-            <input className={CHAMP} type="date" required value={saisie.limite_agents} onChange={champ("limite_agents")} />
-          </label>
-          <label className="block">
-            <span className={LIBELLE}>Responsables jusqu'au <span className="text-error">*</span></span>
-            <input className={CHAMP} type="date" required min={saisie.limite_agents} value={saisie.limite_hierarchie} onChange={champ("limite_hierarchie")} />
-          </label>
-          <label className="block">
-            <span className={LIBELLE}>Équipe RH jusqu'au <span className="text-error">*</span></span>
-            <input className={CHAMP} type="date" required min={saisie.limite_hierarchie} value={saisie.limite_rh} onChange={champ("limite_rh")} />
-          </label>
-          <label className="block">
-            <span className={LIBELLE}>DRH jusqu'au <span className="text-error">*</span></span>
-            <input className={CHAMP} type="date" required min={saisie.limite_rh} value={saisie.limite_drh} onChange={champ("limite_drh")} />
-          </label>
-          <label className="block">
-            <span className={LIBELLE}>Délai de la campagne <span className="text-error">*</span></span>
-            <input className={CHAMP} type="date" required min={saisie.limite_drh} value={saisie.delai} onChange={champ("delai")} />
-          </label>
+          {([
+            ["exercice", "Exercice", "number"],
+            ["limite_agents", "Choix des agents jusqu'au", "date"],
+            ["limite_hierarchie", "Responsables jusqu'au", "date"],
+            ["limite_rh", "Équipe RH jusqu'au", "date"],
+            ["limite_drh", "DRH jusqu'au", "date"],
+            ["delai", "Délai de la campagne", "date"],
+          ] as const).map(([cle, libelle, type]) => (
+            <div key={cle}>
+              <div className="mb-1 flex items-center gap-1">
+                <label htmlFor={`campagne-${cle}`} className="font-label-md text-label-md text-on-surface font-semibold">{libelle} <span className="text-error">*</span></label>
+                <InfoDate libelle={libelle} texte={EXPLICATIONS[cle]} />
+              </div>
+              <input
+                id={`campagne-${cle}`}
+                className={CHAMP}
+                type={type}
+                required
+                min={type === "number" ? 2000 : cle === "limite_hierarchie" ? saisie.limite_agents : cle === "limite_rh" ? saisie.limite_hierarchie : cle === "limite_drh" ? saisie.limite_rh : cle === "delai" ? saisie.limite_drh : undefined}
+                max={type === "number" ? 2100 : undefined}
+                value={saisie[cle]}
+                onChange={champ(cle)}
+              />
+            </div>
+          ))}
         </div>
         <label className="block">
           <span className={LIBELLE}>Communiqué aux agents <span className="text-error">*</span></span>

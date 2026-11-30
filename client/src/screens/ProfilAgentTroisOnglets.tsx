@@ -648,7 +648,7 @@ function JustificatifMariage({ agent }: { agent: Dossier }) {
 
 /** Rubriques de la situation administrative regroupées en cartes ; ce qui n'y figure pas va dans « Autres informations ». */
 const GROUPES_ADMIN: { titre: string; icone: string; libelles: string[] }[] = [
-  { titre: "Identification administrative", icone: "badge", libelles: ["Matricule", "Type Agent", "Mode Recrutement", "Positions"] },
+  { titre: "Identification administrative", icone: "badge", libelles: ["Matricule", "Type d'agent", "Mode Recrutement", "Positions"] },
   { titre: "Affectation", icone: "account_tree", libelles: ["Structure", "Direction", "Sous-Direction", "Service", "Lieu de Travail"] },
   { titre: "Emploi, fonction et grade", icone: "work", libelles: ["Emploi", "Fonction", "Catégorie", "Grade"] },
   {

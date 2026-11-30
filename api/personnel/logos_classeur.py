@@ -1,6 +1,6 @@
-"""Logos de l'en-tête des feuilles Excel : armoiries et logo de la structure.
+"""Armoiries de l'en-tête des feuilles Excel.
 
-Ils sont ronds, côte à côte à gauche du bandeau, visibles à l'ouverture, et dans
+Le sceau est rond, à gauche du bandeau, visible à l'ouverture, et dans
 l'en-tête de page qui se répète à l'impression à partir de la deuxième page.
 """
 
@@ -48,20 +48,13 @@ def poser_logos(fichiers: dict[str, str | bytes]) -> None:
 
 
 def _entete() -> tuple[bytes, int, int] | None:
-    """Armoiries, puis le logo de la structure s'il est distinct, en sceaux ronds."""
+    """Armoiries de la République, en sceau rond."""
     try:
-        from .rapports.papier import LOGO, _logo_source
+        from .rapports.papier import LOGO
 
-        structure = _logo_source()
-        armes = LOGO if Path(LOGO).exists() else structure
-        if not Path(structure).exists():
+        if not Path(LOGO).exists():
             return None
-        if not Path(armes).exists():
-            armes = structure
-        sceaux = [_sceau(armes)]
-        if Path(structure).resolve() != Path(armes).resolve():
-            sceaux.append(_sceau(structure))
-        return _assembler(sceaux)
+        return _assembler([_sceau(LOGO)])
     except Exception:
         return None
 
@@ -142,6 +135,13 @@ def _zone_impression(fichiers: dict[str, str | bytes]) -> None:
         if formule:
             zones.append(
                 f'<definedName name="_xlnm.Print_Area" localSheetId="{index}">{_xml(formule)}</definedName>'
+            )
+        gel = re.search(r'ySplit="(\d+)"', xml)
+        if gel:
+            titre = _xml_texte(nom).replace("'", "''")
+            rang = gel.group(1)
+            zones.append(
+                f'<definedName name="_xlnm.Print_Titles" localSheetId="{index}">\'{titre}\'!${rang}:${rang}</definedName>'
             )
     if zones:
         fichiers["xl/workbook.xml"] = classeur.replace(

@@ -1429,13 +1429,19 @@ class ProcedureDisciplinaire(models.Model):
         DECISION = "decision", "Décision"
 
     phase = models.CharField(max_length=20, choices=Phase.choices, default=Phase.INSTRUCTION)
-    sanction_nature = models.CharField(max_length=20, blank=True, help_text="Nature de la sanction prononcée (décision et exécution)")
+    sanction_nature = models.CharField(max_length=160, blank=True, help_text="Nature de la sanction prononcée (décision et exécution)")
     decision = models.CharField(max_length=240, blank=True)
     date_decision = models.DateField(null=True, blank=True)
     executee_le = models.DateField(null=True, blank=True)
     # Durée de la sanction, en jours, quand elle en a une (exclusion temporaire…) ; réintégration quand elle prend fin.
     duree_jours = models.PositiveSmallIntegerField(null=True, blank=True)
+    duree_unite = models.CharField(
+        max_length=10, default="jours",
+        choices=[("jours", "Jours"), ("mois", "Mois"), ("annees", "Années")],
+        help_text="Unité de la durée saisie : jours, mois ou années",
+    )
     reintegre_le = models.DateField(null=True, blank=True)
+    arrete = models.FileField(upload_to="discipline/arretes/%Y/%m", blank=True, help_text="Arrêté ou décision qui prononce la sanction")
 
     class Meta:
         ordering = ["saisine", "reference"]
@@ -1456,12 +1462,19 @@ class SanctionDisciplinaire(models.Model):
     procedure = models.ForeignKey(
         "ProcedureDisciplinaire", null=True, blank=True, on_delete=models.CASCADE, related_name="sanctions",
     )
-    nature = models.CharField(max_length=20, choices=Nature.choices)
+    nature = models.CharField(max_length=160, choices=Nature.choices)
     degre = models.PositiveSmallIntegerField(default=1)
     prononcee_le = models.DateField()
 
     class Meta:
         ordering = ["-prononcee_le"]
+
+
+def libelle_sanction(code: str) -> str:
+    """Libellé d'une sanction connue, ou le texte saisi lorsqu'elle ne figurait pas au catalogue."""
+    if not code:
+        return ""
+    return dict(SanctionDisciplinaire.Nature.choices).get(code, code)
 
 
 class SessionParitaire(models.Model):
@@ -2013,10 +2026,9 @@ class ValidationBesoin(models.Model):
 
 
 class EtapeParcours(models.Model):
-    """Événement du parcours fonction Publique d'un agent : position, nomination, promotion, mutation…"""
+    """Événement du parcours fonction Publique d'un agent : nomination, promotion, mutation…"""
 
     class Type(models.TextChoices):
-        POSITION = "position", "Position"
         NOMINATION = "nomination", "Nomination"
         PROMOTION = "promotion", "Promotion"
         MUTATION = "mutation", "Mutation"
@@ -2028,6 +2040,7 @@ class EtapeParcours(models.Model):
     date_effet = models.DateField()
     reference_acte = models.CharField(max_length=120, blank=True)
     detail = models.CharField(max_length=300, blank=True)
+    document = models.FileField(upload_to="parcours/%Y/%m", blank=True, help_text="Acte qui prononce la nomination, la promotion ou la mutation")
     cree_le = models.DateTimeField(auto_now_add=True)
 
     class Meta:

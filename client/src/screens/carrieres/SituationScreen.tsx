@@ -73,8 +73,16 @@ export function SituationScreen() {
   const agents = useQuery({ queryKey: ["agents", ""], queryFn: () => api<AgentBrief[]>("/api/v1/agents/") });
 
   async function exporter(id: Famille | "toutes", libelle: string) {
+    const fichiers: Record<Famille | "toutes", string> = {
+      toutes: "effectif-du-personnel",
+      activite: "personnel-en-activite",
+      detachement: "personnel-en-detachement",
+      disponibilite: "personnel-en-disponibilite",
+    };
+    const jour = new Date();
+    const date = `${jour.getFullYear()}-${String(jour.getMonth() + 1).padStart(2, "0")}-${String(jour.getDate()).padStart(2, "0")}`;
     try {
-      await feedback.run(`Export Excel : ${libelle}…`, () => telecharger(`/api/v1/situation/export/?position=${id}`, `situation-${id}.xlsx`), {
+      await feedback.run(`Export Excel : ${libelle}…`, () => telecharger(`/api/v1/situation/export/?position=${id}`, `${fichiers[id]}-${date}.xlsx`), {
         success: { title: "Export prêt", message: `${libelle} : le classeur Excel est téléchargé.` },
         error: "L'export Excel n'a pas abouti.",
       });

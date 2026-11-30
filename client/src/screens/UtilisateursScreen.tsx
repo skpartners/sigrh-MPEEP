@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ApiError, api } from "../api/client";
 import type { AnnuaireUtilisateurs, CompteUtilisateur } from "../api/types";
-import { optionsEntites, rangerStructures } from "../ui/Entites";
+import { CascadeStructures, rangerStructures } from "../ui/Entites";
 import { Modale } from "../ui/Modale";
 import { useAction } from "../ui/useAction";
 import { useFeedback } from "../ui/Feedback";
@@ -330,10 +330,16 @@ export function UtilisateursScreen() {
               <option value="">Tous les rôles</option>
               {data.roles.map((item) => <option key={item.role} value={item.role}>{item.role}</option>)}
             </Select>
-            <Select className={CHAMP} value={structure} aria-label="Filtrer par structure" onChange={(event) => setStructure(event.target.value)}>
-              <option value="">Toutes les structures</option>
-              {optionsEntites(data.structures)}
-            </Select>
+            <div className="md:col-span-3">
+              <CascadeStructures
+                entites={data.structures}
+                valeur={structure}
+                disposition="ligne"
+                classeChamp={CHAMP}
+                vide="Toutes les structures"
+                onChange={setStructure}
+              />
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[57.5rem] text-left">
@@ -434,10 +440,6 @@ export function UtilisateursScreen() {
               setEcart("Choisissez une structure du ministère.");
               return;
             }
-            if (poste !== "responsable" && !chef) {
-              setEcart("Désignez d'abord le premier responsable de cette structure.");
-              return;
-            }
             if (formulaire.interimaire) {
               const deja = courant.utilisateurs.find((compte) => compte.actif && compte.interimaire === formulaire.interimaire && compte.matricule !== (edition ?? ""));
               if (deja) {
@@ -486,50 +488,32 @@ export function UtilisateursScreen() {
             {alerteOuverte ? <p className="sm:col-span-2 font-body-sm text-body-sm text-error">{alerteOuverte}</p> : null}
             <label className="block space-y-1">
               <span className="font-label-sm text-label-sm text-on-surface-variant">Programme</span>
-              <Select
-                className={CHAMP}
-                required
-                value={formulaire.pole}
-                onChange={(event) => setFormulaire({
-                  ...formulaire,
-                  pole: event.target.value,
-                  structure: "",
-                  role: "Agent",
-                  superieur: "",
-                  personnaliser: false,
-                  habilitations: droitsDuRole(data.roles, "Agent"),
-                  precisions: {},
-                })}
-              >
-                <option value="">Choisir…</option>
+              <Select className={CHAMP} value={formulaire.pole} disabled aria-label="Programme de la structure">
+                <option value="">Déduit de la structure</option>
                 {data.structures.reduce<{ code: string; libelle: string }[]>((poles, item) => (
                   poles.some((pole) => pole.code === item.pole) ? poles : [...poles, { code: item.pole, libelle: item.pole_libelle }]
                 ), []).map((pole) => <option key={pole.code} value={pole.code}>{pole.libelle}</option>)}
               </Select>
+              <span className="block font-body-sm text-body-sm text-on-surface-variant">Il suit la structure choisie dans l'organigramme du ministère.</span>
             </label>
-            <label className="block space-y-1">
+            <div className="sm:col-span-2 space-y-1">
               <span className="font-label-sm text-label-sm text-on-surface-variant">Structure</span>
-              <Select
-                className={CHAMP}
+              <CascadeStructures
+                entites={data.structures}
+                valeur={formulaire.structure}
                 required
-                disabled={!formulaire.pole}
-                value={formulaire.structure}
-                onChange={(event) => {
-                  const item = data.structures.find((structure) => structure.code === event.target.value);
+                classeChamp={CHAMP}
+                onChange={(code) => {
+                  const item = data.structures.find((structure) => structure.code === code);
                   if (!item) {
-                    setFormulaire({ ...formulaire, structure: "", superieur: "" });
+                    setFormulaire({ ...formulaire, pole: "", structure: "", superieur: "" });
                     return;
                   }
                   const occupee = Boolean(responsableDe(data.utilisateurs, item.code, edition ?? ""));
                   retenir(item, occupee ? "agent" : "responsable");
                 }}
-              >
-                <option value="">Choisir…</option>
-                {rangerStructures(data.structures.filter((item) => item.pole === formulaire.pole)).map(({ item, profondeur }) => (
-                  <option key={item.code} value={item.code}>{`${"– ".repeat(profondeur)}${item.nom}`}</option>
-                ))}
-              </Select>
-            </label>
+              />
+            </div>
             <label className="block space-y-1">
               <span className="font-label-sm text-label-sm text-on-surface-variant">Rôle dans la structure</span>
               <Select
@@ -554,7 +538,7 @@ export function UtilisateursScreen() {
               ) : null}
             </label>
             {structureChoisie && poste !== "responsable" && !chef ? (
-              <p className="sm:col-span-2 font-body-sm text-body-sm text-on-surface-variant">Désignez d'abord le premier responsable de cette structure.</p>
+              <p className="sm:col-span-2 font-body-sm text-body-sm text-on-surface-variant">Cette structure n'a pas encore de premier responsable. Le compte est créé sans supérieur hiérarchique, et lui sera rattaché dès que ce poste sera désigné.</p>
             ) : null}
             {structureChoisie && poste === "responsable" && structureChoisie.parent && structureChoisie.niveau !== "direction-generale" && !chef && formulaire.interimaire !== structureChoisie.parent ? (
               <p className="sm:col-span-2 font-body-sm text-body-sm text-on-surface-variant">En l'absence de désignation du premier responsable de {structureChoisie.parent_nom || "la structure de rattachement"}, ce compte assure les fonctions de ce poste dans la limite des compétences de {structureChoisie.nom}, jusqu'à cette désignation. Une note de service le constate.</p>
@@ -586,18 +570,16 @@ export function UtilisateursScreen() {
                   : "Le premier responsable de cette structure n'a pas de supérieur hiérarchique."}
               </p>
             ) : null}
-            <label className="block space-y-1 sm:col-span-2">
+            <div className="sm:col-span-2 space-y-1">
               <span className="font-label-sm text-label-sm text-on-surface-variant">Intérimaire</span>
-              <Select
-                className={CHAMP}
-                value={formulaire.interimaire}
-                onChange={(event) => setFormulaire({ ...formulaire, interimaire: event.target.value })}
-              >
-                <option value="">Aucun</option>
-                {rangerStructures(data.structures.filter((item) => !(poste === "responsable" && item.code === formulaire.structure))).map(({ item, profondeur }) => (
-                  <option key={item.code} value={item.code}>{`${"– ".repeat(profondeur)}${item.nom}`}</option>
-                ))}
-              </Select>
+              <CascadeStructures
+                entites={data.structures}
+                valeur={formulaire.interimaire}
+                classeChamp={CHAMP}
+                vide="Aucun"
+                exclure={poste === "responsable" && formulaire.structure ? [formulaire.structure] : []}
+                onChange={(code) => setFormulaire({ ...formulaire, interimaire: code })}
+              />
               {formulaire.interimaire ? (
                 <span className="block font-body-sm text-body-sm text-on-surface-variant">
                   {(() => {
@@ -611,7 +593,7 @@ export function UtilisateursScreen() {
               ) : (
                 <span className="block font-body-sm text-body-sm text-on-surface-variant">Nommer ce compte pour assurer pleinement les fonctions d'un poste, en l'absence du titulaire ou si le poste n'est pas désigné.</span>
               )}
-            </label>
+            </div>
             <fieldset className="sm:col-span-2 space-y-3">
               <legend className="font-label-md text-label-md text-on-surface">Habilitations</legend>
               <p className="font-body-sm text-body-sm text-on-surface-variant">

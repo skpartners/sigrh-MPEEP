@@ -198,8 +198,9 @@ export type EtapeParcours = {
   detail: string;
   /** « position » : période de détachement, disponibilité… tenue depuis la situation administrative. */
   origine: "parcours" | "position";
-  /** Acte joint (positions) : vide pour les événements saisis sans document. */
+  /** Acte joint : arrêté de nomination, de promotion ou de mutation, ou acte de position. */
   document_url: string;
+  document_nom: string;
 };
 
 export type SuiviDisciplinaire = {

@@ -684,7 +684,7 @@ const MODULES: ModuleAide[] = [
       "Il fonctionne comme un tableau croisé dynamique d'Excel : vous composez vos propres tableaux à partir des registres, vous les tracez en graphique et vous les exportez en classeur.",
     ],
     cas: [
-      "Le cabinet demande l'effectif par corps et par sexe, hors agents en disponibilité. Vous placez Corps en Lignes, Sexe en Colonnes, Situation en Filtres, décochez « Disponibilité », puis exportez le classeur.",
+      "Le cabinet demande l'effectif par type d'agent et par sexe, hors agents en disponibilité. Vous placez Type d'agent en Lignes, Sexe en Colonnes, Situation en Filtres, décochez « Disponibilité », puis exportez le classeur.",
       "Vous suivez chaque mois les jours d'absence par nature et par année. Vous enregistrez le tableau : il se rouvre recalculé, avec son graphique.",
     ],
     circuit: [
@@ -697,9 +697,9 @@ const MODULES: ModuleAide[] = [
     ],
     fonctionnement: [
       "Chaque tableau est un onglet, comme une feuille de classeur. « Nouveau tableau » en ouvre un vide ; un modèle peut servir de point de départ.",
-      "Choisissez la source (dossiers agents, actes, absences, notations, formations, prestations…). Les sources liées à un agent proposent aussi les champs de son dossier : corps, sexe, tranche d'âge, structure…",
+      "Choisissez la source (dossiers agents, actes, absences, notations, formations, prestations…). Les sources liées à un agent proposent aussi les champs de son dossier : type d'agent, sexe, tranche d'âge, structure…",
       "« Croiser avec » ajoute d'autres sources aux dossiers agents : chaque agent reçoit un champ oui / non (« Absence (oui / non) ») et ses totaux (nombre d'absences, jours, note moyenne…). Un croisement qui fausserait les totaux, comme absences avec sanctions, est refusé avec son explication.",
-      "Le nom du tableau se compose d'après son contenu (« Nombre de dossiers agents par corps et par sexe ») et suit vos changements. Saisissez un nom pour le figer ; effacez-le pour revenir au nom composé.",
+      "Le nom du tableau se compose d'après son contenu (« Nombre de dossiers agents par type d'agent et par sexe ») et suit vos changements. Saisissez un nom pour le figer ; effacez-le pour revenir au nom composé.",
       "Cochez un champ ou faites-le glisser vers Filtres, Colonnes ou Lignes ; les mesures (Σ) vont dans Valeurs. Le menu de chaque champ permet aussi de le déplacer, le filtrer ou le retirer, au clavier comme au toucher.",
       "Une valeur se règle : nombre, somme, moyenne, minimum ou maximum, affichés en valeur brute ou en pourcentage du total général, de la ligne ou de la colonne.",
       "Plusieurs champs en Lignes forment des groupes que l'on réduit ou développe ; « Disposition » règle le tri, les sous-totaux et les totaux généraux.",

@@ -221,7 +221,7 @@ function DossierContenu({ agent }: { agent: Dossier }) {
               <div className="flex flex-col space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-code-num text-code-num bg-primary-fixed text-on-primary-fixed px-2.5 py-0.5 rounded font-bold tracking-wide">Matricule {agent.matricule}</span>
-                  <span className="px-2.5 py-0.5 bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm rounded font-semibold">Corps : {agent.corps}</span>
+                  <span className="px-2.5 py-0.5 bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm rounded font-semibold">Type d'agent : {agent.corps}</span>
                   <Statut>{`${positionAffichee(agent).position}${positionAffichee(agent).detail ? ` · ${positionAffichee(agent).detail}` : ""}`}</Statut>
                 </div>
                 <h1 className="font-headline-lg text-headline-lg text-on-surface font-bold tracking-tight mt-1">{agent.nom_complet}</h1>
@@ -346,7 +346,7 @@ const GROUPES_SITUATION: { titre: string; icone: string; champs: string[]; bande
     titre: "Identité statutaire",
     icone: "badge",
     bandeau: true,
-    champs: ["Matricule", "Positions", "Grade", "Catégorie", "Type Agent"],
+    champs: ["Matricule", "Positions", "Grade", "Catégorie", "Type d'agent"],
   },
   {
     titre: "Rattachement",

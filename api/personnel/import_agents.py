@@ -28,7 +28,7 @@ COLONNES = (
     ("service", "Service", ()),
     ("localisation", "Lieu de Travail", ("localisation",)),
     ("emploi", "Emploi", ()),
-    ("type_agent", "Type Agent", ("type d'agent", "type agent")),
+    ("type_agent", "Type d'agent", ("type agent",)),
     ("mode_recrutement", "Mode Recrutement", ("mode de recrutement",)),
     ("categorie", "Catégorie", ()),
     ("grade", "Grade", ()),

@@ -220,7 +220,7 @@ CORS_ALLOW_HEADERS = [
     "x-saisi-le",
     "x-hors-ligne",
 ]
-CORS_EXPOSE_HEADERS = ["idempotent-replayed"]
+CORS_EXPOSE_HEADERS = ["content-disposition", "idempotent-replayed"]
 
 # Temps réel (WebSocket). En mémoire : un seul processus, suffisant en développement.
 # En production multi-processus : channels_redis avec CHANNEL_LAYERS_REDIS_URL.

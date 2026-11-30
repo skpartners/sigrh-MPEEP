@@ -135,7 +135,10 @@ def nom_structure(libelle: str) -> str:
             profondeur -= jeton == ")"
             colle = jeton == "-"
             sortie.append(jeton)
-    return "".join(sortie)
+    texte = "".join(sortie)
+    texte = re.sub(r"\b(Service|Sous-direction|Direction)\s+\1\b", r"\1", texte)
+    texte = re.sub(r"^Services\b", "Service", texte)
+    return texte
 
 
 # Sigles que les données portent comme nom de structure, et le nom complet que les documents officiels doivent écrire.

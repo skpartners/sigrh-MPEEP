@@ -185,6 +185,61 @@ def test_procedure_disciplinaire_suivie_par_l_agent(api):
     assert agent.get("/api/v1/agents/318490K/").json()["discipline"] == []
 
 
+def test_sanction_selon_l_autorite_et_saisie_qui_rejoint_la_liste(api):
+    corps = api.get("/api/v1/carrieres/discipline/").json()["natures_sanction"]
+    premier = [item["libelle"] for item in corps if item["degre"] == 1]
+    second = [item["libelle"] for item in corps if item["degre"] == 2]
+    assert premier == ["Avertissement", "Blâme"]
+    assert second == ["Déplacement d'office", "Rétrogradation", "Exclusion temporaire", "Révocation"]
+
+    ouverte = api.post("/api/v1/carrieres/discipline/", {
+        "matricule": "318490K", "grief": "Négligence", "description": "Contrôle omis", "degre": 2,
+    }, format="json")
+    assert ouverte.status_code == 201, ouverte.content
+    pk = ouverte.json()["id"]
+    decision = api.patch(f"/api/v1/carrieres/discipline/{pk}/", {
+        "phase": "decision", "decision": "Radiation notifiée", "sanction_nature": "Radiation du tableau d'avancement",
+        "date_decision": localdate().isoformat(),
+    }, format="json")
+    assert decision.status_code == 200, decision.content
+    assert decision.json()["sanction_nature"] == "Radiation du tableau d'avancement"
+    assert decision.json()["sanction_libelle"] == "Radiation du tableau d'avancement"
+
+    encore = api.get("/api/v1/carrieres/discipline/").json()["natures_sanction"]
+    assert any(item["libelle"] == "Radiation du tableau d'avancement" and item["degre"] == 2 for item in encore)
+    assert not any(item["libelle"] == "Radiation du tableau d'avancement" and item["degre"] == 1 for item in encore)
+
+    connue = api.patch(f"/api/v1/carrieres/discipline/{pk}/", {
+        "phase": "decision", "degre": 1, "decision": "Blâme notifié", "sanction_nature": "Blâme",
+        "date_decision": localdate().isoformat(),
+    }, format="json")
+    assert connue.status_code == 200 and connue.json()["sanction_nature"] == "blame"
+    assert connue.json()["sanction_libelle"] == "Blâme"
+
+
+def test_arrete_de_decision_se_joint_au_dossier(api):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    ouverte = api.post("/api/v1/carrieres/discipline/", {
+        "matricule": "318490K", "grief": "Négligence", "description": "Contrôle omis", "degre": 1,
+    }, format="json")
+    assert ouverte.status_code == 201, ouverte.content
+    pk = ouverte.json()["id"]
+    acte = SimpleUploadedFile("arrete-decision.pdf", b"%PDF-1.4 acte", content_type="application/pdf")
+    decision = api.patch(f"/api/v1/carrieres/discipline/{pk}/", {
+        "phase": "decision", "decision": "Blâme notifié", "sanction_nature": "blame",
+        "date_decision": localdate().isoformat(), "arrete": acte,
+    }, format="multipart")
+    assert decision.status_code == 200, decision.content
+    assert decision.json()["arrete_nom"].startswith("arrete-decision") and decision.json()["arrete_url"]
+    refuse = api.patch(f"/api/v1/carrieres/discipline/{pk}/", {
+        "phase": "decision", "decision": "Blâme notifié", "sanction_nature": "blame",
+        "date_decision": localdate().isoformat(),
+        "arrete": SimpleUploadedFile("virus.exe", b"MZ", content_type="application/octet-stream"),
+    }, format="multipart")
+    assert refuse.status_code == 400 and "PDF" in refuse.json()["detail"]
+
+
 def test_positions_administratives_pilotent_la_situation(api, settings, tmp_path):
     from datetime import date, timedelta
 
@@ -747,3 +802,25 @@ def test_exclusion_temporaire_duree_alertes_et_reintegration(api):
     agent.refresh_from_db()
     assert agent.situation == "En activité"
     assert api.post(f"{route}reintegrer/").status_code == 409  # plus d'exclusion à lever
+
+
+def test_duree_en_mois_ou_en_annees(api):
+    from datetime import date
+
+    from personnel.models import PositionAdministrative, ProcedureDisciplinaire
+
+    ouverte = api.post("/api/v1/carrieres/discipline/", {
+        "matricule": "318490K", "grief": "Abandon de poste", "description": "Absent", "degre": 2,
+    }, format="json")
+    assert ouverte.status_code == 201, ouverte.content
+    pk = ouverte.json()["id"]
+    ProcedureDisciplinaire.objects.filter(pk=pk).update(saisine=date(2026, 1, 1))
+    route = f"/api/v1/carrieres/discipline/{pk}/"
+    base = {"phase": "decision", "decision": "Exclusion temporaire", "sanction_nature": "exclusion", "date_decision": "2026-01-15"}
+    assert api.patch(route, {**base, "duree_jours": 11, "duree_unite": "annees"}, format="json").status_code == 400
+    mois = api.patch(route, {**base, "duree_jours": 2, "duree_unite": "mois"}, format="json")
+    assert mois.status_code == 200, mois.content
+    assert mois.json()["duree_jours"] == 2 and mois.json()["duree_unite"] == "mois"
+    assert PositionAdministrative.objects.get(procedure_id=pk).date_fin == date(2026, 3, 14)
+    annee = api.patch(route, {**base, "duree_jours": 1, "duree_unite": "annees"}, format="json")
+    assert annee.status_code == 200 and PositionAdministrative.objects.get(procedure_id=pk).date_fin == date(2027, 1, 14)

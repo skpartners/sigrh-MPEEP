@@ -95,6 +95,9 @@ def test_commande_apercu_puis_application(tmp_path, capsys):
     ("DIRECTION DE L'EXPERTISE", "Direction de l'Expertise"),
     ("SD Carrières et Actes", "Sous-direction Carrières et Actes"),
     ("Chef de service gestion des projets( avec rang de sous-directeur)", "Chef de Service Gestion des Projets (avec rang de sous-directeur)"),
+    ("SERVICE SERVICE MARCHES PUBLICS", "Service Marchés Publics"),
+    ("SERVICES DES RESSOURCES HUMAINES", "Service des Ressources Humaines"),
+    ("Services Finances", "Service Finances"),
 ])
 def test_nom_structure(brut, attendu):
     assert nom_structure(brut) == attendu

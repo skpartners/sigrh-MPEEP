@@ -185,28 +185,13 @@ def relacher_colonne(jeton) -> None:
     _COLONNE_ACTIVE.reset(jeton)
 
 
-def _logo_source() -> Path:
-    """Le logo téléversé dans les paramètres, sinon les armoiries par défaut."""
-    from ..models import ParametresMinistere
-
-    objet = ParametresMinistere.objects.filter(pk=1).first()
-    if objet is not None and objet.logo:
-        try:
-            chemin = Path(objet.logo.path)
-            if chemin.exists():
-                return chemin
-        except (ValueError, NotImplementedError):
-            pass
-    return LOGO
-
-
 def armoiries(cote: float = 16 * mm, align: str = "LEFT") -> Image:
-    """Armoiries de la République, le logo servi par l'application."""
+    """Armoiries de la République."""
     from io import BytesIO
 
     from PIL import Image as ImagePIL
 
-    source = ImagePIL.open(_logo_source()).convert("RGBA")
+    source = ImagePIL.open(LOGO).convert("RGBA")
     source.thumbnail((360, 360), ImagePIL.Resampling.LANCZOS)
     tampon = BytesIO()
     source.save(tampon, format="PNG")
@@ -221,7 +206,7 @@ def _logo_page(canvas, x: float, y: float, cote: float) -> None:
     from reportlab.lib.utils import ImageReader
 
     global _LOGO_PAGE
-    chemin = _logo_source()
+    chemin = LOGO
     cle = (str(chemin), chemin.stat().st_mtime_ns)
     if _LOGO_PAGE is None or _LOGO_PAGE[0] != cle:
         source = ImagePIL.open(chemin).convert("RGBA")

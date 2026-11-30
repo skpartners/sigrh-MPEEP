@@ -288,7 +288,7 @@ def test_dossier_agent(api):
         "Service",
         "Lieu de Travail",
         "Emploi",
-        "Type Agent",
+        "Type d'agent",
         "Mode Recrutement",
         "Catégorie",
         "Grade",
@@ -303,7 +303,7 @@ def test_dossier_agent(api):
     assert valeurs["Matricule"] == "349812K"
     assert valeurs["Direction"] == "Direction des Affaires Financières"  # structure des Paramètres
     assert valeurs["Emploi"] == "Corps des Administrateurs Financiers"
-    assert valeurs["Type Agent"] == "Fonctionnaire"
+    assert valeurs["Type d'agent"] == "Fonctionnaire"
     assert valeurs["Mode Recrutement"] == "Concours"
     assert valeurs["Catégorie"] == "Catégorie A"
     assert valeurs["Fonction"] == "Chef de cellule de contrôle financier"
@@ -3712,8 +3712,20 @@ def test_l_agent_est_prevenu_quand_son_dossier_est_modifie_par_un_autre(api, tmp
 
     # Parcours fonction Publique.
     etape = api.post("/api/v1/agents/349812K/parcours/", {"type": "promotion", "intitule": "Promotion au grade A6", "date_effet": "2026-01-01"}, format="json", **drh)
-    assert etape.status_code == 201
+    assert etape.status_code == 201 and etape.json()["document_url"] == ""
     assert "Parcours fonction Publique : événement ajouté" in [t for t, _m in mes()]
+    joint = api.post(
+        "/api/v1/agents/349812K/parcours/",
+        {"type": "nomination", "intitule": "Nommé chef de service", "date_effet": "2026-02-01", "document": SimpleUploadedFile("arrete-nomination.pdf", b"%PDF-1.4", content_type="application/pdf")},
+        format="multipart", **drh,
+    )
+    assert joint.status_code == 201 and joint.json()["document_nom"].startswith("arrete-nomination") and joint.json()["document_url"]
+    refuse = api.post(
+        "/api/v1/agents/349812K/parcours/",
+        {"type": "mutation", "intitule": "Mutation", "date_effet": "2026-03-01", "document": SimpleUploadedFile("note.exe", b"MZ", content_type="application/octet-stream")},
+        format="multipart", **drh,
+    )
+    assert refuse.status_code == 400
 
     # Quand l'agent modifie lui-même son dossier, il n'est pas notifié de sa propre action.
     avant_soi = len(mes())
@@ -3994,8 +4006,13 @@ def test_secretariat_previsualisation_pour_la_secretaire_impression_libre_pour_l
 
 def test_creation_d_une_secretaire_rattachee_a_une_structure(api):
     auth = _auth(api)
+    sans_chef = {"matricule": "USR-2026-A0", "nom": "Yao", "prenoms": "Koffi", "fonction": "Agent", "role": "Agent", "structure": "sgpte", "superieur": "", "mot_de_passe": "Sigrh-Dev-2026", "confirmation": "Sigrh-Dev-2026"}
+    cree_sans = api.post("/api/v1/utilisateurs/", sans_chef, format="json", **auth)
+    assert cree_sans.status_code == 201 and cree_sans.json()["superieur"] == ""
     chef = {"matricule": "USR-2026-C1", "nom": "Bamba", "prenoms": "Awa", "fonction": "Cheffe de service", "role": "Chef de service", "structure": "sgpte", "superieur": "", "mot_de_passe": "Sigrh-Dev-2026", "confirmation": "Sigrh-Dev-2026"}
     assert api.post("/api/v1/utilisateurs/", chef, format="json", **auth).status_code == 201
+    from django.contrib.auth.models import User
+    assert User.objects.get(username="USR-2026-A0").profil.superieur.username == "USR-2026-C1"
     secretaire = {**chef, "matricule": "USR-2026-S1", "nom": "Kone", "fonction": "Secrétaire de service", "role": "Secrétaire", "superieur": "USR-2026-C1"}
     cree = api.post("/api/v1/utilisateurs/", secretaire, format="json", **auth)
     assert cree.status_code == 201 and cree.json()["role"] == "Secrétaire" and cree.json()["alerte"] == ""
@@ -4160,13 +4177,53 @@ def test_export_excel_de_la_situation_administrative_par_position(api):
     def lire(position):
         reponse = api.get(f"/api/v1/situation/export/?position={position}", **auth)
         assert reponse.status_code == 200 and reponse["Content-Type"].endswith("spreadsheetml.sheet")
-        assert f"situation-{position}-" in reponse["Content-Disposition"]
+        noms = {
+            "toutes": "effectif-du-personnel-",
+            "activite": "personnel-en-activite-",
+            "detachement": "personnel-en-detachement-",
+            "disponibilite": "personnel-en-disponibilite-",
+        }
+        assert noms[position] in reponse["Content-Disposition"]
         with zipfile.ZipFile(io.BytesIO(reponse.content)) as classeur:
-            return " ".join(classeur.read(nom).decode("utf-8", "ignore") for nom in classeur.namelist() if nom.endswith(("sharedStrings.xml", "sheet1.xml")))
+            return " ".join(
+                classeur.read(nom).decode("utf-8", "ignore")
+                for nom in classeur.namelist()
+                if nom.endswith(("sharedStrings.xml", "sheet1.xml", "workbook.xml"))
+            )
 
+    from django.contrib.auth.models import User
+
+    from personnel.models import Organisme, ParametresMinistere, Profil
+
+    tout = lire("toutes")
     assert agent.matricule in lire("detachement")
     assert agent.matricule not in lire("activite")
-    assert agent.matricule in lire("toutes")
+    assert agent.matricule in tout
+    assert "Organisme" not in tout
+    assert "Situation du moment" not in tout
+    assert "Fin de la position" not in tout
+    assert "Jours restants" not in tout
+    assert "Nom et prénoms" in tout and "Lieu de Travail" in tout and "Mode Recrutement" in tout
+    assert "Date de prise de service dans la fonction" in tout and "Type d'agent" in tout
+    assert "Cabinet" in tout and "DGPE" in tout
+    assert "outlineLevel" in tout and "Structure  ·  Cabinet" in tout
+    assert 'orientation="landscape"' in tout and 'fitToWidth="1"' in tout and "Print_Titles" in tout
+    assert 'width="52"' not in tout
+    assert "Direction des Affaires Financières" in tout
+    assert "Service des Moyens Généraux (DGPE)" in tout
+    Agent.objects.filter(matricule="523406L").update(structure="Direction du Personnel et de la Communication", direction="Direction du Personnel et de la Communication", sous_direction="", service="")
+    assert "DGEPN" in lire("toutes")
+
+    User.objects.create_user("ADM-LISTE", password="x")
+    Profil.objects.create(user=User.objects.get(username="ADM-LISTE"), fonction="Administrateur", role="Administrateur", organisme=Organisme.objects.first(), administrateur=True)
+    ParametresMinistere.objects.update_or_create(pk=1, defaults={"admin_matricule": "ADM-LISTE"})
+    Agent.objects.create(
+        matricule="ADM-LISTE", nom="SYSTEME", prenoms="Admin", initiales="AS", corps="—", grade="—", echelon="—",
+        structure="Cabinet", organisme=Organisme.objects.first(),
+    )
+    auth = _auth(api)
+    assert all(item["matricule"] != "ADM-LISTE" for item in api.get("/api/v1/agents/", **auth).json())
+    assert "ADM-LISTE" not in lire("toutes")
     assert api.get("/api/v1/situation/export/?position=inconnue", **auth).status_code == 400
 
 

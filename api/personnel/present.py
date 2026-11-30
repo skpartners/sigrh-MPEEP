@@ -30,7 +30,7 @@ from .models import (
     LigneAvancement,
     MouvementStrategique,
     PrestationSociale,
-    SanctionDisciplinaire,
+    libelle_sanction,
     SituationSociale,
     TypeAbsence,
     TypeConge,
@@ -230,7 +230,7 @@ def situation_administrative(agent: Agent) -> list[dict]:
         {"libelle": "Service", "valeur": agent.service},
         {"libelle": "Lieu de Travail", "valeur": agent.localisation},
         {"libelle": "Emploi", "valeur": agent.emploi},
-        {"libelle": "Type Agent", "valeur": agent.type_agent},
+        {"libelle": "Type d'agent", "valeur": agent.type_agent},
         {"libelle": "Mode Recrutement", "valeur": agent.mode_recrutement},
         {"libelle": "Catégorie", "valeur": _categorie_statutaire(agent.grade, agent.categorie)},
         {"libelle": "Grade", "valeur": agent.grade},
@@ -469,13 +469,14 @@ def parcours_row(item) -> dict:
     return {
         "id": item.id,
         "type": item.type,
-        "type_libelle": item.get_type_display(),
+        "type_libelle": "Position" if item.type == "position" else item.get_type_display(),
         "intitule": item.intitule,
         "date_effet": item.date_effet.isoformat(),
         "reference_acte": item.reference_acte,
         "detail": item.detail,
         "origine": "parcours",
-        "document_url": "",
+        "document_url": item.document.url if item.document else "",
+        "document_nom": Path(item.document.name).name if item.document else "",
     }
 
 
@@ -494,6 +495,7 @@ def parcours_agent(agent: Agent) -> list[dict]:
             "detail": " · ".join(filter(None, [periode.motif, f"Du {periode.date_debut:%d/%m/%Y}{fin}"])),
             "origine": "position",
             "document_url": periode.document.url if periode.document else "",
+            "document_nom": Path(periode.document.name).name if periode.document else "",
         })
     return sorted(lignes, key=lambda ligne: ligne["date_effet"], reverse=True)
 
@@ -512,7 +514,7 @@ def suivi_disciplinaire(agent: Agent) -> list[dict]:
             "avis_libelle": item.get_avis_display(),
             "decision": item.decision,
             "sanction": item.sanction_nature,
-            "sanction_libelle": dict(SanctionDisciplinaire.Nature.choices).get(item.sanction_nature, ""),
+            "sanction_libelle": libelle_sanction(item.sanction_nature),
             "date_decision": item.date_decision.isoformat() if item.date_decision else "",
             "executee_le": item.executee_le.isoformat() if item.executee_le else "",
         }
