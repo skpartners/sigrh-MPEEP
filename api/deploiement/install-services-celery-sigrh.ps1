@@ -31,12 +31,12 @@ function Installer-Service {
     & $nssm start $Nom
 }
 
-# Redis doit tourner : le service SIGRH-Celery en dépend.
+# Redis dédié (SIGRH-Redis, 127.0.0.1:6410, voir install-redis-sigrh.ps1) : les deux services en dépendent.
 Installer-Service -Nom "SIGRH-Celery" -Description "Worker Celery de SIGRH (rappels d'échéances et retours)" `
     -Arguments @("-m", "celery", "-A", "config", "worker", "-l", "info", "--pool=threads", "--concurrency=4") -Journal "celery-worker.log"
 Installer-Service -Nom "SIGRH-Celery-Beat" -Description "Planificateur Celery beat de SIGRH" `
     -Arguments @("-m", "celery", "-A", "config", "beat", "-l", "info", "-s", (Join-Path $app "logs\celerybeat-schedule")) -Journal "celery-beat.log"
-& $nssm set SIGRH-Celery DependOnService Redis
-& $nssm set SIGRH-Celery-Beat DependOnService Redis
+& $nssm set SIGRH-Celery DependOnService SIGRH-Redis
+& $nssm set SIGRH-Celery-Beat DependOnService SIGRH-Redis
 
 Get-Service SIGRH, SIGRH-Celery, SIGRH-Celery-Beat | Format-Table Name, Status, StartType -AutoSize

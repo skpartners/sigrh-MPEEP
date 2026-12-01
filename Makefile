@@ -9,7 +9,7 @@ JOURNAL    := api/logs/sigrh-service.log
 
 .DEFAULT_GOAL := aide
 .PHONY: aide dev api front installer build migrer migrations tests verifier \
-        service-installer service-demarrer service-arreter service-redemarrer service-etat service-journal clamav-verifier deploiement
+        service-installer service-demarrer service-arreter service-redemarrer service-etat service-journal clamav-verifier deploiement redis-installer
 
 aide: ## Liste les cibles
 	@$(POWERSHELL) -File scripts/aide-make.ps1
@@ -73,6 +73,9 @@ clamav-verifier: ## Verifie l'antivirus : ClamAV-Daemon, detection EICAR, signat
 
 service-journal: ## Suit le journal du service (Ctrl+C pour quitter)
 	@$(POWERSHELL) -Command "Get-Content -Path '$(JOURNAL)' -Tail 50 -Wait"
+
+redis-installer: ## (Ré)installe le Redis dédié SIGRH-Redis (127.0.0.1:6410) et rebranche SIGRH et Celery (console administrateur)
+	@$(POWERSHELL) -File api/deploiement/install-redis-sigrh.ps1
 
 celery-installer: ## (Ré)installe les services SIGRH-Celery et SIGRH-Celery-Beat
 	@$(POWERSHELL) -File api/deploiement/install-services-celery-sigrh.ps1
