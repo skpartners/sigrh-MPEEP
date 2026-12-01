@@ -14,6 +14,26 @@ def _pieces_demande(demande) -> list[dict]:
     )
     return lignes
 
+
+def _chaine_demande(demande, portee=None) -> list[dict]:
+    """La chaîne de validation d'une demande : les personnes concernées, nommées, sans les étapes passées."""
+    from .demande_acte import MARQUE_N1, chaine_affichee
+
+    return [
+        {
+            "ordre": visa.ordre,
+            "instance": visa.instance,
+            "titulaire": titulaire,
+            "fonction": visa.fonction,
+            "avis": visa.avis,
+            "commentaire": visa.commentaire,
+            "date": visa.date.isoformat() if visa.date else None,
+            "reference": "" if (visa.reference or "").startswith(MARQUE_N1) else visa.reference,
+            "signature_url": visa.signature.url if visa.signature else "",
+        }
+        for visa, titulaire in chaine_affichee(demande, portee)
+    ]
+
 from .normalisation import nom_complet_structure
 from .pieces import CATALOGUE_DOCUMENTS
 from .models import (
@@ -662,20 +682,7 @@ def agent_detail(agent: Agent) -> dict:
                     "pieces": _pieces_demande(item),
                     "document_signe": bool(item.document_signe),
                     "signe_le": item.signe_le.isoformat() if item.signe_le else "",
-                    "visas": [
-                        {
-                            "ordre": visa.ordre,
-                            "instance": visa.instance,
-                            "titulaire": visa.titulaire,
-                            "fonction": visa.fonction,
-                            "avis": visa.avis,
-                            "commentaire": visa.commentaire,
-                            "date": visa.date.isoformat() if visa.date else None,
-                            "reference": visa.reference,
-                            "signature_url": visa.signature.url if visa.signature else "",
-                        }
-                        for visa in item.visas.all()
-                    ],
+                    "visas": _chaine_demande(item),
                 }
                 for item in agent.demandes.all()
             ],

@@ -2,6 +2,8 @@
 
 Les actes demandables se configurent avec les circuits de validation. Un acte attribué à un circuit
 en suit les étapes ; sinon il suit le circuit par défaut (visa du chef de service, puis visa du DRH).
+La première étape est toujours transmise au supérieur hiérarchique (N+1) auquel l'agent est rattaché.
+Sans ce rattachement, la demande n'est pas ouverte et le manque est signalé.
 L'acte est délivré à l'agent après le dernier visa.
 """
 
@@ -38,9 +40,20 @@ ETAPES_DEFAUT = [
 ROLES_SOUS_DIRECTION = {"Sous directeur", "Directeur", "Directeur général"}
 ROLES_DEFAUT = {"Visa du chef de service": ROLES_CHEF, "Visa de la sous-direction": ROLES_SOUS_DIRECTION, "Visa DRH": ROLES_DRH}
 LIVRAISON = ("Acte délivré", "Délivrance de l'acte à l'agent")
+# La première étape d'une demande porte le matricule du N+1, le temps qu'il vise.
+MARQUE_N1 = "n1:"
+ETAPE_N1 = "Supérieur hiérarchique"
+TITRE_SANS_N1 = "Agent sans supérieur hiérarchique"
 # Dernière étape d'un congé : le papier est versé une fois les visas apposés ; ce n'est pas un visa.
 PAPIER_CONGE = "Scan versé"
 SANS_VISA = {LIVRAISON[0], PAPIER_CONGE}
+# Étape que personne ne peut viser dans la hiérarchie de l'agent : elle est passée et disparaît de la chaîne affichée.
+SANS_OBJET = "Sans objet"
+# Le rôle attendu à chaque étape du circuit par défaut ; les autres rôles habilités ne sont nommés qu'à défaut.
+ROLE_PRINCIPAL = {"Visa du chef de service": "Chef de service", "Visa de la sous-direction": "Sous directeur", "Visa DRH": "Directeur"}
+AUCUN_VALIDEUR = "Aucun valideur désigné"
+# Demandes visées par ce circuit (peut_decider, decider) : actes et permissions, congés, mutations.
+CIRCUITS_VISES = {"acte", "conge", "mutation"}
 A_SIGNER = ("Validée : à signer", "Secrétariat : impression et signature")
 CLOTURE_OK = ("Clôturée : acte délivré", "Original à retirer au secrétariat")
 CLOTURE_CONGE = ("Clôturée : congé accordé", "Congé accordé")
@@ -84,6 +97,65 @@ def etapes_circuit(code: str) -> list[tuple[str, str]]:
 def roles_pour(instance: str) -> set[str]:
     """Rôles habilités à viser une étape : le rôle de l'étape, ou ceux du circuit par défaut."""
     return ROLES_DEFAUT.get(instance) or {instance}
+
+
+def superieur_de(agent: Agent) -> User | None:
+    """Le N+1 rattaché au compte de l'agent. Vide s'il n'y en a pas, ou s'il s'agit de l'agent lui-même."""
+    compte = User.objects.filter(username=agent.matricule).select_related("profil__superieur").first()
+    superieur = getattr(getattr(compte, "profil", None), "superieur", None)
+    if superieur is None or not superieur.is_active or superieur.username == agent.matricule:
+        return None
+    return superieur
+
+
+def nom_superieur(agent: Agent) -> str:
+    superieur = superieur_de(agent)
+    if superieur is None:
+        return ""
+    return superieur.get_full_name() or superieur.username
+
+
+def signaler_absence_superieur(agent: Agent) -> str:
+    """La demande ne part pas. Le DRH et les administrateurs sont prévenus, une fois, tant qu'ils n'ont pas lu l'alerte."""
+    from django.db.models import Q
+
+    message = f"{agent.nom_complet} ({agent.matricule}) n'est rattaché à aucun supérieur hiérarchique (N+1). Sa demande ne peut pas être transmise."
+    destinataires = User.objects.filter(is_active=True).filter(
+        Q(profil__administrateur=True) | Q(profil__role="Directeur", profil__structure__code="drh")
+    ).exclude(username=agent.matricule).distinct()
+    maintenant = timezone.now()
+    for compte in destinataires:
+        if Notification.objects.filter(destinataire=compte, titre=TITRE_SANS_N1, message=message[:280], lue=False).exists():
+            continue
+        Notification.objects.create(
+            destinataire=compte, categorie="demande", titre=TITRE_SANS_N1, message=message[:280],
+            # Le dossier GRH de l'agent : son profil n'est ouvert qu'à lui-même et à l'administrateur.
+            lien=f"/app/dossiers/{agent.matricule}", creee_le=maintenant,
+        )
+    return f"{agent.nom_complet} n'est rattaché à aucun supérieur hiérarchique (N+1). La demande ne peut pas être transmise."
+
+
+def matricule_n1(visa: VisaDemande) -> str:
+    if (visa.reference or "").startswith(MARQUE_N1):
+        return visa.reference[len(MARQUE_N1):]
+    return ""
+
+
+def adresser_au_superieur(demande: Demande, superieur: User) -> None:
+    """La première étape encore ouverte est celle du N+1, et de lui seul."""
+    visa = etape_courante(demande)
+    if visa is None:
+        return
+    nom = (superieur.get_full_name() or superieur.username)[:120]
+    fonction = (getattr(getattr(superieur, "profil", None), "fonction", "") or ETAPE_N1)[:160]
+    visa.instance = ETAPE_N1
+    visa.titulaire = nom
+    visa.fonction = fonction
+    visa.reference = f"{MARQUE_N1}{superieur.username}"[:80]
+    visa.save(update_fields=["instance", "titulaire", "fonction", "reference"])
+    demande.etape = f"Étape {visa.ordre} : {ETAPE_N1}"
+    demande.responsable = nom[:140]
+    demande.save(update_fields=["etape", "responsable"])
 
 
 def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str | None:
@@ -133,6 +205,9 @@ def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str 
         if jours_ouvres(debut, fin) > restants:
             return f"Il vous reste {max(0, restants)} jour(s) d'autorisation spéciale cette année : cette demande les dépasse."
     destinataire = " ".join(str(payload.get("destinataire") or "").split())[:160] if acte.destinataire else ""
+    superieur = superieur_de(agent)
+    if superieur is None:
+        return signaler_absence_superieur(agent)
     etapes = etapes_circuit(acte.code)
     aujourd_hui = aujourdhui()
     from .parametres import libelle_echeance_hierarchie
@@ -170,7 +245,7 @@ def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str 
                 for ordre, (instance, fonction) in enumerate(suite, start=2)
             ]
         )
-        acquerir_visas_du_demandeur(demande, aujourd_hui)
+        adresser_au_superieur(demande, superieur)
         _prevenir_suivants(demande)
     return None
 
@@ -223,45 +298,53 @@ def _inscrire_absence(demande: Demande, aujourd_hui: date, motif: str) -> None:
     )
 
 
-def acquerir_visas_du_demandeur(demande: Demande, aujourd_hui: date) -> None:
-    """Un demandeur qui tient déjà le rôle d'une étape n'a pas à se viser lui-même.
+def est_permission(demande: Demande) -> bool:
+    """Une permission (ou une autorisation d'absence) est un acte demandé pour une période.
 
-    Les premières étapes que son rôle couvre sont acquises d'office : la demande part chez son vrai supérieur
-    (un chef de service saute le visa du chef de service, un sous-directeur celui de la sous-direction aussi).
-    Le dernier visa reste toujours à apposer : il garde la décision finale.
+    Elle a son onglet dans le profil, « Demande de permission », à côté de « Demande d'actes ».
+    Même règle côté client (`estPermission`, DemandesActes.tsx).
     """
-    compte = User.objects.filter(username=demande.agent.matricule).select_related("profil").first()
-    role = getattr(getattr(compte, "profil", None), "role", "")
-    if not role:
-        return
-    visas = list(demande.visas.filter(ordre__gt=1, avis="En attente").exclude(instance__in=SANS_VISA).order_by("ordre"))
-    nom = demande.agent.nom_complet
-    for visa in visas[:-1]:
-        if role not in roles_pour(visa.instance):
-            break
-        visa.avis, visa.titulaire, visa.date = "Favorable", nom, aujourd_hui
-        visa.fonction = getattr(compte.profil, "fonction", "") or visa.fonction
-        visa.commentaire = "Demande formulée par le titulaire de cette fonction : visa acquis."
-        visa.save()
-    courant = etape_courante(demande)
-    if courant is not None:
-        demande.etape = f"Étape {courant.ordre} : {courant.instance}"
-        demande.responsable = courant.fonction or "Avis attendu"
-        demande.save(update_fields=["etape", "responsable"])
+    return demande.categorie == CATEGORIE and demande.debut is not None
+
+
+def lien_profil(demande: Demande) -> str:
+    """Onglet du profil où l'agent suit sa demande : les permissions ont le leur, le reste reste sous les actes."""
+    return "/app/agents?onglet=permissions" if est_permission(demande) else "/app/agents?onglet=demandes"
+
+
+# Les demandes à viser (congés, permissions, actes, mutations) se traitent dans Mon espace › Mon équipe.
+LIEN_A_VISER = "/app/mon-equipe/validations"
 
 
 def _prevenir_suivants(demande: Demande) -> None:
-    """Prévient ceux qui peuvent viser l'étape en cours."""
+    """Prévient celui qui peut viser l'étape en cours : le N+1 nommé, ou les rôles de l'étape suivante.
+
+    Appelée après chaque dépôt et chaque visa (congés, permissions, actes, mutations) : c'est là qu'une étape
+    que personne ne peut viser est passée, avant de prévenir.
+    """
+    passer_etapes_sans_valideur(demande)
     visa = etape_courante(demande)
     if visa is None:
         return
     agent = demande.agent
+    titre = {"conge": "Demande de congé à viser", "mutation": "Demande de mutation à viser"}.get(
+        demande.categorie, "Demande de permission à viser" if est_permission(demande) else "Demande d'acte à viser"
+    )
+    message = f"{agent.nom_complet} · {demande.nature}."
+    lien = LIEN_A_VISER
+    cible = matricule_n1(visa)
+    if cible:
+        compte = User.objects.filter(username=cible, is_active=True).exclude(username=agent.matricule).first()
+        if compte is not None:
+            Notification.objects.create(
+                destinataire=compte, categorie="demande", titre=titre, message=message, lien=lien, creee_le=timezone.now(),
+            )
+        return
     for compte in User.objects.filter(profil__role__in=roles_pour(visa.instance)).exclude(username=agent.matricule):
         if not peut_decider(compte, demande):
             continue
         Notification.objects.create(
-            destinataire=compte, categorie="demande", titre={"conge": "Demande de congé à viser", "mutation": "Demande de mutation à viser"}.get(demande.categorie, "Demande d'acte à viser"),
-            message=f"{agent.nom_complet} · {demande.nature}.", lien="/app/agents?onglet=demandes", creee_le=timezone.now(),
+            destinataire=compte, categorie="demande", titre=titre, message=message, lien=lien, creee_le=timezone.now(),
         )
 
 
@@ -270,8 +353,9 @@ def etape_courante(demande: Demande) -> VisaDemande | None:
     return demande.visas.filter(avis="En attente").exclude(instance__in=SANS_VISA).order_by("ordre").first()
 
 
-def peut_decider(user, demande: Demande) -> bool:
-    """Le rôle de l'étape en cours, dans son périmètre ; jamais sur sa propre demande."""
+def peut_decider(user, demande: Demande, portee: "PorteeValideurs | None" = None) -> bool:
+    """Le rôle de l'étape en cours, dans son périmètre ; jamais sur sa propre demande.
+    `portee` garde le périmètre de l'utilisateur d'une demande à l'autre, pour les listes."""
     from .utilisateurs import perimetre_matricules
 
     if user.username == demande.agent.matricule:
@@ -279,21 +363,132 @@ def peut_decider(user, demande: Demande) -> bool:
     visa = etape_courante(demande)
     if visa is None:
         return False
+    cible = matricule_n1(visa)
+    if cible:
+        return user.username == cible
     role = getattr(getattr(user, "profil", None), "role", "")
     if role not in roles_pour(visa.instance):
         return False
+    if portee is not None:
+        return portee.couvre(user, demande.agent.matricule)
     perimetre = perimetre_matricules(user)
     return perimetre is None or demande.agent.matricule in perimetre
 
 
 def visa_initial(demande: Demande) -> VisaDemande | None:
-    """Premier visa du circuit (celui qui suit le dépôt)."""
-    return demande.visas.filter(ordre__gt=1).exclude(instance__in=SANS_VISA).order_by("ordre").first()
+    """Premier visa du circuit (celui qui suit le dépôt), étapes passées exclues."""
+    return demande.visas.filter(ordre__gt=1).exclude(instance__in=SANS_VISA).exclude(avis=SANS_OBJET).order_by("ordre").first()
 
 
 def visa_final(demande: Demande) -> VisaDemande | None:
     """Dernier visa du circuit : celui qui délivre l'acte."""
-    return demande.visas.filter(ordre__gt=1).exclude(instance__in=SANS_VISA).order_by("-ordre").first()
+    return demande.visas.filter(ordre__gt=1).exclude(instance__in=SANS_VISA).exclude(avis=SANS_OBJET).order_by("-ordre").first()
+
+
+class PorteeValideurs:
+    """Les comptes qui visent et leur périmètre, lus une fois pour toute une série de demandes."""
+
+    def __init__(self) -> None:
+        self._perimetres: dict[int, set[str] | None] = {}
+        self._par_roles: dict[frozenset[str], list[User]] = {}
+
+    def comptes(self, roles: set[str]) -> list[User]:
+        cle = frozenset(roles)
+        if cle not in self._par_roles:
+            self._par_roles[cle] = list(
+                User.objects.filter(is_active=True, profil__role__in=cle).select_related("profil__structure").order_by("last_name", "first_name")
+            )
+        return self._par_roles[cle]
+
+    def couvre(self, compte: User, matricule: str) -> bool:
+        from .utilisateurs import perimetre_matricules
+
+        if compte.pk not in self._perimetres:
+            self._perimetres[compte.pk] = perimetre_matricules(compte)
+        perimetre = self._perimetres[compte.pk]
+        return perimetre is None or matricule in perimetre
+
+
+def _rang(compte: User, instance: str) -> int:
+    """0 pour la personne attendue à l'étape (le directeur de la DRH pour le visa DRH), 1 pour un autre rôle habilité."""
+    profil = compte.profil
+    if instance == "Visa DRH":
+        return 0 if profil.role == "Directeur" and getattr(profil.structure, "code", "") == "drh" else 1
+    return 0 if profil.role == ROLE_PRINCIPAL.get(instance, instance) else 1
+
+
+def valideurs_etape(demande: Demande, visa: VisaDemande, portee: PorteeValideurs | None = None) -> list[User]:
+    """Les personnes concernées par une étape : le N+1 nommé, sinon ceux qui peuvent la viser (la règle de
+    `peut_decider` : le rôle de l'étape, l'agent dans leur périmètre), en préférant le rôle attendu à l'étape."""
+    agent = demande.agent.matricule
+    cible = matricule_n1(visa)
+    if cible:
+        return list(User.objects.filter(username=cible, is_active=True).exclude(username=agent))
+    portee = portee or PorteeValideurs()
+    habilites = [compte for compte in portee.comptes(roles_pour(visa.instance)) if compte.username != agent and portee.couvre(compte, agent)]
+    if not habilites:
+        return []
+    meilleur = min(_rang(compte, visa.instance) for compte in habilites)
+    return [compte for compte in habilites if _rang(compte, visa.instance) == meilleur]
+
+
+def _noms(comptes: list[User]) -> str:
+    noms = [compte.get_full_name() or compte.username for compte in comptes]
+    if len(noms) <= 1:
+        return noms[0] if noms else ""
+    if len(noms) <= 3:
+        return f"{', '.join(noms[:-1])} ou {noms[-1]}"
+    return f"{', '.join(noms[:2])} ou {len(noms) - 2} autres"
+
+
+def chaine_affichee(demande: Demande, portee: PorteeValideurs | None = None) -> list[tuple[VisaDemande, str]]:
+    """La chaîne de validation telle qu'on la montre, pour toute demande (congé, permission, acte, mutation).
+
+    Chaque étape porte le nom de la personne concernée : celle qui a visé, ou, pour une étape à venir, celle qui doit
+    viser. Une étape passée (« Sans objet ») n'apparaît pas, ni une étape à venir que personne ne peut viser ; l'étape
+    en cours et la dernière restent toujours, avec « Aucun valideur désigné » quand personne ne peut les viser.
+    """
+    visas = sorted(demande.visas.all(), key=lambda visa: visa.ordre)
+    if demande.categorie not in CIRCUITS_VISES:
+        # Autres circuits (formation…) : leurs valideurs ne suivent pas cette règle, la chaîne reste telle quelle.
+        return [(visa, visa.titulaire) for visa in visas if visa.avis != SANS_OBJET]
+    validations = [visa for visa in visas if visa.ordre > 1 and visa.instance not in SANS_VISA and visa.avis != SANS_OBJET]
+    derniere = validations[-1].ordre if validations else None
+    courante = next((visa.ordre for visa in validations if visa.avis == "En attente"), None)
+    portee = portee or PorteeValideurs()
+    chaine = []
+    for visa in visas:
+        if visa.avis == SANS_OBJET:
+            continue
+        titulaire = visa.titulaire
+        if visa.avis == "En attente" and visa.ordre > 1 and visa.instance not in SANS_VISA:
+            comptes = valideurs_etape(demande, visa, portee)
+            if not comptes and visa.ordre not in (courante, derniere):
+                continue
+            titulaire = titulaire or _noms(comptes) or AUCUN_VALIDEUR
+        chaine.append((visa, titulaire))
+    return chaine
+
+
+def passer_etapes_sans_valideur(demande: Demande) -> None:
+    """Une étape que personne ne peut viser dans la hiérarchie de l'agent est passée (« Sans objet ») et la demande
+    va à la suivante. La dernière ne l'est jamais : elle garde la décision finale."""
+    if demande.categorie not in CIRCUITS_VISES:
+        return
+    derniere = visa_final(demande)
+    portee = PorteeValideurs()
+    passee = False
+    visa = etape_courante(demande)
+    while visa is not None and (derniere is None or visa.pk != derniere.pk) and not valideurs_etape(demande, visa, portee):
+        visa.avis, visa.date = SANS_OBJET, aujourdhui()
+        visa.commentaire = "Aucune personne concernée dans la hiérarchie de l'agent : étape passée."
+        visa.save(update_fields=["avis", "date", "commentaire"])
+        passee = True
+        visa = etape_courante(demande)
+    if passee and visa is not None:
+        demande.etape = f"Étape {visa.ordre} : {visa.instance}"
+        demande.responsable = (visa.titulaire or visa.fonction or "Avis attendu")[:140]
+        demande.save(update_fields=["etape", "responsable"])
 
 
 def decider(demande: Demande, acteur, sens: str, motif: str) -> str | None:
@@ -401,10 +596,11 @@ def _prevenir(demande: Demande, delivre: bool, refuse: bool, motif: str) -> None
             else ("Votre demande est validée", f"{demande.nature} : toutes les validations sont obtenues, le document part à la signature.")
         )
     else:
-        titre, message = ("Demande de congé refusée" if conge else "Demande d'acte refusée"), f"{demande.nature} : {motif}"[:280]
+        refus = "Demande de congé refusée" if conge else "Demande de permission refusée" if est_permission(demande) else "Demande d'acte refusée"
+        titre, message = refus, f"{demande.nature} : {motif}"[:280]
     Notification.objects.create(
         destinataire=compte, categorie="demande", titre=titre, message=message,
-        lien="/app/agents?onglet=demandes", creee_le=timezone.now(),
+        lien=lien_profil(demande), creee_le=timezone.now(),
     )
 
 

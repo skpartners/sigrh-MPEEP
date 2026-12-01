@@ -39,14 +39,17 @@ def _agent(agent: Agent) -> dict:
     return {**agent_brief(agent), "fonction": agent.fonction}
 
 
-def _ligne_demande(demande: Demande) -> dict:
+def _ligne_demande(demande: Demande, portee=None) -> dict:
+    from .demande_acte import chaine_affichee
+
+    # La chaîne de validation : les personnes concernées, nommées, sans les étapes passées.
     visas = [
         {
-            "ordre": visa.ordre, "instance": visa.instance, "titulaire": visa.titulaire, "fonction": visa.fonction, "avis": visa.avis,
+            "ordre": visa.ordre, "instance": visa.instance, "titulaire": titulaire, "fonction": visa.fonction, "avis": visa.avis,
             "commentaire": visa.commentaire, "date": visa.date.isoformat() if visa.date else None,
             "signature_url": visa.signature.url if visa.signature else "",
         }
-        for visa in demande.visas.all()
+        for visa, titulaire in chaine_affichee(demande, portee)
     ]
     clos = _clos(demande.etape)
     refuse = any("refus" in visa["avis"].lower() for visa in visas)
@@ -106,7 +109,10 @@ def suivi(visibles: set[str] | None) -> list[dict]:
     demandes = Demande.objects.filter(categorie="conge").select_related("agent").prefetch_related("visas").order_by("-depose_le", "-id")
     if visibles is not None:
         demandes = demandes.filter(agent__matricule__in=visibles)
-    lignes = [_ligne_demande(item) for item in demandes[:LIMITE]]
+    from .demande_acte import PorteeValideurs
+
+    portee = PorteeValideurs()  # les valideurs et leurs périmètres, lus une fois pour toute la liste
+    lignes = [_ligne_demande(item, portee) for item in demandes[:LIMITE]]
     plans = PlanConge.objects.select_related("agent", "campagne", "chez").order_by("-campagne__exercice", "-id")
     if visibles is not None:
         plans = plans.filter(agent__username__in=visibles)

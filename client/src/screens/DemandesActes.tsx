@@ -147,7 +147,7 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       if (resultat.enAttente) {
         feedback.toast("Demande enregistrée hors ligne", "Elle sera transmise au circuit dès le retour de la connexion.", "info");
       } else {
-        feedback.toast("Demande transmise", "Elle est entrée dans le circuit, au visa de votre chef de service.");
+        feedback.toast("Demande transmise", `Elle est transmise à ${agent.superieur_nom || "votre supérieur hiérarchique"}.`);
         client.setQueryData(["agent", agent.matricule], resultat.reponse);
       }
       void client.invalidateQueries({ queryKey: ["agent", agent.matricule] });
@@ -201,7 +201,10 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
   }
 
   // Pourquoi « Transmettre la demande » est désactivé ; vide quand la demande est complète.
-  const raison = enCours
+  const sansSuperieur = agent.superieur_nom === "";
+  const raison = sansSuperieur
+    ? "Aucun supérieur hiérarchique (N+1) n'est rattaché à ce compte. La demande ne peut pas être transmise."
+    : enCours
     ? "Transmission en cours."
     : !code
       ? "Choisissez d’abord l’acte demandé."
@@ -238,6 +241,11 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       }
     >
       <div className="space-y-5">
+        {sansSuperieur ? (
+          <p className="rounded-lg bg-error-container text-on-error-container px-4 py-3 font-body-sm text-body-sm" role="alert">
+            Aucun supérieur hiérarchique (N+1) n'est rattaché à ce compte. La demande ne peut pas être transmise.
+          </p>
+        ) : null}
         <div>
           <label htmlFor="type-demande" className="block font-label-md text-on-surface mb-2">Acte demandé</label>
           <Select id="type-demande" value={code} onChange={(e) => setCode(e.target.value)} required className={CHAMP}>

@@ -91,14 +91,17 @@ def _statut_demande(demande) -> str:
     return "traitement"
 
 
-def _visas_demande(demande) -> list[dict]:
+def _visas_demande(demande, portee=None) -> list[dict]:
+    """La chaîne de validation : les personnes concernées, nommées, sans les étapes passées."""
+    from .demande_acte import chaine_affichee
+
     return [
         {
-            "ordre": visa.ordre, "instance": visa.instance, "titulaire": visa.titulaire, "fonction": visa.fonction, "avis": visa.avis,
+            "ordre": visa.ordre, "instance": visa.instance, "titulaire": titulaire, "fonction": visa.fonction, "avis": visa.avis,
             "commentaire": visa.commentaire, "date": visa.date.isoformat() if visa.date else None,
             "signature_url": visa.signature.url if visa.signature else "",
         }
-        for visa in demande.visas.all()
+        for visa, titulaire in chaine_affichee(demande, portee)
     ]
 
 
@@ -111,6 +114,9 @@ def suivi_permissions(visibles, par_nom: dict) -> list[dict]:
     if visibles is not None:
         demandes = demandes.filter(agent__matricule__in=visibles)
         absences = absences.filter(agent__matricule__in=visibles)
+    from .demande_acte import PorteeValideurs
+
+    portee = PorteeValideurs()  # les valideurs et leurs périmètres, lus une fois pour toute la liste
     lignes = []
     for demande in demandes.order_by("-depose_le", "-id")[:300]:
         type_absence = ACTES_SUIVIS[demande.type_acte]
@@ -130,7 +136,7 @@ def suivi_permissions(visibles, par_nom: dict) -> list[dict]:
             "statut": _statut_demande(demande),
             "etape": demande.etape,
             "responsable": demande.responsable,
-            "visas": _visas_demande(demande),
+            "visas": _visas_demande(demande, portee),
             "absence": autorisation_row(demande.absence_liee, par_nom) if getattr(demande, "absence_liee", None) else None,
         })
     for absence in absences.order_by("-debut", "-id")[:300]:

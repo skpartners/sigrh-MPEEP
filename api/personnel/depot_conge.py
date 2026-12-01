@@ -53,6 +53,11 @@ def deposer(agent, payload: dict) -> str | None:
         return f"Le reliquat de congé annuel ({agent.reliquat_conges} j) ne couvre pas cette demande."
     # Date de saisie : une demande déposée hors ligne compte à la date où l'agent l'a validée, pas à celle de la synchronisation.
     aujourd_hui = aujourdhui()
+    from .demande_acte import adresser_au_superieur, signaler_absence_superieur, superieur_de
+
+    superieur = superieur_de(agent)
+    if superieur is None:
+        return signaler_absence_superieur(agent)
     configurees = etapes_pour_conge(type_conge) if type_conge is not None else etapes_pour_absence(absence)
     if configurees:
         etape, responsable = f"Étape 2 : {configurees[0][0]}", configurees[0][1] or "Avis attendu"
@@ -74,9 +79,10 @@ def deposer(agent, payload: dict) -> str | None:
             exercice=exercice,
         )
         _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees)
-        from .demande_acte import acquerir_visas_du_demandeur
+        adresser_au_superieur(demande, superieur)
+        from .demande_acte import _prevenir_suivants
 
-        acquerir_visas_du_demandeur(demande, aujourd_hui)
+        _prevenir_suivants(demande)
         if absence is not None:
             _inscrire_au_registre(demande, absence, agent, debut, fin, jours, interim)
     return None

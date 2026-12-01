@@ -619,6 +619,10 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
   }
 
   async function transmettre() {
+    if (agent.superieur_nom === "") {
+      feedback.toast("Supérieur manquant", "Aucun supérieur hiérarchique (N+1) n'est rattaché à ce compte. La demande ne peut pas être transmise.", "error");
+      return;
+    }
     if (!saisie.type || !saisie.debut || !saisie.fin) {
       feedback.toast("Demande incomplète", "Indiquez la nature de la demande et les deux dates.", "info");
       return;
@@ -654,7 +658,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
         { error: "La demande n'a pas été transmise." },
       );
       if (resultat.enAttente) feedback.toast("Demande enregistrée hors ligne", "Elle sera transmise au circuit de visa dès le retour de la connexion.", "info");
-      else feedback.toast("Demande transmise", "Elle est entrée dans le circuit, au visa du chef de service.");
+      else feedback.toast("Demande transmise", `Elle est transmise à ${agent.superieur_nom || "votre supérieur hiérarchique"}.`);
       ecrireBrouillon(agent.matricule, null);
       // Hors ligne, le rechargement attendrait le retour du réseau : on ne bloque pas la fermeture de la fenêtre.
       if (resultat.enAttente) void client.invalidateQueries({ queryKey: ["agent", agent.matricule] });
@@ -683,7 +687,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
           <button type="button" className={BOUTON_SECONDAIRE} onClick={brouillon} disabled={enCours}>
             Enregistrer en brouillon
           </button>
-          <button type="submit" className={BOUTON_PRIMAIRE} disabled={enCours}>
+          <button type="submit" className={BOUTON_PRIMAIRE} disabled={enCours || agent.superieur_nom === ""}>
             <Icone nom={enCours ? "progress_activity" : "send"} className={`text-lg ${enCours ? "motion-spin" : ""}`} />
             Transmettre pour visa
           </button>
@@ -691,6 +695,11 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
       }
     >
       <div className="space-y-5">
+        {agent.superieur_nom === "" ? (
+          <p className="rounded-lg bg-error-container text-on-error-container px-4 py-3 font-body-sm text-body-sm" role="alert">
+            Aucun supérieur hiérarchique (N+1) n'est rattaché à ce compte. La demande ne peut pas être transmise.
+          </p>
+        ) : null}
         <label className="block space-y-1.5">
           <span className={`${LIBELLE} flex items-center justify-between`}>
             <span>

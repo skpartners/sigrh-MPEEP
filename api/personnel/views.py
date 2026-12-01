@@ -399,6 +399,7 @@ def _refus_dossier():
 
 def _detail(agent, user) -> dict:
     """Dossier de l'agent, avec le droit de modification de l'utilisateur qui le consulte."""
+    from .demande_acte import nom_superieur
     from .maj_profil import etat, soumission_agent
 
     return {
@@ -406,6 +407,7 @@ def _detail(agent, user) -> dict:
         "modifiable": _peut_gerer_dossier(user, agent),
         "validation_profil": soumission_agent(user, agent),
         "maj_profil": etat(agent, user),
+        "superieur_nom": nom_superieur(agent),
     }
 
 
@@ -1503,11 +1505,13 @@ def _demande_acte_row(demande) -> dict:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def demandes_actes(request):
-    """Actes demandables et demandes qui attendent le visa de l'utilisateur."""
-    from .demande_acte import CATEGORIE, peut_decider, types
+    """Actes demandables et demandes qui attendent le visa de l'utilisateur : celles de son équipe arrivées à son
+    niveau (Mon espace › Mon équipe › Demandes en attente de validation)."""
+    from .demande_acte import CATEGORIE, PorteeValideurs, peut_decider, types
 
     en_cours = Demande.objects.filter(categorie__in=[CATEGORIE, "conge", "mutation"]).select_related("agent").prefetch_related("pieces_jointes").order_by("depose_le", "id")
-    a_traiter = [_demande_acte_row(item) for item in en_cours if peut_decider(request.user, item)]
+    portee = PorteeValideurs()  # le périmètre de l'utilisateur, calculé une fois pour toute la liste
+    a_traiter = [_demande_acte_row(item) for item in en_cours if peut_decider(request.user, item, portee)]
     return Response({"types": types(), "a_traiter": a_traiter})
 
 

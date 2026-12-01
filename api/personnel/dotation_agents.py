@@ -527,14 +527,16 @@ def mobilite(request):
         r for r in Redeploiement.objects.filter(statut=Redeploiement.Statut.DECLENCHE).select_related("agent", "structure_origine", "structure_destination", "initiateur")
         if r.initiateur is not None and r.initiateur.username in initiateurs
     ]
+    from .demande_acte import PorteeValideurs
     from .mutations import ligne as ligne_mutation
     from .models import Mutation
 
     mutations = Mutation.objects.select_related("agent", "demande", "structure_demandee", "demandeur")
+    portee = PorteeValideurs()  # les valideurs et leurs périmètres, lus une fois pour toutes les mutations
     return Response({
         "agent": moi.matricule if moi else "",
-        "mes_mutations": [ligne_mutation(m) for m in mutations.filter(agent=moi)] if moi else [],
-        "mutations_equipe": [ligne_mutation(m) for m in mutations.filter(agent__matricule__in=matricules)],
+        "mes_mutations": [ligne_mutation(m, portee) for m in mutations.filter(agent=moi)] if moi else [],
+        "mutations_equipe": [ligne_mutation(m, portee) for m in mutations.filter(agent__matricule__in=matricules)],
         "mes_dispositions": [ligne_disposition(d) for d in mes],
         "hierarchie": bool(equipe),
         "dispositions_equipe": [ligne_disposition(d) for d in disp],

@@ -224,6 +224,8 @@ export type Dossier = AgentBrief & {
   modifiable?: boolean;
   /** Vrai quand l'agent saisit son propre espace : l'enregistrement part vers un agent RH. */
   validation_profil?: boolean;
+  /** Nom du N+1 rattaché. Vide : aucune demande ne peut partir. */
+  superieur_nom?: string;
   maj_profil?: {
     statut: "en_attente" | "refusee";
     depose_le: string;

@@ -1,7 +1,7 @@
 """Demande de mutation : l'agent, ou sa hiérarchie pour lui, demande à rejoindre une autre structure.
 
-La demande suit le circuit de validation (chef de service, sous-direction, DRH) avec le moteur des demandes d'actes.
-Quand c'est la hiérarchie qui la dépose, ses propres visas sont acquis d'office et l'agent est notifié. Le dernier visa
+La demande est transmise au supérieur hiérarchique (N+1) auquel l'agent est rattaché, puis suit le reste du circuit.
+Sans ce rattachement, elle n'est pas ouverte et le manque est signalé. Le dernier visa
 rattache l'agent à sa nouvelle structure et inscrit la mutation à son parcours.
 """
 
@@ -26,8 +26,11 @@ CLOTURE_REFUS = ("Clôturée : mutation refusée", "Voir le motif du refus")
 
 def deposer(demandeur, agent: Agent, structure_id, motif: str, souhaitee, document=None) -> tuple[Mutation | None, str | None]:
     """Ouvre le circuit. Retourne la mutation créée, ou un message d'erreur."""
-    from .demande_acte import roles_pour
+    from .demande_acte import adresser_au_superieur, signaler_absence_superieur, superieur_de
 
+    superieur = superieur_de(agent)
+    if superieur is None:
+        return None, signaler_absence_superieur(agent)
     destination = EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE).filter(pk=structure_id or 0).first()
     if destination is None:
         return None, "Choisissez la structure demandée."
@@ -45,7 +48,6 @@ def deposer(demandeur, agent: Agent, structure_id, motif: str, souhaitee, docume
     pour_un_autre = demandeur.username != agent.matricule
     nom_demandeur = _nom(demandeur)
     fonction_demandeur = getattr(getattr(demandeur, "profil", None), "fonction", "") or nom_demandeur
-    role = getattr(getattr(demandeur, "profil", None), "role", "")
     aujourd_hui = timezone.localdate()
     with transaction.atomic():
         demande = Demande.objects.create(
@@ -60,25 +62,15 @@ def deposer(demandeur, agent: Agent, structure_id, motif: str, souhaitee, docume
             fonction=fonction_demandeur if pour_un_autre else (agent.fonction or "Agent demandeur"), avis="Déposée",
             commentaire=motif, date=aujourd_hui,
         )
-        courant = None
-        for ordre, (instance, fonction) in enumerate(ETAPES, start=2):
-            # Une demande de la hiérarchie vaut visa pour les étapes que son rôle tient déjà.
-            acquis = courant is None and pour_un_autre and role in roles_pour(instance)
-            VisaDemande.objects.create(
-                demande=demande, ordre=ordre, instance=instance, fonction=fonction,
-                avis="Favorable" if acquis else "En attente",
-                titulaire=nom_demandeur if acquis else "", date=aujourd_hui if acquis else None,
-                commentaire="Demande formulée par la hiérarchie : visa acquis." if acquis else "",
-            )
-            if not acquis and courant is None:
-                courant = (ordre, instance, fonction)
-        if courant is None:  # le demandeur tient tous les visas : le DRH reste l'ultime décideur
-            dernier = demande.visas.order_by("-ordre").first()
-            dernier.avis, dernier.titulaire, dernier.date, dernier.commentaire = "En attente", "", None, ""
-            dernier.save()
-            courant = (dernier.ordre, dernier.instance, dernier.fonction)
-        demande.etape, demande.responsable, demande.echeance = f"Étape {courant[0]} : {courant[1]}", courant[2] or "Avis attendu", "Dans les délais"
-        demande.save(update_fields=["etape", "responsable", "echeance"])
+        VisaDemande.objects.bulk_create(
+            [
+                VisaDemande(demande=demande, ordre=ordre, instance=instance, fonction=fonction, avis="En attente")
+                for ordre, (instance, fonction) in enumerate(ETAPES, start=2)
+            ]
+        )
+        demande.echeance = "Dans les délais"
+        demande.save(update_fields=["echeance"])
+        adresser_au_superieur(demande, superieur)
         item = Mutation.objects.create(
             agent=agent, demande=demande, demandeur=demandeur, demandeur_nom=nom_demandeur, structure_demandee=destination,
             origine_nom=actuelle.nom if actuelle else agent.structure, motif=motif, date_souhaitee=souhaitee,
@@ -132,7 +124,9 @@ def _informer(item: Mutation, titre: str, message: str) -> None:
         _notifier(compte, titre, message, lien)
 
 
-def ligne(item: Mutation) -> dict:
+def ligne(item: Mutation, portee=None) -> dict:
+    from .demande_acte import chaine_affichee
+
     return {
         "id": item.id,
         "reference": item.demande.reference,
@@ -150,8 +144,9 @@ def ligne(item: Mutation) -> dict:
         "document_url": item.demande.justificatif.url if item.demande.justificatif else "",
         "document_nom": Path(item.demande.justificatif.name).name if item.demande.justificatif else "",
         "decidee_le": item.decidee_le.isoformat() if item.decidee_le else "",
+        # La chaîne de validation : les personnes concernées, nommées, sans les étapes passées.
         "visas": [
-            {"ordre": v.ordre, "instance": v.instance, "avis": v.avis, "titulaire": v.titulaire, "date": v.date.isoformat() if v.date else "", "commentaire": v.commentaire}
-            for v in item.demande.visas.order_by("ordre")
+            {"ordre": v.ordre, "instance": v.instance, "avis": v.avis, "titulaire": titulaire, "date": v.date.isoformat() if v.date else "", "commentaire": v.commentaire}
+            for v, titulaire in chaine_affichee(item.demande, portee)
         ],
     }

@@ -1011,6 +1011,8 @@ class Command(BaseCommand):
             if profil is not None:
                 profil.structure, profil.role, profil.superieur = entites[code], role, drh
                 profil.save(update_fields=["structure", "role", "superieur"])
+        # Les autres comptes de démonstration sont rattachés au DRH : une demande a toujours un N+1.
+        Profil.objects.filter(superieur__isnull=True).exclude(user=drh).exclude(role="Ministre").update(superieur=drh)
 
         ExerciceDotation.objects.create(
             annee=2026,

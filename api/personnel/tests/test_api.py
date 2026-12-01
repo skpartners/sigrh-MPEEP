@@ -1298,9 +1298,9 @@ def test_configurer_un_circuit_et_l_attribuer(api):
     )
     assert depot.status_code == 201
     demande = next(item for item in depot.json()["demandes"] if item["nature"].startswith("Congé de maternité"))
-    assert demande["etape"] == "Étape 2 : Directeur"
-    assert [visa["instance"] for visa in demande["visas"]] == ["Requête déposée", "Directeur"]
-    assert demande["visas"][1]["fonction"] == "Visa unique"
+    assert demande["etape"] == "Étape 2 : Supérieur hiérarchique"
+    assert [visa["instance"] for visa in demande["visas"]] == ["Requête déposée", "Supérieur hiérarchique"]
+    assert demande["visas"][1]["titulaire"] == "Kouamé N'Dri"
 
     annuel = api.post(
         "/api/v1/agents/340188P/conges/demande/",
@@ -3066,6 +3066,50 @@ def test_demande_acte_parcours_complet(api):
     assert api.post(f"/api/v1/demandes-actes/{ref2}/decision/", {"sens": "valider"}, format="json", **drh).status_code == 403
 
 
+def test_chaine_de_validation_ne_montre_que_les_personnes_concernees(api):
+    """Chaque étape nomme qui vise ; une étape que personne ne peut viser est passée et disparaît, sauf la dernière."""
+    from django.contrib.auth.models import User
+    from django.utils import timezone
+
+    from personnel.demande_acte import AUCUN_VALIDEUR, SANS_OBJET, chaine_affichee, passer_etapes_sans_valideur
+    from personnel.models import Agent, Demande, VisaDemande
+
+    drh = User.objects.get(username="DRH-2018-044")
+    agent = Agent.objects.exclude(matricule="DRH-2018-044").first()
+    aujourd_hui = timezone.localdate()
+
+    def demande_avec(*instances: str) -> Demande:
+        demande = Demande.objects.create(
+            reference=f"TEST-CHAINE-{Demande.objects.count()}", agent=agent, nature="Attestation", etape=f"Étape 2 : {instances[0]}",
+            responsable="Avis attendu", echeance="", depose_le=aujourd_hui, categorie="acte",
+        )
+        VisaDemande.objects.create(demande=demande, ordre=1, instance="Requête déposée", titulaire=agent.nom_complet, avis="Déposée", date=aujourd_hui)
+        for ordre, instance in enumerate(instances, start=2):
+            VisaDemande.objects.create(demande=demande, ordre=ordre, instance=instance, avis="En attente")
+        return demande
+
+    # Une étape à venir que personne ne peut viser n'est pas montrée ; le visa DRH porte le nom du DRH.
+    demande = demande_avec("Visa DRH", "Rôle sans titulaire", "Visa DRH")
+    chaine = [(visa.instance, titulaire) for visa, titulaire in chaine_affichee(demande)]
+    nom_drh = drh.get_full_name() or drh.username
+    assert chaine == [("Requête déposée", agent.nom_complet), ("Visa DRH", nom_drh), ("Visa DRH", nom_drh)]
+
+    # Devenue l'étape en cours, elle est passée : la demande va droit à la suivante.
+    VisaDemande.objects.filter(demande=demande, ordre=2).update(avis="Favorable", titulaire=nom_drh, date=aujourd_hui)
+    passer_etapes_sans_valideur(demande)
+    assert demande.visas.get(ordre=3).avis == SANS_OBJET
+    demande.refresh_from_db()
+    assert demande.etape == "Étape 4 : Visa DRH"
+    assert [visa.ordre for visa, _titulaire in chaine_affichee(demande)] == [1, 2, 4]
+
+    # La dernière étape n'est jamais passée : elle reste, signalée sans valideur.
+    derniere = demande_avec("Visa DRH", "Rôle sans titulaire")
+    VisaDemande.objects.filter(demande=derniere, ordre=2).update(avis="Favorable", date=aujourd_hui)
+    passer_etapes_sans_valideur(derniere)
+    assert derniere.visas.get(ordre=3).avis == "En attente"
+    assert chaine_affichee(derniere)[-1][1] == AUCUN_VALIDEUR
+
+
 def test_permission_delivree_inscrite_aux_absences_et_quota(api):
     from datetime import date, timedelta
 
@@ -3173,7 +3217,7 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
     types = api.get("/api/v1/demandes-actes/", **agent).json()["types"]
     assert [item["libelle"] for item in types][:2] == ["Attestation de travail", "Attestation de présence au poste"]
     configuration = api.get("/api/v1/circuits/configuration/", **drh).json()
-    assert len(configuration["elements"]["actes"]) == 6
+    assert len(configuration["elements"]["actes"]) == 7
 
     # Un nouvel acte se crée dans la configuration ; il apparaît aussitôt dans le choix de l'agent.
     cree = api.post("/api/v1/circuits/actes/", {"libelle": "Certificat de scolarité", "destinataire": True, "justificatif": "Joindre le livret"}, format="json", **drh)
@@ -3189,7 +3233,7 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
     # Sans circuit attribué : circuit par défaut (chef de service, DRH, délivrance).
     defaut = api.post(depot, {"type": acte["code"], "motif": "Inscription"}, format="json", **agent).json()
     visas = next(item for item in defaut["demandes"] if item["type_acte"] == acte["code"])["visas"]
-    assert [visa["instance"] for visa in visas] == ["Requête déposée", "Visa du chef de service", "Visa DRH", "Acte délivré"]
+    assert [visa["instance"] for visa in visas] == ["Requête déposée", "Supérieur hiérarchique", "Visa DRH", "Acte délivré"]
 
     # Attribué à un circuit configuré : une seule étape, tenue par le Directeur.
     circuit = api.post(
@@ -3204,8 +3248,8 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
 
     court = api.post(depot, {"type": "attestation-travail", "motif": "Visa"}, format="json", **agent).json()
     demande = next(item for item in court["demandes"] if item["type_acte"] == "attestation-travail")
-    assert [visa["instance"] for visa in demande["visas"]] == ["Requête déposée", "Directeur", "Acte délivré"]
-    assert demande["etape"].startswith("Étape 2 : Directeur")
+    assert [visa["instance"] for visa in demande["visas"]] == ["Requête déposée", "Supérieur hiérarchique", "Acte délivré"]
+    assert demande["etape"].startswith("Étape 2 : Supérieur hiérarchique")
     decision = api.post(f"/api/v1/demandes-actes/{demande['reference']}/decision/", {"sens": "valider"}, format="json", **drh)
     assert decision.status_code == 200
     assert api.get(f"/api/v1/demandes-actes/{demande['reference']}/document/", **agent).status_code == 409
@@ -3308,8 +3352,8 @@ def test_conges_et_absences_configurables_et_demandables_par_l_agent(api):
     reponse = api.post(depot, {"type": absence["code"], **periode}, format="json", **agent)
     assert reponse.status_code == 201
     demande = next(item for item in reponse.json()["demandes"] if item["nature"].startswith("Absence pour concours professionnel"))
-    assert demande["etape"].startswith("Étape 2 : Directeur")
-    assert [visa["instance"] for visa in demande["visas"]][:2] == ["Requête déposée", "Directeur"]
+    assert demande["etape"].startswith("Étape 2 : Supérieur hiérarchique")
+    assert [visa["instance"] for visa in demande["visas"]][:2] == ["Requête déposée", "Supérieur hiérarchique"]
     assert api.post(depot, {"type": "inconnu", **periode}, format="json", **agent).status_code == 400
 
     # Une absence en cours ne se retire pas à la légère : sans demande de congé liée, elle se retire.
@@ -3339,7 +3383,7 @@ def test_sous_rubrique_de_conge_suit_le_circuit_de_sa_rubrique(api):
     )
     assert reponse.status_code == 201
     demande = next(item for item in reponse.json()["demandes"] if item["nature"].startswith("Congé de maladie de courte durée"))
-    assert [visa["instance"] for visa in demande["visas"]][:2] == ["Requête déposée", "Directeur"]
+    assert [visa["instance"] for visa in demande["visas"]][:2] == ["Requête déposée", "Supérieur hiérarchique"]
 
 
 def test_parcours_academique_plusieurs_diplomes(api, tmp_path, settings):
@@ -3605,8 +3649,9 @@ def test_mutation_demandee_par_la_hierarchie_notifie_l_agent(api):
     assert depot.status_code == 201
     mutation = depot.json()
     assert mutation["pour_un_autre"] is True
-    # La hiérarchie qui dépose a déjà donné ses visas ; l'agent est prévenu dès le dépôt.
-    assert mutation["visas"][1]["avis"] == "Favorable"
+    # La demande part au N+1 de l'agent ; l'agent est prévenu dès le dépôt.
+    assert mutation["visas"][1]["avis"] == "En attente"
+    assert mutation["visas"][1]["instance"] == "Supérieur hiérarchique"
     assert Notification.objects.filter(destinataire__username="340188P", titre="Demande de mutation vous concernant").exists()
 
     # Un refus clôt la demande, avec un motif, et prévient l'agent comme le demandeur.
@@ -4339,9 +4384,9 @@ def test_le_circuit_configure_gouverne_chaque_visa_et_solde_le_registre(api):
     demande = next(item for item in depot.json()["demandes"] if item["nature"].startswith("Absence à deux visas"))
     reference = demande["reference"]
     decision = f"/api/v1/demandes-actes/{reference}/decision/"
-    assert [visa["instance"] for visa in demande["visas"]][1:3] == ["Chef de service", "Directeur"]
+    assert [visa["instance"] for visa in demande["visas"]][1:3] == ["Supérieur hiérarchique", "Directeur"]
 
-    # Chaque visa revient au rôle de son étape, dans l'ordre configuré.
+    # Le premier visa revient au N+1 rattaché ; le suivant, au rôle de l'étape.
     assert api.post(decision, {"sens": "valider"}, format="json", **drh).status_code == 403
     registre = Absence.objects.get(demande__reference=reference)
     assert api.post(f"/api/v1/absences/{registre.pk}/decision/", {"sens": "valider", "motif": "Raccourci"}, format="json", **drh).status_code == 409
@@ -4460,34 +4505,45 @@ def test_garde_des_rubriques_carrieres_besoins_et_dotation(api):
         assert api.get(route, **drh).status_code == 200, route
 
 
-def test_un_chef_ne_vise_pas_sa_propre_demande(api):
-    """Le demandeur qui tient déjà le rôle d'une étape la saute : sa demande part chez son vrai supérieur."""
+def test_la_demande_part_au_superieur_rattache(api):
+    """La demande est adressée au N+1 du compte. Sans rattachement, elle ne part pas et le manque est signalé."""
     from datetime import date, timedelta
 
-    from personnel.models import Profil
+    from django.contrib.auth.models import User
 
-    Profil.objects.filter(user__username="394812H").update(role="Chef de service")
-    chef = _jeton(api, "394812H")
+    from personnel.models import Notification, Profil
 
-    acte = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **chef)
+    Profil.objects.filter(user__username="394812H").update(superieur=None)
+    agent = _jeton(api, "394812H")
+    sans = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent)
+    assert sans.status_code == 400
+    assert "supérieur hiérarchique" in sans.json()["detail"]
+    assert Notification.objects.filter(titre="Agent sans supérieur hiérarchique", message__contains="394812H", lue=False).exists()
+
+    n1 = User.objects.get(username="349812K")
+    Profil.objects.filter(user__username="394812H").update(role="Chef de service", superieur=n1)
+    acte = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent)
     assert acte.status_code == 201
-    demande = next(item for item in acte.json()["demandes"] if item["categorie"] == "acte")
-    assert [visa["avis"] for visa in demande["visas"]] == ["Déposée", "Favorable", "En attente", "En attente"]
-    assert demande["etape"].startswith("Étape 3") and "DRH" in demande["etape"]
+    demande = next(item for item in acte.json()["demandes"] if item["categorie"] == "acte" and item["motif"] == "Dossier de visa")
+    assert demande["etape"] == "Étape 2 : Supérieur hiérarchique"
+    assert demande["visas"][1]["avis"] == "En attente"
+    assert demande["visas"][1]["titulaire"] == n1.get_full_name()
+    assert demande["responsable"] == n1.get_full_name()
+
+    drh = _jeton(api, "DRH-2018-044")
+    chef = _jeton(api, "349812K")
+    decision = f"/api/v1/demandes-actes/{demande['reference']}/decision/"
+    assert api.post(decision, {"sens": "valider"}, format="json", **drh).status_code == 403
+    assert api.post(decision, {"sens": "valider"}, format="json", **agent).status_code == 403
+    assert api.post(decision, {"sens": "valider"}, format="json", **chef).status_code == 200
 
     debut = date.today() + timedelta(days=10)
     conge = api.post(
         "/api/v1/agents/394812H/conges/demande/",
         {"type": "convenance-personnelle", "debut": debut.isoformat(), "fin": (debut + timedelta(days=3)).isoformat()},
-        format="json", **chef,
+        format="json", **agent,
     )
     assert conge.status_code == 201
-    demande = next(item for item in conge.json()["demandes"] if item["categorie"] == "conge" and item["visas"][1]["avis"] == "Favorable")
-    assert [visa["avis"] for visa in demande["visas"]][:4] == ["Déposée", "Favorable", "En attente", "En attente"]
-    assert "sous-direction" in demande["etape"]
-
-    # Un simple agent, lui, passe par toutes les étapes.
-    Profil.objects.filter(user__username="394812H").update(role="Agent")
-    simple = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Autre dossier"}, format="json", **chef)
-    derniere = [item for item in simple.json()["demandes"] if item["categorie"] == "acte"][-1]
-    assert [visa["avis"] for visa in derniere["visas"]].count("En attente") >= 2 and derniere["etape"].startswith("Étape 2")
+    demande_conge = next(item for item in conge.json()["demandes"] if item["categorie"] == "conge")
+    assert demande_conge["etape"] == "Étape 2 : Supérieur hiérarchique"
+    assert demande_conge["visas"][1]["titulaire"] == n1.get_full_name()

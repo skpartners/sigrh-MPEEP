@@ -93,7 +93,8 @@ export function FilVisas({ visas, enCours, libelle, ordreActuel, modele = false,
                   className={`fil-noeud relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 font-label-md text-label-md font-bold ${couleurs.noeud} ${etat === "actuel" ? "fil-actuel" : ""}`}
                   aria-hidden="true"
                 >
-                  {etat === "ok" ? <Coche /> : etat === "refus" ? <Croix /> : visa.ordre}
+                  {/* Le rang affiché, pas l'ordre en base : une étape passée (sans valideur) ne laisse pas de trou. */}
+                  {etat === "ok" ? <Coche /> : etat === "refus" ? <Croix /> : rang + 1}
                 </span>
                 {dernier ? null : (
                   <span className="mt-1 h-full min-h-6 w-0.5 flex-1 overflow-hidden rounded-full bg-surface-container-high lg:mx-2 lg:mt-0 lg:h-0.5 lg:min-h-0 lg:w-auto" aria-hidden="true">

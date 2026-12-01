@@ -19,7 +19,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .demande_acte import CLOTURE_OK, LIVRAISON, SANS_VISA, A_SIGNER
+from .demande_acte import CLOTURE_OK, LIVRAISON, SANS_VISA, A_SIGNER, lien_profil
 from .models import Demande, Notification, TypeConge, VisaDemande
 from .roles import ROLE_SECRETAIRE
 from .utilisateurs import perimetre_matricules
@@ -111,10 +111,13 @@ def _conge(demande: Demande, types: list[TypeConge] | None = None) -> dict:
     }
 
 
-def _ligne(demande: Demande, administrateur: bool = False, types: list[TypeConge] | None = None) -> dict:
-    visas = list(demande.visas.all())
+def _ligne(demande: Demande, administrateur: bool = False, types: list[TypeConge] | None = None, portee=None) -> dict:
+    from .demande_acte import chaine_affichee
+
+    # La chaîne de validation : les personnes concernées, nommées, sans les étapes passées.
+    chaine = chaine_affichee(demande, portee)
     etat = statut(demande)
-    validations = [visa for visa in visas if visa.ordre > 1 and visa.instance not in SANS_VISA]
+    validations = [visa for visa, _titulaire in chaine if visa.ordre > 1 and visa.instance not in SANS_VISA]
     ligne = {
         "reference": demande.reference,
         "categorie": demande.categorie,
@@ -130,8 +133,8 @@ def _ligne(demande: Demande, administrateur: bool = False, types: list[TypeConge
         "fait": sum(1 for visa in validations if visa.avis == "Favorable"),
         "total": len(validations),
         "visas": [
-            {"ordre": visa.ordre, "instance": visa.instance, "titulaire": visa.titulaire, "avis": visa.avis, "date": visa.date.isoformat() if visa.date else ""}
-            for visa in visas
+            {"ordre": visa.ordre, "instance": visa.instance, "titulaire": titulaire, "avis": visa.avis, "date": visa.date.isoformat() if visa.date else ""}
+            for visa, titulaire in chaine
         ],
         "signe_le": demande.signe_le.isoformat() if demande.signe_le else "",
         "signe_par": demande.signe_par,
@@ -156,7 +159,10 @@ def liste(request):
         demandes = demandes.filter(agent__matricule__in=perimetre)
     administrateur = bool(request.user.profil.administrateur)
     types = list(TypeConge.objects.all())
-    return Response({"demandes": [_ligne(demande, administrateur, types) for demande in demandes.order_by("-depose_le", "-id")[:500]]})
+    from .demande_acte import PorteeValideurs
+
+    portee = PorteeValideurs()  # les valideurs et leurs périmètres, lus une fois pour toute la liste
+    return Response({"demandes": [_ligne(demande, administrateur, types, portee) for demande in demandes.order_by("-depose_le", "-id")[:500]]})
 
 
 def _reponse_fichier(demande: Demande) -> FileResponse:
@@ -218,7 +224,7 @@ def verser_signe(request, reference: str):
         Notification.objects.create(
             destinataire=compte, categorie="demande", titre="Votre document signé est disponible",
             message=f"{demande.nature} : passez prendre l'original auprès du secrétariat."[:280],
-            lien="/app/agents?onglet=demandes", creee_le=timezone.now(),
+            lien=lien_profil(demande), creee_le=timezone.now(),
         )
     demande = Demande.objects.select_related("agent").prefetch_related("visas").get(pk=demande.pk)
     return Response(_ligne(demande, bool(request.user.profil.administrateur)))
