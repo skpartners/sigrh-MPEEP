@@ -78,6 +78,7 @@ export function SituationScreen() {
       activite: "personnel-en-activite",
       detachement: "personnel-en-detachement",
       disponibilite: "personnel-en-disponibilite",
+      hors: "personnel-hors-cadre",
     };
     const jour = new Date();
     const date = `${jour.getFullYear()}-${String(jour.getMonth() + 1).padStart(2, "0")}-${String(jour.getDate()).padStart(2, "0")}`;
