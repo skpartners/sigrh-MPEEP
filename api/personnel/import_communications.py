@@ -14,7 +14,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .taches import en_arriere_plan
-from .communication import ETAPE_DRH, NATURES, PERIMETRES, URGENCES
+from .communication import ETAPE_DRH, NATURES, URGENCES
+from .communication import PERIMETRES_FIXES as PERIMETRES  # une structure se choisit en cascade, pas à l'import
 from .communications import _interdit
 from .import_agents import ImportInvalide, _date, _jusqu_a_entete, _lire_feuille, _norm, _texte, _vide, _Valeur
 from .models import Publication

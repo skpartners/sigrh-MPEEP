@@ -62,6 +62,9 @@ type Tableau = {
   natures: CodeLibelle[];
   urgences: CodeLibelle[];
   perimetres: CodeLibelle[];
+  /** Pour le périmètre « structure » : les programmes, et l'arborescence des structures sous eux. */
+  programmes: { id: number; nom: string }[];
+  structures: StructureCible[];
   peut_viser: boolean;
   publications: Publication[];
   visas: Publication[];
@@ -70,7 +73,46 @@ type Tableau = {
   sceau: { dernier: string; certificat: string };
 };
 
-const VIDE = { nature: "note", urgence: "urgent", perimetre: "tous", intitule: "", corps: "", accuse: true, echeance: "" };
+type StructureCible = { id: number; nom: string; niveau: string; niveau_libelle: string; parent: number | null; programme: number };
+
+const VIDE = {
+  nature: "note", urgence: "urgent", perimetre: "tous", intitule: "", corps: "", accuse: true, echeance: "",
+  // Périmètre « structure » : le programme, puis le chemin des structures choisies, de la plus large à la plus précise.
+  programme: "", chemin: [] as number[], responsables: false,
+};
+
+/** Libellés de la liste des destinataires ; « tous » se lit « Tout le personnel ». */
+const LIBELLE_PERIMETRE: Record<string, string> = { tous: "Tout le personnel", structure: "Une structure (programme, direction, sous-direction, service)" };
+
+/**
+ * Les listes en cascade sous le programme : d'abord ses structures de tête (direction générale, direction centrale…),
+ * puis, à chaque choix, les structures qu'elle contient. Une liste laissée sur « Tout … » vise la structure au-dessus.
+ */
+function niveauxCascade(structures: StructureCible[], programme: string, chemin: number[]) {
+  if (!programme) return [];
+  const idsProgramme = new Set(structures.filter((item) => String(item.programme) === programme).map((item) => item.id));
+  const racines = structures.filter((item) => String(item.programme) === programme && (item.parent === null || !idsProgramme.has(item.parent)));
+  const niveaux: { options: StructureCible[]; parent: StructureCible | null; valeur: number | null }[] = [];
+  let options = racines;
+  let parent: StructureCible | null = null;
+  for (let rang = 0; options.length > 0; rang += 1) {
+    const valeur = chemin[rang] ?? null;
+    niveaux.push({ options, parent, valeur });
+    if (valeur === null) break;
+    parent = structures.find((item) => item.id === valeur) ?? null;
+    options = structures.filter((item) => item.parent === valeur);
+  }
+  return niveaux;
+}
+
+function ordrePerimetre(code: string): number {
+  return ["tous", "structure", "cadres", "drh"].indexOf(code) >>> 0;
+}
+
+function libelleNiveau(options: StructureCible[]): string {
+  const niveaux = new Set(options.map((item) => item.niveau_libelle));
+  return niveaux.size === 1 ? [...niveaux][0] : "Structure";
+}
 
 export function CommunicationScreen() {
   const client = useQueryClient();
@@ -88,6 +130,8 @@ export function CommunicationScreen() {
   const [cloture, setCloture] = useState("");
   const [choix, setChoix] = useState(["", ""]);
   const data = page.data;
+  // Une structure destinataire se choisit au moins jusqu'au programme.
+  const cibleIncomplete = saisie.perimetre === "structure" && !saisie.programme;
 
   const liste = useMemo(() => {
     const terme = recherche.trim().toLowerCase();
@@ -113,6 +157,11 @@ export function CommunicationScreen() {
     form.set("nature", saisie.nature);
     form.set("urgence", saisie.urgence);
     form.set("perimetre", saisie.perimetre);
+    if (saisie.perimetre === "structure") {
+      form.set("cible_pole", saisie.programme);
+      if (saisie.chemin.length) form.set("cible_structure", String(saisie.chemin[saisie.chemin.length - 1]));
+      form.set("responsables_seulement", saisie.responsables ? "true" : "false");
+    }
     form.set("intitule", saisie.intitule);
     form.set("corps", saisie.corps);
     form.set("accuse", saisie.accuse ? "true" : "false");
@@ -373,7 +422,7 @@ export function CommunicationScreen() {
           titre="Rédiger une communication"
           sousTitre="Elle reste invisible tant que le DRH ne l'a pas visée."
           icone="edit_note"
-          taille="lg"
+          taille="2xl"
           onClose={() => { if (!creer.isPending) setCompose(false); }}
           onSubmit={() => creer.mutate(true)}
           enCours={creer.isPending}
@@ -381,8 +430,8 @@ export function CommunicationScreen() {
           pied={(
             <>
               <button type="button" className={BOUTON_SECONDAIRE} disabled={creer.isPending} onClick={() => setCompose(false)}>Annuler</button>
-              <button type="button" className={BOUTON_SECONDAIRE} disabled={creer.isPending} onClick={() => creer.mutate(false)}>Enregistrer en brouillon</button>
-              <button type="submit" className={BOUTON_PRIMAIRE} disabled={creer.isPending}>Soumettre au visa du DRH</button>
+              <button type="button" className={BOUTON_SECONDAIRE} disabled={creer.isPending || cibleIncomplete} onClick={() => creer.mutate(false)}>Enregistrer en brouillon</button>
+              <button type="submit" className={BOUTON_PRIMAIRE} disabled={creer.isPending || cibleIncomplete}>Soumettre au visa du DRH</button>
             </>
           )}
         >
@@ -408,10 +457,49 @@ export function CommunicationScreen() {
             </label>
             <Champ libelle="Destinataires">
               <Select className={CHAMP} value={saisie.perimetre} onChange={(event) => setSaisie({ ...saisie, perimetre: event.target.value })}>
-                {data.perimetres.map((item) => <option key={item.code} value={item.code}>{item.libelle}</option>)}
+                {/* Tout le personnel, puis la cascade par structure, puis les groupes particuliers. */}
+                {[...data.perimetres].sort((a, b) => ordrePerimetre(a.code) - ordrePerimetre(b.code)).map((item) => (
+                  <option key={item.code} value={item.code}>{LIBELLE_PERIMETRE[item.code] ?? item.libelle}</option>
+                ))}
               </Select>
             </Champ>
           </div>
+          {saisie.perimetre === "structure" ? (
+            <fieldset className="mt-4 rounded-lg border border-hairline bg-surface-container-low p-4">
+              <legend className="px-1 font-label-md text-label-md text-on-surface">Structure destinataire</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Champ libelle="Programme">
+                  <Select className={CHAMP} value={saisie.programme} required onChange={(event) => setSaisie({ ...saisie, programme: event.target.value, chemin: [] })}>
+                    <option value="">Choisir le programme…</option>
+                    {data.programmes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
+                  </Select>
+                </Champ>
+                {niveauxCascade(data.structures, saisie.programme, saisie.chemin).map((niveau, rang) => (
+                  <Champ key={`${rang}-${niveau.parent?.id ?? "programme"}`} libelle={libelleNiveau(niveau.options)}>
+                    <Select
+                      className={CHAMP}
+                      value={niveau.valeur ?? ""}
+                      onChange={(event) => {
+                        const choisi = event.target.value ? Number(event.target.value) : null;
+                        setSaisie({ ...saisie, chemin: choisi === null ? saisie.chemin.slice(0, rang) : [...saisie.chemin.slice(0, rang), choisi] });
+                      }}
+                    >
+                      <option value="">{niveau.parent ? `Tout « ${niveau.parent.nom} »` : "Tout le programme"}</option>
+                      {niveau.options.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}
+                    </Select>
+                  </Champ>
+                ))}
+              </div>
+              <label className="mt-3 flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+                <input type="checkbox" className="mt-0.5" checked={saisie.responsables} onChange={(event) => setSaisie({ ...saisie, responsables: event.target.checked })} />
+                <span>
+                  Responsables seulement
+                  <span className="block text-on-surface-variant">Décochée : tous les agents de la structure choisie et de celles qu’elle contient. Cochée : seulement leurs responsables (directeurs, sous-directeurs, chefs de service, intérimaires compris).</span>
+                </span>
+              </label>
+              {!saisie.programme ? <p className="mt-2 font-body-sm text-body-sm text-error">Choisissez au moins le programme.</p> : null}
+            </fieldset>
+          ) : null}
           <label className="mt-4 flex flex-col gap-1 font-label-md text-label-md text-on-surface">
             Corps du texte
             <textarea className={`${CHAMP} h-28 py-2`} required value={saisie.corps} onChange={(event) => setSaisie({ ...saisie, corps: event.target.value })} />

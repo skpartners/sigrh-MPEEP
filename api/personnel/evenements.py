@@ -10,18 +10,21 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .communication import NATURES, URGENCES, _destinataires, _quand
+from .communication import NATURES, URGENCES, _quand, destinataires_de
 from .models import Agent, LecturePublication, Notification, Publication
 
 P = Publication.Perimetre
 
 
-def _visible_pour(user, publication: Publication) -> bool:
+def _visible_pour(user, publication: Publication, memo: dict | None = None) -> bool:
     """Une publication diffusée se lit si le périmètre visé comprend le compte."""
     if publication.statut != Publication.Statut.DIFFUSE:
         return False
     if publication.perimetre == P.TOUS:
         return True
+    if publication.perimetre == P.STRUCTURE:
+        # Une structure choisie en cascade : ses agents, ou seulement ses responsables.
+        return user.username in destinataires_de(publication, memo=memo)
     profil = getattr(user, "profil", None)
     if publication.perimetre == P.CADRES:
         agent = Agent.objects.filter(matricule=user.username).only("categorie").first()
@@ -31,7 +34,8 @@ def _visible_pour(user, publication: Publication) -> bool:
 
 def _publications(user) -> list[Publication]:
     diffusees = Publication.objects.filter(statut=Publication.Statut.DIFFUSE).order_by("-publiee_le", "-id")[:200]
-    return [item for item in diffusees if _visible_pour(user, item)]
+    memo: dict = {}  # destinataires de chaque structure visée, calculés une fois
+    return [item for item in diffusees if _visible_pour(user, item, memo)]
 
 
 def _ligne(publication: Publication, lues: set[int]) -> dict:
@@ -93,7 +97,7 @@ def lien_evenement(publication: Publication) -> str:
 
 def prevenir_destinataires(publication: Publication, auteur=None) -> int:
     """À la diffusion, chaque destinataire reçoit une notification qui l'amène sur l'onglet Événements de son profil."""
-    visees = _destinataires()[publication.perimetre]
+    visees = destinataires_de(publication)
     comptes = User.objects.filter(is_active=True, username__in=visees, profil__isnull=False)
     if auteur is not None:
         comptes = comptes.exclude(pk=auteur.pk)

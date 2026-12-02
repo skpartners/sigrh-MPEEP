@@ -3066,6 +3066,58 @@ def test_demande_acte_parcours_complet(api):
     assert api.post(f"/api/v1/demandes-actes/{ref2}/decision/", {"sens": "valider"}, format="json", **drh).status_code == 403
 
 
+def test_communication_vers_une_structure_choisie_en_cascade(api):
+    """Destinataires « une structure » : ses agents (et ceux des structures qu'elle contient), ou ses seuls responsables."""
+    from django.contrib.auth.models import User
+
+    from personnel.communication import destinataires_structure, structures_ciblees
+    from personnel.models import EntiteTutelle, Publication
+    from personnel.rattachement import matricules_des_structures
+
+    auth = _auth(api)
+    tableau = api.get("/api/v1/communication/", **auth).json()
+    assert tableau["programmes"] and tableau["structures"]
+    assert "structure" in {item["code"] for item in tableau["perimetres"]}
+
+    # Une structure qui compte des agents.
+    structure = next(
+        item for item in EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE)
+        if matricules_des_structures(structures_ciblees(None, item.id))
+    )
+    agents = matricules_des_structures(structures_ciblees(None, structure.id))
+    base = {"nature": "note", "urgence": "urgent", "intitule": "Réunion de service", "corps": "Ordre du jour joint.", "perimetre": "structure"}
+
+    cree = api.post("/api/v1/communication/", {**base, "cible_structure": structure.id}, format="json", **auth)
+    assert cree.status_code == 201, cree.content
+    assert cree.json()["perimetre_libelle"] == structure.nom and cree.json()["cible"] == len(agents)
+    publication = Publication.objects.get(pk=cree.json()["id"])
+    assert publication.cible_pole_id == structure.pole_id  # le programme de la structure fait foi
+
+    responsables = api.post("/api/v1/communication/", {**base, "cible_structure": structure.id, "responsables_seulement": "true"}, format="json", **auth)
+    assert responsables.status_code == 201
+    assert responsables.json()["perimetre_libelle"].endswith("responsables seulement")
+    assert responsables.json()["cible"] == len(destinataires_structure(structure.pole_id, structure.id, True))
+
+    # Tout un programme, sans structure plus précise.
+    programme = api.post("/api/v1/communication/", {**base, "cible_pole": structure.pole_id}, format="json", **auth)
+    assert programme.status_code == 201 and programme.json()["perimetre_libelle"] == f"Programme {structure.pole.nom}"
+    assert programme.json()["cible"] >= len(agents)
+
+    # Sans programme ni structure, la saisie est refusée.
+    assert api.post("/api/v1/communication/", base, format="json", **auth).status_code == 400
+
+    # Diffusée, elle n'apparaît dans les événements que des agents de la structure.
+    Publication.objects.filter(pk=publication.pk).update(statut=Publication.Statut.DIFFUSE)
+    dedans = User.objects.filter(username__in=agents, is_active=True).exclude(username="DRH-2018-044").first()
+    dehors = User.objects.filter(is_active=True, profil__isnull=False).exclude(username__in=agents).exclude(profil__administrateur=True).first()
+    if dedans is not None:
+        vus = {item["id"] for item in api.get("/api/v1/evenements/", **_connexion(api, dedans.username)).json()["evenements"]}
+        assert publication.pk in vus
+    if dehors is not None:
+        vus = {item["id"] for item in api.get("/api/v1/evenements/", **_connexion(api, dehors.username)).json()["evenements"]}
+        assert publication.pk not in vus
+
+
 def test_chaine_de_validation_ne_montre_que_les_personnes_concernees(api):
     """Chaque étape nomme qui vise ; une étape que personne ne peut viser est passée et disparaît, sauf la dernière."""
     from django.contrib.auth.models import User

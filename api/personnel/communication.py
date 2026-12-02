@@ -23,6 +23,8 @@ NATURES = {item.value: item.label for item in Publication.Nature}
 URGENCES = {item.value: item.label for item in Publication.Urgence}
 STATUTS = {item.value: item.label for item in Publication.Statut}
 PERIMETRES = {item.value: item.label for item in Publication.Perimetre}
+# Groupes fixes : tout le reste des périmètres. « Une structure » se choisit en cascade et ne s'importe pas.
+PERIMETRES_FIXES = {code: libelle for code, libelle in PERIMETRES.items() if code != Publication.Perimetre.STRUCTURE}
 
 
 def semer():
@@ -278,7 +280,7 @@ def _ouvrir_sondage(user, question: str, cloture, options: list[str]) -> Consult
 
 
 def _destinataires() -> dict[str, set[str]]:
-    """Matricules ou identifiants des personnes visées par chaque périmètre."""
+    """Matricules ou identifiants des personnes visées par chaque groupe fixe (tous, cadres, gestionnaires RH)."""
     tous = set(Agent.objects.values_list("matricule", flat=True))
     cadres = set(Agent.objects.filter(categorie__istartswith="A").values_list("matricule", flat=True)) or tous
     drh = set(User.objects.filter(profil__fonction__icontains="ressource").values_list("username", flat=True)) or tous
@@ -289,15 +291,75 @@ def _destinataires() -> dict[str, set[str]]:
     }
 
 
+def structures_ciblees(pole_id: int | None, structure_id: int | None) -> set[int]:
+    """La structure choisie et tout ce qu'elle contient ; sans structure, toutes celles du programme."""
+    from .models import EntiteTutelle
+    from .rattachement import structures_sous
+
+    if structure_id:
+        racines = list(EntiteTutelle.objects.filter(pk=structure_id))
+    elif pole_id:
+        racines = list(EntiteTutelle.objects.filter(pole_id=pole_id).exclude(niveau=EntiteTutelle.Niveau.MINISTERE))
+    else:
+        racines = []
+    return structures_sous(racines) if racines else set()
+
+
+def destinataires_structure(pole_id: int | None, structure_id: int | None, responsables: bool) -> set[str]:
+    """Les agents rattachés aux structures visées, ou seulement leurs responsables (titulaires ou intérimaires)."""
+    from django.db.models import Q
+
+    from .rattachement import matricules_des_structures
+    from .roles import ROLES_SIMPLES
+
+    ids = structures_ciblees(pole_id, structure_id)
+    if not ids:
+        return set()
+    if responsables:
+        comptes = User.objects.filter(is_active=True, profil__isnull=False).exclude(profil__role__in=ROLES_SIMPLES)
+        return set(comptes.filter(Q(profil__structure_id__in=ids) | Q(profil__interim_id__in=ids)).values_list("username", flat=True))
+    return matricules_des_structures(ids)
+
+
+def destinataires_de(publication: Publication, groupes: dict[str, set[str]] | None = None, memo: dict | None = None) -> set[str]:
+    """Les personnes que vise une publication : un groupe fixe, ou une structure choisie en cascade.
+    `groupes` (le résultat de `_destinataires`) et `memo` évitent de tout recalculer pour une liste de publications."""
+    if publication.perimetre != Publication.Perimetre.STRUCTURE:
+        return (groupes if groupes is not None else _destinataires())[publication.perimetre]
+    cle = (publication.cible_pole_id, publication.cible_structure_id, publication.responsables_seulement)
+    if memo is not None and cle in memo:
+        return memo[cle]
+    visees = destinataires_structure(*cle)
+    if memo is not None:
+        memo[cle] = visees
+    return visees
+
+
+def _libelle_cible(pole, structure, responsables: bool) -> str:
+    """Le libellé affiché du périmètre « structure » : la structure la plus précise (ou le programme)."""
+    nom = structure.nom if structure is not None else f"Programme {pole.nom}"
+    return f"{nom} · responsables seulement" if responsables else nom
+
+
+def _arborescence() -> dict:
+    """Programmes et structures, pour les listes en cascade de la fenêtre de rédaction."""
+    from .models import EntiteTutelle, PoleMinisteriel
+
+    structures = EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE).order_by("nom")
+    return {
+        "programmes": [{"id": pole.id, "nom": pole.nom} for pole in PoleMinisteriel.objects.order_by("nom")],
+        "structures": [
+            {"id": item.id, "nom": item.nom, "niveau": item.niveau, "niveau_libelle": item.get_niveau_display(), "parent": item.parent_id, "programme": item.pole_id}
+            for item in structures
+        ],
+    }
+
+
 def _lectures() -> dict[int, set[str]]:
     groupes: dict[int, set[str]] = {}
     for publication_id, username in LecturePublication.objects.values_list("publication_id", "lecteur__username"):
         groupes.setdefault(publication_id, set()).add(username)
     return groupes
-
-
-def _effectif(perimetre: str) -> int:
-    return len(_destinataires()[perimetre])
 
 
 def _quand(moment) -> str:
@@ -307,11 +369,12 @@ def _quand(moment) -> str:
     return local.strftime("%d/%m/%Y à %H:%M")
 
 
-def _ligne(publication: Publication, effectifs: dict[str, int], destinataires: dict[str, set[str]] | None = None, lectures: dict[int, set[str]] | None = None) -> dict:
-    cible = effectifs[publication.perimetre]
+def _ligne(publication: Publication, groupes: dict[str, set[str]] | None = None, lectures: dict[int, set[str]] | None = None, memo: dict | None = None) -> dict:
+    """Une publication et son suivi de lecture. `groupes`, `lectures` et `memo` se partagent pour une liste."""
+    connus = destinataires_de(publication, groupes, memo)
+    cible = len(connus)
     suivie = publication.accuse and publication.statut in {Publication.Statut.DIFFUSE, Publication.Statut.CLOTURE}
     if suivie:
-        connus = (destinataires or _destinataires())[publication.perimetre]
         lus = (lectures if lectures is not None else _lectures()).get(publication.id, set())
         emargements = len(lus & connus)
     else:
@@ -391,13 +454,13 @@ def _non_lues(user):
 def _tableau() -> dict:
     semer()
     publications = list(Publication.objects.all())
-    destinataires = _destinataires()
+    groupes = _destinataires()
     lectures = _lectures()
-    effectifs = {code: len(destinataires[code]) for code in PERIMETRES}
-    lignes = [_ligne(item, effectifs, destinataires, lectures) for item in publications]
+    memo: dict = {}  # destinataires des structures visées, calculés une fois par structure
+    lignes = [_ligne(item, groupes, lectures, memo) for item in publications]
     diffusees = [item for item in lignes if item["statut"] == Publication.Statut.DIFFUSE]
     visas = [item for item in lignes if item["statut"] == Publication.Statut.VISA]
-    agents = effectifs[Publication.Perimetre.TOUS]
+    agents = len(groupes[Publication.Perimetre.TOUS])
     suivies = [item for item in diffusees if item["accuse"]]
     signes = sum(item["emargements"] for item in suivies)
     cibles = sum(item["cible"] for item in suivies) or agents
@@ -430,6 +493,8 @@ def _tableau() -> dict:
         "natures": [{"code": code, "libelle": libelle} for code, libelle in NATURES.items()],
         "urgences": [{"code": code, "libelle": libelle} for code, libelle in URGENCES.items()],
         "perimetres": [{"code": code, "libelle": libelle} for code, libelle in PERIMETRES.items()],
+        # Pour choisir « une structure » en cascade : programme, direction, sous-direction, service.
+        **_arborescence(),
         "statuts": [{"code": code, "libelle": libelle} for code, libelle in STATUTS.items()],
         "publications": diffusees + [item for item in lignes if item["statut"] == Publication.Statut.CLOTURE],
         "visas": visas,
@@ -458,6 +523,9 @@ def _lire(corps: dict) -> dict:
     echeance = corps.get("echeance") or None
     if echeance == "":
         echeance = None
+    cible = _lire_cible(corps) if perimetre == Publication.Perimetre.STRUCTURE else {}
+    if cible is None:
+        return {}
     return {
         "nature": nature,
         "urgence": urgence,
@@ -466,6 +534,31 @@ def _lire(corps: dict) -> dict:
         "corps": texte,
         "accuse": _oui(corps.get("accuse"), True),
         "echeance": echeance,
+        **cible,
+    }
+
+
+def _lire_cible(corps: dict) -> dict | None:
+    """Périmètre « structure » : un programme, et éventuellement la structure la plus précise choisie dessous.
+    Quand une structure est choisie, c'est son programme qui fait foi. None quand rien n'est choisi."""
+    from .models import EntiteTutelle, PoleMinisteriel
+
+    def _id(cle: str) -> int | None:
+        valeur = str(corps.get(cle) or "").strip()
+        return int(valeur) if valeur.isdigit() else None
+
+    pole = PoleMinisteriel.objects.filter(pk=_id("cible_pole") or 0).first()
+    structure = EntiteTutelle.objects.filter(pk=_id("cible_structure") or 0).exclude(niveau=EntiteTutelle.Niveau.MINISTERE).first()
+    if structure is not None:
+        pole = structure.pole
+    if pole is None:
+        return None
+    responsables = _oui(corps.get("responsables_seulement"), False)
+    return {
+        "cible_pole": pole,
+        "cible_structure": structure,
+        "responsables_seulement": responsables,
+        "perimetre_detail": _libelle_cible(pole, structure, responsables)[:200],
     }
 
 
@@ -495,7 +588,7 @@ def tableau(request):
         piece=piece or "",
         **saisie,
     )
-    return Response(_ligne(publication, {code: _effectif(code) for code in PERIMETRES}), status=201)
+    return Response(_ligne(publication), status=201)
 
 
 @api_view(["POST"])
@@ -531,7 +624,7 @@ def rendre_public(request, pk: int):
     publication = get_object_or_404(Publication, pk=pk, statut=Publication.Statut.DIFFUSE)
     publication.publique = not publication.publique
     publication.save(update_fields=["publique"])
-    return Response(_ligne(publication, {code: _effectif(code) for code in PERIMETRES}))
+    return Response(_ligne(publication))
 
 
 @api_view(["POST"])
@@ -541,7 +634,7 @@ def relancer(request, pk: int):
     if refus:
         return refus
     publication = get_object_or_404(Publication, pk=pk, statut=Publication.Statut.DIFFUSE)
-    ligne = _ligne(publication, {code: _effectif(code) for code in PERIMETRES})
+    ligne = _ligne(publication)
     return Response({"detail": f"Relance préparée pour {ligne['en_attente']} destinataire(s) qui n'ont pas encore ouvert la publication.", "en_attente": ligne["en_attente"]})
 
 
@@ -694,7 +787,7 @@ def soumettre(request, pk: int):
     publication.statut = Publication.Statut.VISA
     publication.etape_visa = ETAPE_DRH
     publication.save(update_fields=["statut", "etape_visa"])
-    return Response(_ligne(publication, {code: _effectif(code) for code in PERIMETRES}))
+    return Response(_ligne(publication))
 
 
 @api_view(["GET"])

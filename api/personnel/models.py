@@ -1727,6 +1727,8 @@ class Publication(models.Model):
         TOUS = "tous", "Ensemble des agents du portefeuille"
         CADRES = "cadres", "Cadres dirigeants et hors catégorie"
         DRH = "drh", "Gestionnaires RH des entreprises publiques"
+        # Choisie en cascade : programme, puis direction, sous-direction, service (communication.destinataires_de).
+        STRUCTURE = "structure", "Une structure du ministère"
 
     reference = models.CharField(max_length=48, unique=True)
     nature = models.CharField(max_length=20, choices=Nature.choices)
@@ -1735,6 +1737,10 @@ class Publication(models.Model):
     corps = models.TextField()
     perimetre = models.CharField(max_length=20, choices=Perimetre.choices, default=Perimetre.TOUS)
     perimetre_detail = models.CharField(max_length=200, blank=True)
+    # Périmètre « structure » : le programme choisi, et la structure la plus précise choisie dessous (vide : tout le programme).
+    cible_pole = models.ForeignKey("PoleMinisteriel", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    cible_structure = models.ForeignKey("EntiteTutelle", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    responsables_seulement = models.BooleanField(default=False, help_text="Seuls les responsables de la structure visée la reçoivent.")
     statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.BROUILLON)
     publique = models.BooleanField(default=False, help_text="Visible sur la page d'accueil, sans connexion.")
     accuse = models.BooleanField(default=True)
