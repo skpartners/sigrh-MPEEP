@@ -11,6 +11,7 @@ import { EASE_IN, EASE_OUT, Skeleton, reducedMotion } from "../ui/Motion";
 import { AppChrome } from "./AppChrome";
 import { BoutonExcel } from "./dashboard/Etats";
 import { EtatsPersonnel } from "./dashboard/EtatsPersonnel";
+import { SectionsEquipe } from "./dashboard/SectionsEquipe";
 import { exporterVisas } from "./dashboard/exportsTdb";
 import { Icone } from "../ui/Icone";
 
@@ -24,17 +25,26 @@ const CATEGORIE_ICONE: Record<string, string> = {
   conge: "beach_access",
   formation: "school",
 };
-export function DashboardScreen() {
+/** Où lire le tableau de bord : celui de Mon équipe (périmètre du responsable) ou celui de la GRH (tout le personnel). */
+const SOURCES = {
+  equipe: { cle: ["dashboard"], base: "/api/v1/dashboard/" },
+  grh: { cle: ["dashboard", "grh"], base: "/api/v1/grh/tableau-de-bord/" },
+} as const;
+export type PorteeTableau = keyof typeof SOURCES;
+
+export function DashboardScreen({ portee = "equipe" }: { portee?: PorteeTableau }) {
   const feedback = useFeedback();
+  const source = SOURCES[portee];
+  const equipe = portee === "equipe";
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
-  const tableau = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Dashboard>("/api/v1/dashboard/") });
+  const tableau = useQuery({ queryKey: source.cle, queryFn: () => api<Dashboard>(source.base) });
   const data = tableau.data;
 
   async function exporterPilotage() {
     const exercice = data?.exercice ?? new Date().getFullYear();
     await feedback.run(
       "Préparation du rapport…",
-      () => telecharger("/api/v1/dashboard/rapport/", `rapport-pilotage-${exercice}.pdf`),
+      () => telecharger(`${source.base}rapport/`, `rapport-pilotage-${exercice}.pdf`),
       { success: { title: "Rapport exporté" }, error: "L'export n'a pas abouti" },
     );
   }
@@ -60,6 +70,8 @@ export function DashboardScreen() {
                     </>
                   ) : null}
                   <span>Exercice {data?.exercice ?? new Date().getFullYear()}</span>
+                  <span className="w-1 h-1 rounded-full bg-on-primary/50" aria-hidden="true"></span>
+                  <span>{portee === "grh" ? "Tout le personnel du ministère" : "Mon équipe"}</span>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -72,14 +84,17 @@ export function DashboardScreen() {
                     </span>
                   </p>
                 ) : null}
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm transition-transform duration-150 hover:-translate-y-px active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary"
-                  onClick={() => void exporterPilotage()}
-                >
-                  <Icone nom="picture_as_pdf" className="text-xl" />
-                  Rapport 360
-                </button>
+                {/* Le rapport 360 est un outil de pilotage GRH : il reste au tableau de bord de la GRH. */}
+                {equipe ? null : (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm transition-transform duration-150 hover:-translate-y-px active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary"
+                    onClick={() => void exporterPilotage()}
+                  >
+                    <Icone nom="picture_as_pdf" className="text-xl" />
+                    Rapport 360
+                  </button>
+                )}
               </div>
             </div>
           </header>
@@ -96,9 +111,10 @@ export function DashboardScreen() {
 
           <BandeIndicateurs kpis={data?.kpis} />
 
-          <FileVisas visas={data?.visas} signatureUrl={me.data?.signature_url ?? ""} />
+          {/* Mon équipe : les visas du responsable sont dans « Demandes en attente de validation » ; la file des visas DRH reste à la GRH. */}
+          {equipe ? <SectionsEquipe /> : <FileVisas visas={data?.visas} signatureUrl={me.data?.signature_url ?? ""} />}
 
-          <EtatsPersonnel />
+          <EtatsPersonnel base={`${source.base}etats/`} equipe={equipe} />
 
         </div>
       </div>
@@ -161,6 +177,16 @@ function BandeIndicateurs({ kpis }: { kpis: Kpi[] | undefined }) {
                       <span>{kpi.jauge.droite}</span>
                     </div>
                   </div>
+                ) : null}
+                {kpi.ventilation?.length ? (
+                  <dl className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2 border-t border-hairline pt-3">
+                    {kpi.ventilation.map((part) => (
+                      <div key={part.libelle} className="min-w-0">
+                        <dt className="font-label-sm text-label-sm text-on-surface-variant truncate">{part.libelle}</dt>
+                        <dd className="font-label-lg text-label-lg font-semibold text-on-surface tabular-nums">{part.valeur}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 ) : null}
                 {kpi.detail || kpi.tendance ? (
                   <p className="font-body-sm text-body-sm text-on-surface-variant mt-auto">

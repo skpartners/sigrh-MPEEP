@@ -1,6 +1,6 @@
 import { Chargement } from "../../ui/Chargement";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { dateCourte, nombre } from "../../ui/format";
@@ -40,8 +40,10 @@ type Etats = {
   };
 };
 
-const CARTE = "bg-surface-container-lowest rounded-xl border border-hairline p-6";
-const TITRE_PARTIE = "font-headline-sm text-headline-sm text-on-primary-container bg-primary-container rounded-xl px-5 py-3.5 font-bold flex items-center gap-3 shadow-sm";
+export const CARTE = "bg-surface-container-lowest rounded-xl border border-hairline p-6";
+/** Les noms mènent au dossier GRH, sauf dans Mon équipe : le responsable n'a pas accès au profil de ses agents. */
+const LiensDossiers = createContext(true);
+export const TITRE_PARTIE ="font-headline-sm text-headline-sm text-on-primary-container bg-primary-container rounded-xl px-5 py-3.5 font-bold flex items-center gap-3 shadow-sm";
 const TITRE_ETAT = "font-headline-sm text-headline-sm text-on-surface font-bold";
 
 function personnesDe(agents: Personne[], sexe: "" | "H" | "F" | "A"): Personne[] {
@@ -62,11 +64,14 @@ function Compte({ valeur, actif, libelle, onClick }: { valeur: number; actif: bo
 }
 
 function ListePersonnes({ agents }: { agents: Personne[] }) {
+  const liens = useContext(LiensDossiers);
   return (
     <ul className="my-2 space-y-1.5 rounded-lg bg-surface-container-low px-3 py-2">
       {agents.map((agent) => (
         <li key={agent.matricule} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <Link to={`/app/dossiers/${encodeURIComponent(agent.matricule)}`} className="font-semibold text-primary hover:underline">{agent.nom_complet}</Link>
+          {liens
+            ? <Link to={`/app/dossiers/${encodeURIComponent(agent.matricule)}`} className="font-semibold text-primary hover:underline">{agent.nom_complet}</Link>
+            : <span className="font-semibold text-on-surface">{agent.nom_complet}</span>}
           <span className="text-on-surface-variant">{agent.matricule}</span>
           <span>{agent.sexe}</span>
           <span>{agent.grade}</span>
@@ -139,7 +144,7 @@ function TableauVentile({ lignes, libelle }: { lignes: Ventilation[]; libelle: s
   );
 }
 
-function Etat({ titre, children, className = "" }: { titre: string; children: ReactNode; className?: string }) {
+export function Etat({ titre, children, className = "" }: { titre: string; children: ReactNode; className?: string }) {
   return (
     <section className={`${CARTE} ${className}`}>
       <h3 className={`${TITRE_ETAT} mb-4`}>{titre}</h3>
@@ -149,11 +154,11 @@ function Etat({ titre, children, className = "" }: { titre: string; children: Re
 }
 
 /** Les états du personnel du ministère : caractéristiques socio-démographiques, sorties de carrière et autres états. */
-export function EtatsPersonnel() {
+export function EtatsPersonnel({ base = "/api/v1/dashboard/etats/", equipe = false }: { base?: string; equipe?: boolean }) {
   const [periode, setPeriode] = useState({ debut: "2024", fin: "2030" });
   const requete = useQuery({
-    queryKey: ["dashboard-etats", periode.debut, periode.fin],
-    queryFn: () => api<Etats>(`/api/v1/dashboard/etats/?debut=${periode.debut}&fin=${periode.fin}`),
+    queryKey: ["dashboard-etats", base, periode.debut, periode.fin],
+    queryFn: () => api<Etats>(`${base}?debut=${periode.debut}&fin=${periode.fin}`),
     placeholderData: (precedent) => precedent,
     retry: false,
   });
@@ -161,6 +166,19 @@ export function EtatsPersonnel() {
   if (requete.isError && !d) return <p role="alert" className={`${CARTE} text-error`}>Les états du personnel n'ont pas pu être chargés (vérifiez la période).</p>;
   if (!d) return <div className={CARTE}><Chargement libelle="Chargement des états…" /></div>;
   const s = d.socio_demographie;
+  // Mon équipe : la seule composition de l'équipe ; programmes, sorties et autres états relèvent du pilotage GRH.
+  if (equipe) {
+    return (
+      <LiensDossiers.Provider value={false}>
+        <div className="flex flex-col gap-6">
+          <h2 className={TITRE_PARTIE}><Icone nom="groups" className="text-2xl" />V. Composition de l'équipe</h2>
+          <Etat titre="Effectifs par catégorie"><TableauVentile lignes={s.par_categorie} libelle="Catégorie" /></Etat>
+          <Etat titre="Effectifs par grade"><TableauVentile lignes={s.par_grade} libelle="Grade" /></Etat>
+          <Etat titre="Tranche d'âge des agents"><TableauVentile lignes={s.par_tranche_age} libelle="Tranche d'âge" /></Etat>
+        </div>
+      </LiensDossiers.Provider>
+    );
+  }
   return (
     <div className="flex flex-col gap-6">
       <h2 className={TITRE_PARTIE}><Icone nom="groups" className="text-2xl" />I. Caractéristiques socio-démographiques</h2>

@@ -90,6 +90,7 @@ export function App() {
               <Route path="/app/grh/dotation/*" element={<Navigate to="/app/gpec/recrutement" replace />} />
               <Route path="/app/gpec/recrutement" element={<RequireAuth><DotationScreen /></RequireAuth>} />
               <Route path="/app/grh" element={<RequireAuth><GrhAccueilScreen /></RequireAuth>} />
+              <Route path="/app/grh/tableau-de-bord" element={<RequireAuth key="grh"><DashboardScreen portee="grh" /></RequireAuth>} />
               <Route path="/app/grh/bilan-carriere" element={<RequireAuth><BilanCarriereScreen /></RequireAuth>} />
               <Route path="/app/grh/distinctions" element={<RequireAuth><DistinctionsScreen /></RequireAuth>} />
               <Route path="/app/grh/formation/suivi" element={<RequireAuth><FormationSuiviScreen /></RequireAuth>} />

@@ -1,7 +1,7 @@
 from django.urls import path
 
 from .garde_habilitations import proteger
-from . import absences, adhesion, secretariat, taches, besoins, besoins_fichier, etats_statistiques, dotation_agents, etats_rh, action_sociale, actions, communication, communications, discipline, effectifs, equipe, evenements, fin_carriere, formation, grh, hors_ligne_droits, parcours, positions, import_communications, import_structures, messagerie, parametres, planification, utilisateurs, views
+from . import absences, adhesion, secretariat, taches, besoins, besoins_fichier, etats_statistiques, dotation_agents, etats_rh, tableau_equipe, action_sociale, actions, communication, communications, discipline, effectifs, equipe, evenements, fin_carriere, formation, grh, hors_ligne_droits, parcours, positions, import_communications, import_structures, messagerie, parametres, planification, utilisateurs, views
 
 urlpatterns = [
     path("health/", views.health, name="health"),
@@ -36,7 +36,12 @@ urlpatterns = [
     path("notifications/<int:pk>/lue/", views.notification_lue, name="notification-lue"),
     path("dashboard/rapport/", views.exporter_pilotage, name="dashboard-rapport"),
     path("dashboard/etats/", etats_rh.etats_personnel, name="dashboard-etats"),
+    path("dashboard/equipe/", tableau_equipe.tableau_equipe, name="dashboard-equipe"),
     path("dashboard/", views.dashboard, name="dashboard"),
+    # Le même tableau de bord sur tout le personnel, dans le menu GRH.
+    path("grh/tableau-de-bord/rapport/", views.exporter_pilotage_grh, name="grh-tableau-de-bord-rapport"),
+    path("grh/tableau-de-bord/etats/", etats_rh.etats_personnel_grh, name="grh-tableau-de-bord-etats"),
+    path("grh/tableau-de-bord/", views.dashboard_grh, name="grh-tableau-de-bord"),
     path("statistiques/catalogue/", views.catalogue_statistiques, name="statistiques-catalogue"),
     path("statistiques/cube/", views.cube_statistiques, name="statistiques-cube"),
     path("statistiques/agents/", views.agents_statistiques, name="statistiques-agents"),

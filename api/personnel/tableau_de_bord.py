@@ -1,7 +1,8 @@
 """États du tableau de bord, lus en direct dans les registres.
 
-Effectifs, dotations, absences et congés, mises en formation : chaque état est calculé
-à l'ouverture de l'écran, dans le périmètre de l'utilisateur quand il en a un.
+Effectifs, dotations, absences et congés, mises en formation, visas : chaque état est calculé
+à l'ouverture de l'écran, dans le périmètre de l'utilisateur (`perimetre_tableau_de_bord`).
+Seul l'administrateur voit tout le ministère.
 """
 
 from django.contrib.auth.models import User
@@ -20,7 +21,7 @@ from .models import (
 )
 from .effectifs import _appliquer_plafonds
 from .statistiques_dynamiques import _tranche
-from .utilisateurs import perimetre_matricules
+from .utilisateurs import structures_tableau_de_bord
 
 VIDE = "Non renseigné"
 LIGNES_MAX = 12
@@ -39,7 +40,6 @@ AXES_EFFECTIFS = (
     ("situation", "Situation", "situation"),
     ("tranche_age", "Tranche d'âge", None),
 )
-CATEGORIES_VISA = {"carriere": ("carrière", "carrières"), "conge": ("congé", "congés"), "formation": ("formation", "formations")}
 
 
 def _n(valeur) -> str:
@@ -68,30 +68,50 @@ def _plafonner(lignes: list[dict], champs: tuple[str, ...]) -> list[dict]:
     return [*gardees, autres]
 
 
-def etats(user: User, exercice: int) -> dict:
-    matricules = perimetre_matricules(user)
+def visas_en_attente(matricules: set[str] | None):
+    """La file des visas du tableau de bord : les actes des agents du périmètre (tous, pour l'administrateur)."""
+    visas = VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE)
+    if matricules is not None:
+        visas = visas.filter(agent__matricule__in=matricules)
+    return visas
+
+
+def etats(user: User, exercice: int, matricules: set[str] | None, complet: bool = False) -> dict:
+    """`matricules` : le périmètre de `perimetre_tableau_de_bord`, calculé une fois par l'appelant.
+
+    `complet` : tableau de bord de la GRH, sur tout le ministère.
+    """
     agents = Agent.objects.all()
     if matricules is not None:
         agents = agents.filter(matricule__in=matricules)
     jour = timezone.localdate()
     return {
         "effectifs": _effectifs(agents),
-        "dotations": _dotations(),
+        "dotations": _dotations(structures_tableau_de_bord(user, complet)),
         "absences": _absences(agents, jour, exercice),
         "formation": _formation(agents, jour, exercice),
         "perimetre": matricules is not None,
     }
 
 
-def kpis(user: User, exercice: int, etats_calcules: dict) -> list[dict]:
+def _part(part, total) -> str:
+    return f"{_pct(part, total):.1f} %".replace(".", ",")
+
+
+def kpis(exercice: int, etats_calcules: dict) -> list[dict]:
+    """Les indicateurs clés. La file des visas a sa propre section : pas de carte « Visas en attente »."""
     effectifs = etats_calcules["effectifs"]
     absences = etats_calcules["absences"]
     formation = etats_calcules["formation"]
-    visas = VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE)
-    urgents = visas.filter(urgent=True).count()
-    # L'action sociale ne figure plus au tableau de bord : ses actes restent dans la file, sans ligne à part.
-    categories = visas.filter(categorie__in=CATEGORIES_VISA).order_by().values("categorie").annotate(total=Count("pk")).order_by("-total")
     total = effectifs["total"]
+    # Fonctionnaires et contractuels ; un type d'agent non renseigné n'apparaît que s'il y en a.
+    ventilation = [
+        {"libelle": "Fonctionnaires", "valeur": _n(effectifs["fonctionnaires"])},
+        {"libelle": "Contractuels", "valeur": _n(effectifs["contractuels"])},
+    ]
+    sans_type = total - effectifs["fonctionnaires"] - effectifs["contractuels"]
+    if sans_type > 0:
+        ventilation.append({"libelle": "Type non renseigné", "valeur": _n(sans_type)})
     return [
         {
             "libelle": "Effectif",
@@ -99,29 +119,16 @@ def kpis(user: User, exercice: int, etats_calcules: dict) -> list[dict]:
             "unite": "",
             "icone": "groups",
             "ton": "primary",
-            "badge": f"{_pct(effectifs['femmes'], total):.1f} % de femmes".replace(".", ","),
+            "badge": "",
             "badge_ton": "neutre",
-            "detail": "Dossiers agents de votre périmètre" if etats_calcules["perimetre"] else "Dossiers agents du ministère",
+            "detail": "",
             "tendance": "",
             "jauge": {
                 "pourcentage": _pct(effectifs["femmes"], total),
-                "gauche": f"{_n(effectifs['femmes'])} femmes",
-                "droite": f"{_n(effectifs['hommes'])} hommes",
+                "gauche": f"{_n(effectifs['femmes'])} femmes · {_part(effectifs['femmes'], total)}",
+                "droite": f"{_n(effectifs['hommes'])} hommes · {_part(effectifs['hommes'], total)}",
             },
-        },
-        {
-            "libelle": "Visas en attente",
-            "valeur": _n(visas.count()),
-            "unite": "",
-            "icone": "pending_actions",
-            "ton": "secondary",
-            "badge": f"{urgents} urgent{'s' if urgents > 1 else ''}" if urgents else "",
-            "badge_ton": "alerte" if urgents else "neutre",
-            "detail": "Actes qui attendent votre visa",
-            "tendance": "",
-            "repartition": [
-                f"{item['total']} {CATEGORIES_VISA[item['categorie']][1 if item['total'] > 1 else 0]}" for item in categories[:3]
-            ],
+            "ventilation": ventilation,
         },
         {
             "libelle": "Absents aujourd'hui",
@@ -184,14 +191,23 @@ def _effectifs(agents) -> dict:
             # Toutes les modalités, pour l'export : l'écran n'en montre que les plus fortes.
             "toutes": sorted(regroupees.values(), key=lambda item: (-item["total"], item["libelle"])),
         })
-    return {"total": total, "femmes": femmes, "hommes": total - femmes, "axes": axes}
+    return {
+        "total": total, "femmes": femmes, "hommes": total - femmes, "axes": axes,
+        # Le type d'agent saisi à l'import (« Fonctionnaire » ou « Contractuel »).
+        "fonctionnaires": agents.filter(type_agent__iexact="Fonctionnaire").count(),
+        "contractuels": agents.filter(type_agent__iexact="Contractuel").count(),
+    }
 
 
-def _dotations() -> dict:
-    branches = _appliquer_plafonds(list(BranchePlafond.objects.order_by("ordre", "id")))
+def _dotations(structures: set[int] | None) -> dict:
+    """Plafonds d'emplois et demandes de dotation. Les plafonds sont ceux du ministère : l'administrateur seul les voit ;
+    les autres ne voient que les demandes des structures de leur périmètre (`structures`)."""
+    branches = _appliquer_plafonds(list(BranchePlafond.objects.order_by("ordre", "id"))) if structures is None else []
     effectif = sum(item.effectif for item in branches)
     plafond = sum(item.plafond for item in branches)
     demandes = DemandeDotation.objects.order_by()
+    if structures is not None:
+        demandes = demandes.filter(entite_id__in=structures)
     ouvertes = demandes.exclude(statut__in=[DemandeDotation.Statut.ACTE, DemandeDotation.Statut.REJET])
     statuts = dict(DemandeDotation.Statut.choices)
     natures = dict(DemandeDotation.Nature.choices)

@@ -31,6 +31,8 @@ REGLES: tuple[tuple[tuple[str, ...], str, str | None, tuple[str, ...]], ...] = (
     (("carrieres/absences/", "absences/"), CARRIERES, "Absences", ()),
     (("carrieres/conges/",), CARRIERES, "Congés", ()),
     (("grh/bilan-carriere/",), CARRIERES, "Bilan de carrière", ()),
+    # Le tableau de bord de la GRH couvre tout le personnel : il s'ouvre avec le menu GRH lui-même.
+    (("grh/tableau-de-bord/",), CARRIERES, "Accueil", ()),
     # Le tableau « formation/ » nourrit aussi l'onglet Formation du profil, et la réponse à la collecte est celle de l'agent.
     (("formation/", "grh/formation/"), "Formations", None, ("formation/", "formation/collecte/repondre/")),
     (("grh/programmation/", "besoins/campagne/", "besoins/export/"), "GPEC", None, ()),

@@ -7,6 +7,10 @@ import { destinationModule, domainesDuMenu, moduleAutorise, NAV } from "../navig
 import { PAGE } from "./ui";
 
 const RESUMES: Record<string, { icone: string; resume: string }> = {
+  "Tableau de bord": {
+    icone: "dashboard",
+    resume: "Effectifs, absences, formation, visas en attente et états de tout le personnel du ministère, avec le rapport 360.",
+  },
   "I. Gestion des carrières": {
     icone: "assignment",
     resume: "Parcours fonction Publique, discipline, congés et absences, puis le bilan de la gestion de carrière.",

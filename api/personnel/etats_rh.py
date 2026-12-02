@@ -18,7 +18,7 @@ from .roles import ROLES_SIMPLES
 from .fin_carriere import _anniversaire, age_statutaire
 from .models import Agent, DossierRetraite, EmploiReferentiel, EntiteTutelle, Profil
 from .rattachement import normaliser, structure_de, structures_par_nom
-from .utilisateurs import perimetre_matricules
+from .utilisateurs import perimetre_tableau_de_bord, structures_tableau_de_bord
 
 VIDE = "Non renseigné"
 PERIODE_PAR_DEFAUT = (2024, 2030)
@@ -192,8 +192,9 @@ def _ligne_annee(libelle: str, echeances: list, structures: dict, dossiers: dict
     }
 
 
-def _responsables(visibles: set[str] | None) -> dict:
-    """Les agents qui occupent un poste de responsabilité, structure par structure."""
+def _responsables(visibles: set[str] | None, structures: set[int] | None) -> dict:
+    """Les agents qui occupent un poste de responsabilité, structure par structure ; le total ne compte que les
+    structures du périmètre (`structures`, None pour l'administrateur)."""
     par_structure: dict[int, dict] = {}
     for profil in Profil.objects.select_related("user", "structure__pole", "interim__pole").exclude(role__in=ROLES_SIMPLES):
         if visibles is not None and profil.user.username not in visibles:
@@ -210,7 +211,10 @@ def _responsables(visibles: set[str] | None) -> dict:
             })
     lignes = sorted(par_structure.values(), key=lambda ligne: (ligne["programme"], ligne["structure"]))
     avec = len(lignes)
-    total = EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE).count()
+    entites = EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE)
+    if structures is not None:
+        entites = entites.filter(pk__in=structures)
+    total = entites.count()
     return {"structures": lignes, "structures_total": total, "structures_pourvues": avec, "agents": sum(len(l["responsables"]) for l in lignes)}
 
 
@@ -226,8 +230,10 @@ def _detail(agents: list[Agent], structures: dict, familles: dict) -> list[dict]
     ]
 
 
-def synthese(user, debut: int = PERIODE_PAR_DEFAUT[0], fin: int = PERIODE_PAR_DEFAUT[1]) -> dict:
-    visibles = perimetre_matricules(user)
+def synthese(user, debut: int = PERIODE_PAR_DEFAUT[0], fin: int = PERIODE_PAR_DEFAUT[1], complet: bool = False) -> dict:
+    # Même périmètre que le reste du tableau de bord : seul l'administrateur voit tout le ministère,
+    # sauf sur le tableau de bord de la GRH (`complet`), qui porte sur tout le personnel.
+    visibles = perimetre_tableau_de_bord(user, complet)
     agents = Agent.objects.select_related("organisme")
     if visibles is not None:
         agents = agents.filter(matricule__in=visibles)
@@ -239,14 +245,11 @@ def synthese(user, debut: int = PERIODE_PAR_DEFAUT[0], fin: int = PERIODE_PAR_DE
         "perimetre": visibles is not None,
         "socio_demographie": _socio_demographie(agents, structures, familles, jour),
         "sorties": _sorties(agents, structures, jour, debut, fin),
-        "autres": {"responsables": _responsables(visibles), "detail": _detail(agents, structures, familles)},
+        "autres": {"responsables": _responsables(visibles, structures_tableau_de_bord(user, complet)), "detail": _detail(agents, structures, familles)},
     }
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def etats_personnel(request):
-    """États du personnel pour le tableau de bord ; la période des départs à la retraite se règle par `debut` et `fin`."""
+def _etats(request, complet: bool):
     try:
         debut = int(request.query_params.get("debut") or PERIODE_PAR_DEFAUT[0])
         fin = int(request.query_params.get("fin") or PERIODE_PAR_DEFAUT[1])
@@ -254,4 +257,18 @@ def etats_personnel(request):
         return Response({"detail": "La période est invalide."}, status=400)
     if not 1990 <= debut <= fin <= 2100 or fin - debut > 40:
         return Response({"detail": "La période est invalide : début et fin entre 1990 et 2100, quarante ans au plus."}, status=400)
-    return Response(synthese(request.user, debut, fin))
+    return Response(synthese(request.user, debut, fin, complet))
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def etats_personnel(request):
+    """États du personnel pour le tableau de bord ; la période des départs à la retraite se règle par `debut` et `fin`."""
+    return _etats(request, complet=False)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def etats_personnel_grh(request):
+    """Les mêmes états sur tout le personnel, pour le tableau de bord de la GRH (garde : habilitation GRH)."""
+    return _etats(request, complet=True)

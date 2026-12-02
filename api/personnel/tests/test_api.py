@@ -192,29 +192,234 @@ def test_login_puis_tableau_de_bord(api):
     dashboard = api.get("/api/v1/dashboard/", HTTP_AUTHORIZATION=f"Token {token}")
     assert dashboard.status_code == 200
     payload = dashboard.json()
-    from personnel.models import Absence, Agent
+    from django.contrib.auth.models import User
 
-    effectif = Agent.objects.count()
+    from personnel.models import Absence, Agent, VisaEnAttente
+    from personnel.utilisateurs import perimetre_tableau_de_bord
+
+    # Le DRH lui-même ne voit que son périmètre : seul l'administrateur voit tout le ministère.
+    perimetre = perimetre_tableau_de_bord(User.objects.get(username="DRH-2018-044"))
+    assert perimetre is not None and 0 < len(perimetre) < Agent.objects.count()
+    effectif = Agent.objects.filter(matricule__in=perimetre).count()
     assert payload["kpis"][0]["valeur"] == f"{effectif:_}".replace("_", " ")
+    assert payload["etats"]["perimetre"] is True
     assert payload["etats"]["effectifs"]["total"] == effectif
     assert payload["etats"]["effectifs"]["femmes"] + payload["etats"]["effectifs"]["hommes"] == effectif
     axes = {axe["code"]: axe for axe in payload["etats"]["effectifs"]["axes"]}
     assert {"categorie", "grade", "emploi", "structure"} <= set(axes)
     assert sum(ligne["total"] for ligne in axes["structure"]["lignes"]) == effectif
-    assert payload["etats"]["absences"]["a_decider"] == Absence.objects.filter(decision=Absence.Decision.EN_ATTENTE).count()
+    en_attente = Absence.objects.filter(decision=Absence.Decision.EN_ATTENTE)
+    assert payload["etats"]["absences"]["a_decider"] == en_attente.filter(agent__matricule__in=perimetre).count()
     assert {"dotations", "formation"} <= set(payload["etats"])
+    assert payload["etats"]["dotations"]["branches"] == []  # les plafonds d'emplois du ministère restent à l'administrateur
     assert "charges" not in payload
     libelles = " ".join(kpi["libelle"].lower() for kpi in payload["kpis"])
     assert "sociale" not in libelles and "évaluation" not in libelles
-    assert payload["visas"]
+    assert payload["visas"] and all(visa["agent"]["matricule"] in perimetre for visa in payload["visas"])
+    file_drh = len(payload["visas"])
+    # La file des visas a sa section : plus de carte « Visas en attente ».
+    assert "visas en attente" not in libelles
+    # La carte Effectif donne la part des femmes et des hommes, et la déclinaison fonctionnaires / contractuels.
+    carte = payload["kpis"][0]
+    assert carte["detail"] == "" and "femmes ·" in carte["jauge"]["gauche"] and "hommes ·" in carte["jauge"]["droite"]
+    ventilation = {ligne["libelle"]: int(ligne["valeur"].replace(" ", "").replace(" ", "")) for ligne in carte["ventilation"]}
+    dans_perimetre = Agent.objects.filter(matricule__in=perimetre)
+    assert ventilation["Fonctionnaires"] == dans_perimetre.filter(type_agent__iexact="Fonctionnaire").count()
+    assert ventilation["Contractuels"] == dans_perimetre.filter(type_agent__iexact="Contractuel").count()
+    assert sum(ventilation.values()) == effectif
+    assert payload["modules"] == []
     assert "mouvements" not in payload
 
-    dossiers = next(item for item in payload["modules"] if item["cle"] == "dossiers")
+    # L'administrateur voit le ministère entier, visas et compteurs des registres compris.
+    complet = api.get("/api/v1/dashboard/", **_administrateur(api)).json()
+    assert complet["etats"]["perimetre"] is False
+    assert complet["etats"]["effectifs"]["total"] == Agent.objects.count()
+    assert complet["etats"]["absences"]["a_decider"] == en_attente.count()
+    assert len(complet["visas"]) == VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE).count() >= file_drh
+    dossiers = next(item for item in complet["modules"] if item["cle"] == "dossiers")
     assert dossiers["lien"] == "/app/dossiers"
     assert dossiers["valeur"] == f"{Agent.objects.count():_}".replace("_", " ")
-    assert {item["cle"] for item in payload["modules"]} >= {
+    assert {item["cle"] for item in complet["modules"]} >= {
         "absences", "conges", "discipline", "fin", "social", "formation", "besoins", "recrutement", "communication",
     }
+
+
+def test_viser_seulement_dans_son_perimetre(api):
+    """La décision sur un visa suit la file du tableau de bord : hors périmètre ou sur soi-même, elle est refusée.
+
+    Le gestionnaire du personnel (habilitation GRH) voit tout le personnel au tableau de bord de la GRH : il vise partout.
+    """
+    from django.contrib.auth.models import User
+
+    from personnel.models import Agent, VisaEnAttente
+    from personnel.utilisateurs import perimetre_tableau_de_bord
+
+    drh = {"HTTP_AUTHORIZATION": f"Token {_token(api)}"}
+    perimetre = perimetre_tableau_de_bord(User.objects.get(username="DRH-2018-044"))
+    en_attente = VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE)
+    visa, autre = en_attente[0], en_attente[1]
+    dehors = Agent.objects.exclude(matricule__in=perimetre).first()
+    VisaEnAttente.objects.filter(pk__in=[visa.pk, autre.pk]).update(agent=dehors)
+
+    # Avec l'habilitation GRH, le DRH décide aussi hors de son périmètre de responsable.
+    assert api.post(f"/api/v1/visas/{autre.pk}/decision/", {"decision": "complement"}, format="json", **drh).status_code == 200
+
+    soi = Agent.objects.filter(matricule="DRH-2018-044").first()
+    if soi is not None:
+        VisaEnAttente.objects.filter(pk=visa.pk).update(agent=soi)
+        assert api.post(f"/api/v1/visas/{visa.pk}/decision/", {"decision": "complement"}, format="json", **drh).status_code == 403
+        VisaEnAttente.objects.filter(pk=visa.pk).update(agent=dehors)
+
+    # Sans l'habilitation GRH, un responsable s'en tient à son périmètre.
+    _fermer_grh("DRH-2018-044")
+    refus = api.post(f"/api/v1/visas/{visa.pk}/decision/", {"decision": "complement"}, format="json", **drh)
+    assert refus.status_code == 403 and "périmètre" in refus.json()["detail"]
+
+    # L'administrateur couvre tout le ministère.
+    accepte = api.post(f"/api/v1/visas/{visa.pk}/decision/", {"decision": "complement"}, format="json", **_administrateur(api))
+    assert accepte.status_code == 200
+    visa.refresh_from_db()
+    assert visa.statut == VisaEnAttente.Statut.COMPLEMENT
+
+
+def _fermer_grh(matricule: str) -> None:
+    """Retire au compte le menu GRH (rubrique « Accueil » de Carrières & Actes), sans toucher au reste."""
+    from personnel.models import FonctionHabilitation, Profil
+    from personnel.utilisateurs import _effectives, _precisions_resolues
+
+    profil = Profil.objects.get(user__username=matricule)
+    accueil = FonctionHabilitation.objects.get(module__libelle="Carrières & Actes", libelle="Accueil")
+    precisions = {**_precisions_resolues(profil), str(accueil.pk): "refus"}
+    profil.habilitations = _effectives(profil)
+    profil.precisions = precisions
+    profil.save()
+
+
+def test_tableau_de_bord_grh_sur_tout_le_personnel(api):
+    """Dans le menu GRH, le tableau de bord porte sur tout le personnel ; seule l'habilitation GRH l'ouvre."""
+    from personnel.models import Agent, VisaEnAttente
+
+    drh = {"HTTP_AUTHORIZATION": f"Token {_token(api)}"}
+    tableau = api.get("/api/v1/grh/tableau-de-bord/", **drh)
+    assert tableau.status_code == 200
+    payload = tableau.json()
+    assert payload["etats"]["perimetre"] is False
+    assert payload["etats"]["effectifs"]["total"] == Agent.objects.count()
+    assert payload["kpis"][0]["valeur"] == f"{Agent.objects.count():_}".replace("_", " ")
+    assert len(payload["visas"]) == VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE).count()
+    # Celui de Mon équipe reste limité au périmètre du responsable.
+    assert api.get("/api/v1/dashboard/", **drh).json()["etats"]["perimetre"] is True
+
+    etats = api.get("/api/v1/grh/tableau-de-bord/etats/", **drh)
+    assert etats.status_code == 200
+    assert etats.json()["perimetre"] is False
+    assert etats.json()["socio_demographie"]["total"] == Agent.objects.count()
+
+    rapport = api.get("/api/v1/grh/tableau-de-bord/rapport/", **drh)
+    assert rapport.status_code == 200 and rapport.content.startswith(b"%PDF")
+    assert b"Ensemble des agents" in rapport.content
+
+    # Un agent, même avec le tableau de bord de son équipe, n'ouvre pas celui de la GRH ; ni un responsable sans le menu GRH.
+    _ouvrir_tableau_de_bord("318490K")
+    agent = _connexion(api, "318490K")
+    assert api.get("/api/v1/dashboard/", **agent).status_code == 200
+    for route in ("", "etats/", "rapport/"):
+        assert api.get(f"/api/v1/grh/tableau-de-bord/{route}", **agent).status_code == 403
+    _fermer_grh("DRH-2018-044")
+    assert api.get("/api/v1/grh/tableau-de-bord/", **drh).status_code == 403
+
+
+def test_tableau_de_bord_mon_equipe(api):
+    """Mon équipe : présence du jour, départs à venir, soldes, échéances, retraites et formation des seuls agents encadrés."""
+    from datetime import datetime, timedelta
+
+    from django.contrib.auth.models import User
+    from django.utils import timezone
+
+    from personnel.etats_rh import _date_limite
+    from personnel.fin_carriere import _anniversaire
+    from personnel.models import Agent, CollecteBesoinFormation, CollecteReponseFormation, Demande, DossierRetraite, DroitConge, PositionAdministrative
+    from personnel.utilisateurs import perimetre_tableau_de_bord
+
+    jour = timezone.localdate()
+    perimetre = perimetre_tableau_de_bord(User.objects.get(username="DRH-2018-044"))
+    equipe = list(Agent.objects.filter(matricule__in=perimetre).exclude(matricule="DRH-2018-044").order_by("matricule"))
+    assert len(equipe) >= 3
+    en_conge, en_partance, detache = equipe[:3]
+    dehors = Agent.objects.exclude(matricule__in=perimetre).first()
+
+    def demande(agent, categorie, nature, etape, debut, fin):
+        return Demande.objects.create(
+            reference=f"TEST-EQUIPE-{Demande.objects.count()}", agent=agent, nature=nature, etape=etape, responsable="", echeance="",
+            depose_le=jour, categorie=categorie, debut=debut, fin=fin,
+        )
+
+    demande(en_conge, "conge", "Congé annuel (10 j)", "Clôturée : congé accordé", jour - timedelta(days=2), jour + timedelta(days=8))
+    demande(en_partance, "acte", "Permission (2 j)", "Étape 2 : Supérieur hiérarchique", jour + timedelta(days=5), jour + timedelta(days=6))
+    demande(en_partance, "conge", "Congé annuel (20 j)", "Clôturée : demande refusée", jour + timedelta(days=3), jour + timedelta(days=23))
+    demande(dehors, "acte", "Permission (1 j)", "Clôturée : acte délivré", jour + timedelta(days=4), jour + timedelta(days=4))
+    DroitConge.objects.update_or_create(agent=en_partance, annee=jour.year - 3, defaults={"jours_dus": 30, "jours_pris": 10})
+    PositionAdministrative.objects.create(agent=detache, type="detachement", date_debut=jour - timedelta(days=300), date_fin=jour + timedelta(days=20))
+    collecte = CollecteBesoinFormation.objects.create(annee=jour.year + 1, date_limite=jour + timedelta(days=10), lancee_le=timezone.make_aware(datetime.now() + timedelta(days=365)))
+    CollecteReponseFormation.objects.create(collecte=collecte, agent=en_conge, ras=True, repondu_le=timezone.now())
+
+    drh = _connexion(api, "DRH-2018-044")
+    reponse = api.get("/api/v1/dashboard/equipe/", **drh)
+    assert reponse.status_code == 200
+    d = reponse.json()
+    noms = {agent["matricule"] for agent in d["presence"]["agents"]}
+    # Le responsable ne figure pas dans son équipe ; un agent hors de son périmètre non plus.
+    assert noms == {agent.matricule for agent in equipe}
+    assert d["effectif"] == len(equipe)
+
+    presence = {agent["matricule"]: agent for agent in d["presence"]["agents"]}
+    assert presence[en_conge.matricule]["present"] is False
+    assert presence[en_conge.matricule]["situation"] == "Congé annuel"
+    assert presence[en_conge.matricule]["reprise"] is True and presence[en_conge.matricule]["jusqu_au"] == (jour + timedelta(days=8)).isoformat()
+    assert d["presence"]["absents"] == sum(1 for agent in d["presence"]["agents"] if not agent["present"]) >= 1
+    assert d["presence"]["agents"][0]["present"] is False  # les absents d'abord
+
+    # À venir : la permission en circuit, pas le congé refusé ni la permission d'un agent hors de l'équipe.
+    a_venir = [(ligne["matricule"], ligne["type"], ligne["statut"]) for ligne in d["a_venir"]]
+    assert (en_partance.matricule, "permission", "En cours de validation") in a_venir
+    assert all(matricule != dehors.matricule for matricule, *_ in a_venir)
+    assert not any(ligne["matricule"] == en_partance.matricule and ligne["type"] == "conge" for ligne in d["a_venir"])
+
+    solde = next(ligne for ligne in d["soldes"] if ligne["matricule"] == en_partance.matricule)
+    assert solde["reliquat"] >= 20 and {"annee": jour.year - 3, "restant": 20, "reliquat": True} in solde["exercices"]
+
+    echeance = next(ligne for ligne in d["echeances"] if ligne["matricule"] == detache.matricule)
+    assert echeance["position"] == "Détachement" and echeance["jours"] == 20
+
+    # Les départs à la retraite : ceux de l'équipe dont la limite d'âge tombe dans les trois ans.
+    dossiers = {dossier.agent_id: dossier for dossier in DossierRetraite.objects.filter(agent__in=equipe)}
+    attendus = {
+        agent.matricule for agent in equipe
+        if (limite := _date_limite(agent, dossiers.get(agent.id))) is not None and limite[0] < _anniversaire(jour, 3)
+    }
+    assert {ligne["matricule"] for ligne in d["departs"]} == attendus
+
+    formation = d["formation"]["collecte"]
+    assert formation["annee"] == jour.year + 1 and formation["ouverte"] is True and formation["ras"] == 1
+    assert {agent["matricule"] for agent in formation["sans_reponse"]} == {agent.matricule for agent in equipe} - {en_conge.matricule}
+    assert "inscriptions" in d["formation"]
+    if d["plan_conges"] is not None:
+        assert len(d["plan_conges"]["agents"]) == len(equipe)
+
+    # Un agent simple n'a pas le tableau de bord : le serveur refuse la route comme le menu.
+    assert api.get("/api/v1/dashboard/equipe/", **_connexion(api, "318490K")).status_code == 403
+
+
+def _administrateur(api, matricule: str = "ADMIN-tdb") -> dict:
+    """Un compte administrateur, le seul qui voit tout le ministère au tableau de bord."""
+    from django.contrib.auth.models import User
+
+    from personnel.models import Organisme, Profil
+
+    if not User.objects.filter(username=matricule).exists():
+        compte = User.objects.create_user(username=matricule, password="Sigrh-Dev-2026")
+        Profil.objects.create(user=compte, fonction="Administrateur", role="Administrateur", organisme=Organisme.objects.first(), administrateur=True)
+    return _connexion(api, matricule)
 
 
 def _ouvrir_tableau_de_bord(matricule: str) -> None:
@@ -235,7 +440,8 @@ def test_rapport_pilotage_selon_le_perimetre(api):
     anonyme = api.get("/api/v1/dashboard/rapport/")
     assert anonyme.status_code == 401
 
-    ministere = api.get("/api/v1/dashboard/rapport/", HTTP_AUTHORIZATION=f"Token {_token(api)}")
+    # Seul l'administrateur couvre l'ensemble des agents.
+    ministere = api.get("/api/v1/dashboard/rapport/", **_administrateur(api))
     assert ministere.status_code == 200
     assert ministere["Content-Type"] == "application/pdf"
     assert "rapport-pilotage-" in ministere["Content-Disposition"]
@@ -243,6 +449,17 @@ def test_rapport_pilotage_selon_le_perimetre(api):
     assert b"PILOTAGE" in ministere.content
     assert b"Ensemble des agents" in ministere.content
     assert f"retient {Agent.objects.count()} agents".encode() in ministere.content
+
+    # Le DRH, comme tout autre compte, s'en tient à son périmètre.
+    from django.contrib.auth.models import User
+
+    from personnel.utilisateurs import perimetre_tableau_de_bord
+
+    drh = api.get("/api/v1/dashboard/rapport/", HTTP_AUTHORIZATION=f"Token {_token(api)}")
+    assert drh.status_code == 200
+    assert b"Ensemble des agents" not in drh.content
+    perimetre = perimetre_tableau_de_bord(User.objects.get(username="DRH-2018-044"))
+    assert f"retient {Agent.objects.filter(matricule__in=perimetre).count()} agents".encode() in drh.content
 
     # Un agent simple n'a pas le tableau de bord : le serveur le refuse comme le menu. Une habilitation particulière l'ouvre sur son seul périmètre.
     assert api.get("/api/v1/dashboard/rapport/", **_connexion(api, "318490K")).status_code == 403

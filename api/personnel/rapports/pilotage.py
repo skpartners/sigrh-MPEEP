@@ -13,14 +13,13 @@ from ..models import (
     Agent,
     AlertePoste,
     DemandeDotation,
-    EntiteTutelle,
     Evaluation,
     PieceJointe,
     ProcedureDisciplinaire,
     VisaEnAttente,
 )
 from ..present import GRADES_65_ANS
-from ..utilisateurs import perimetre_matricules
+from ..utilisateurs import perimetre_tableau_de_bord, structures_tableau_de_bord
 from .documents import _jour, _signataire
 from .mise_en_page import assembler, encadre, fiche, metriques, paragraphe, section, tableau, tableau_reporte, texte
 from .papier import ORANGE, VERT
@@ -32,9 +31,9 @@ CLOS_PROCEDURE = {ProcedureDisciplinaire.Avis.CLASSEE, ProcedureDisciplinaire.Av
 BANDES = ("Moins de 30 ans", "30 à 39 ans", "40 à 49 ans", "50 à 59 ans", "60 ans et plus", "Date non renseignée")
 
 
-def rendre_pilotage(user) -> bytes:
-    """État 360 de la gestion RH, limité aux agents visibles par ce compte."""
-    corps = _corps_chiffre(user)
+def rendre_pilotage(user, ministere: bool = False) -> bytes:
+    """État 360 de la gestion RH, limité aux agents visibles par ce compte ; tout le ministère depuis la GRH (`ministere`)."""
+    corps = _corps_chiffre(user, ministere)
     return assembler(
         {
             "reference": f"PILOTAGE-{corps['exercice']}",
@@ -56,10 +55,11 @@ def rendre_pilotage(user) -> bytes:
     )
 
 
-def _corps_chiffre(user) -> dict:
+def _corps_chiffre(user, ministere: bool = False) -> dict:
     aujourd_hui = timezone.localdate()
     exercice = aujourd_hui.year
-    matricules = perimetre_matricules(user)
+    # Le rapport 360 suit le tableau de bord : seul l'administrateur voit tout le ministère, sauf depuis la GRH.
+    matricules = perimetre_tableau_de_bord(user, ministere)
     agents = Agent.objects.all()
     complet = matricules is None
     if not complet:
@@ -102,7 +102,7 @@ def _corps_chiffre(user) -> dict:
     )
     procedures = ProcedureDisciplinaire.objects.filter(agent__in=agents).exclude(avis__in=CLOS_PROCEDURE)
     pieces = PieceJointe.objects.filter(agent__in=agents, verifiee=False)
-    entites = _entites_visibles(complet, profil)
+    entites = structures_tableau_de_bord(user, ministere)
     alertes = AlertePoste.objects.filter(traitee=False).select_related("entite")
     dotations = DemandeDotation.objects.filter(statut__in=OUVERT_DOTATION)
     if entites is not None:
@@ -375,20 +375,6 @@ def _bloc_personnes(feuille, titre, entetes, lignes, largeurs, nombres_jours=Fal
     else:
         tableau_bloc = tableau(feuille, entetes, visible, largeurs, compact=True)
     return [Spacer(1, 3 * mm), KeepTogether(bloc + [tableau_bloc])]
-
-
-def _entites_visibles(complet: bool, profil):
-    if complet:
-        return None
-    racine = getattr(profil, "structure_id", None) if profil is not None else None
-    if not racine:
-        return set()
-    vus = set()
-    front = [racine]
-    while front:
-        vus.update(front)
-        front = list(EntiteTutelle.objects.filter(parent_id__in=front).exclude(pk__in=vus).values_list("pk", flat=True))
-    return vus
 
 
 def _bande(naissance, aujourd_hui: date) -> str:

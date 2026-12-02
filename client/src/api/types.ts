@@ -121,6 +121,8 @@ export type Kpi = {
   tendance: string;
   jauge?: { pourcentage: number; gauche: string; droite: string };
   repartition?: string[];
+  /** Déclinaison chiffrée sous la jauge (fonctionnaires, contractuels…). */
+  ventilation?: { libelle: string; valeur: string }[];
 };
 
 export type ModuleActivite = {

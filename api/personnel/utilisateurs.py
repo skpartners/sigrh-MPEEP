@@ -212,23 +212,65 @@ def perimetre_matricules(user: User) -> set[str] | None:
     responsable (ou intérimaire) et de toutes les structures qu'elle contient. Un responsable ne voit jamais les
     agents rattachés directement à son supérieur, ni ceux de ses pairs.
     """
-    from .rattachement import matricules_des_structures, structures_sous
-
     identifiants = perimetre_ids(user)
     if identifiants is None:
         return None
-    matricules = set(User.objects.filter(pk__in=identifiants).values_list("username", flat=True))
+    return _matricules_supervises(user, identifiants)
+
+
+def _structures_dirigees(user: User) -> list:
+    """Structures dont le compte est responsable ou intérimaire ; la secrétaire suit aussi la sienne."""
     profil = getattr(user, "profil", None)
-    if profil is not None:
-        racines = []
-        # La secrétaire suit les agents de sa structure, sans en être la responsable.
-        if profil.structure_id and (profil.role not in ROLES_SIMPLES or profil.role == ROLE_SECRETAIRE):
-            racines.append(profil.structure)
-        if profil.interim_id:
-            racines.append(profil.interim)
-        if racines:
-            matricules |= matricules_des_structures(structures_sous(racines))
+    if profil is None:
+        return []
+    racines = []
+    # La secrétaire suit les agents de sa structure, sans en être la responsable.
+    if profil.structure_id and (profil.role not in ROLES_SIMPLES or profil.role == ROLE_SECRETAIRE):
+        racines.append(profil.structure)
+    if profil.interim_id:
+        racines.append(profil.interim)
+    return racines
+
+
+def _matricules_supervises(user: User, identifiants: set[int]) -> set[str]:
+    """Les comptes donnés, plus les agents des structures que l'utilisateur dirige et de celles qu'elles contiennent."""
+    from .rattachement import matricules_des_structures, structures_sous
+
+    matricules = set(User.objects.filter(pk__in=identifiants).values_list("username", flat=True))
+    racines = _structures_dirigees(user)
+    if racines:
+        matricules |= matricules_des_structures(structures_sous(racines))
     return matricules
+
+
+def perimetre_tableau_de_bord(user: User, complet: bool = False) -> set[str] | None:
+    """Périmètre du tableau de bord (écran, états du personnel, rapport 360, visas) : None pour l'administrateur seul.
+
+    Tout autre compte, DRH et haut de la hiérarchie compris, ne voit que lui-même, les personnes qu'il encadre
+    (et celles qu'elles encadrent) et les agents des structures qu'il dirige ou dont il assure l'intérim.
+    `complet` : le tableau de bord de la GRH, réservé aux gestionnaires du personnel, porte sur tout le ministère.
+    """
+    if complet:
+        return None
+    profil = getattr(user, "profil", None)
+    if profil is None:
+        return {user.username}
+    if profil.administrateur:
+        return None
+    return _matricules_supervises(user, _descendants(user.pk) | {user.pk})
+
+
+def structures_tableau_de_bord(user: User, complet: bool = False) -> set[int] | None:
+    """Structures du périmètre du tableau de bord (dotations, postes critiques) : None pour l'administrateur seul."""
+    from .rattachement import structures_sous
+
+    if complet:
+        return None
+    profil = getattr(user, "profil", None)
+    if profil is not None and profil.administrateur:
+        return None
+    racines = _structures_dirigees(user)
+    return structures_sous(racines) if racines else set()
 
 
 def _attributions_identiques(profil: Profil, habilitations, precisions) -> bool:

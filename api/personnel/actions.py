@@ -54,12 +54,27 @@ def _signataire(user) -> str:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def decision_visa(request, pk: int):
-    """Le DRH appose son visa ou renvoie l'acte pour complément."""
+    """Le DRH appose son visa ou renvoie l'acte pour complément.
+
+    Comme la file du tableau de bord, la décision se limite aux agents du périmètre de l'utilisateur
+    (tous pour l'administrateur, et pour le gestionnaire du personnel, dont le tableau de bord GRH montre
+    tout le personnel), et personne ne vise un acte qui le concerne.
+    """
+    from .garde_habilitations import CARRIERES, autorise
+    from .utilisateurs import perimetre_tableau_de_bord
+
     decision = request.data.get("decision")
     if decision not in {"visa", "complement"}:
         return Response({"detail": "Décision inconnue : « visa » ou « complement » attendu."}, status=400)
+    gestionnaire = getattr(request.user, "profil", None) is not None and autorise(request.user, CARRIERES, "Accueil")
+    matricules = perimetre_tableau_de_bord(request.user, complet=gestionnaire)
     with transaction.atomic():
         visa = get_object_or_404(VisaEnAttente.objects.select_for_update().select_related("agent", "acte"), pk=pk)
+        concerne = visa.agent.matricule if visa.agent_id else ""
+        if concerne == request.user.username:
+            return Response({"detail": "Vous ne pouvez pas viser un acte qui vous concerne."}, status=403)
+        if matricules is not None and concerne not in matricules:
+            return Response({"detail": "Cet acte concerne un agent hors de votre périmètre."}, status=403)
         if visa.statut != VisaEnAttente.Statut.EN_ATTENTE:
             return _conflit("Cet acte a déjà été traité.")
         aujourd_hui = timezone.localdate()

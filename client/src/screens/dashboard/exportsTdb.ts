@@ -88,6 +88,7 @@ export function exporterKpi(kpi: Kpi, exercice: number, etats: EtatsTableauDeBor
     lignes.push(["Lecture de la jauge", `${kpi.jauge.gauche} · ${kpi.jauge.droite}`]);
   }
   for (const part of kpi.repartition ?? []) lignes.push(["Répartition", part]);
+  for (const part of kpi.ventilation ?? []) lignes.push([part.libelle, part.valeur]);
   lignes.push(["Exercice", String(exercice)]);
   exporter(`indicateur ${kpi.libelle}`, [{
     onglet: kpi.libelle,

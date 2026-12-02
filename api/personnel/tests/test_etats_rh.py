@@ -20,8 +20,21 @@ def api():
     return _client("DRH-2018-044")
 
 
-def test_etats_socio_demographiques_somment_l_effectif(api):
-    corps = api.get("/api/v1/dashboard/etats/").json()
+@pytest.fixture
+def admin(api):
+    """L'administrateur : seul compte dont le tableau de bord couvre tout le ministère."""
+    from django.contrib.auth.models import User
+
+    from personnel.models import Organisme, Profil
+
+    compte = User.objects.create_user(username="ADMIN-etats", password="Sigrh-Dev-2026")
+    Profil.objects.create(user=compte, fonction="Administrateur", role="Administrateur", organisme=Organisme.objects.first(), administrateur=True)
+    return _client("ADMIN-etats")
+
+
+def test_etats_socio_demographiques_somment_l_effectif(admin):
+    corps = admin.get("/api/v1/dashboard/etats/").json()
+    assert corps["perimetre"] is False
     socio = corps["socio_demographie"]
     total = Agent.objects.count()
     assert socio["total"] == total and socio["hommes"] + socio["femmes"] == total
@@ -58,12 +71,17 @@ def test_sorties_de_carriere_projection_et_agents_admis(api):
     assert api.get("/api/v1/dashboard/etats/?debut=2030&fin=2024").status_code == 400
 
 
-def test_responsables_et_detail_par_emploi_et_perimetre(api):
-    autres = api.get("/api/v1/dashboard/etats/").json()["autres"]
+def test_responsables_et_detail_par_emploi_et_perimetre(api, admin):
+    autres = admin.get("/api/v1/dashboard/etats/").json()["autres"]
     assert autres["responsables"]["structures_pourvues"] >= 1
     assert any("Direction des Ressources Humaines" == l["structure"] for l in autres["responsables"]["structures"])
     assert sum(l["effectif"] for l in autres["detail"]) == Agent.objects.count()
     assert all(len(l["agents"]) == l["effectif"] and all(a["nom_complet"] and a["structure"] for a in l["agents"]) for l in autres["detail"])
+    # Le DRH ne voit que son périmètre, structures comprises.
+    drh = api.get("/api/v1/dashboard/etats/").json()
+    assert drh["perimetre"] is True and 0 < drh["socio_demographie"]["total"] < Agent.objects.count()
+    assert sum(l["effectif"] for l in drh["autres"]["detail"]) == drh["socio_demographie"]["total"]
+    assert drh["autres"]["responsables"]["structures_total"] < autres["responsables"]["structures_total"]
     # Un agent simple ne voit que son périmètre.
     assert _client("318490K").get("/api/v1/dashboard/etats/").status_code == 403  # un agent simple n'a pas le tableau de bord
     from personnel.models import ModuleHabilitation, Profil

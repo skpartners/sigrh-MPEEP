@@ -45,7 +45,6 @@ from .models import (
     CircuitValidation,
     CompositionStatistique,
     TypeFinCarriere,
-    VisaEnAttente,
 )
 from . import resume_carrieres
 from .adhesion import adhesion_complete
@@ -1102,20 +1101,35 @@ def _activite() -> list[dict]:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def dashboard(request):
-    from .tableau_de_bord import etats, kpis
+    """Tableau de bord de Mon équipe, limité au périmètre de l'utilisateur : seul l'administrateur voit tout le ministère."""
+    return _tableau_de_bord(request, complet=False)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def dashboard_grh(request):
+    """Tableau de bord de la GRH : le même, sur tout le personnel, pour les gestionnaires (garde : habilitation GRH)."""
+    return _tableau_de_bord(request, complet=True)
+
+
+def _tableau_de_bord(request, complet: bool):
+    from .tableau_de_bord import etats, kpis, visas_en_attente
+    from .utilisateurs import perimetre_tableau_de_bord
 
     snap = _snapshot()
-    visas = VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE).select_related("agent", "agent__organisme")
-    etats_calcules = etats(request.user, EXERCICE)
+    matricules = perimetre_tableau_de_bord(request.user, complet)
+    visas = visas_en_attente(matricules)
+    etats_calcules = etats(request.user, EXERCICE, matricules, complet)
     return Response(
         {
             "exercice": EXERCICE,
             "campagne": None,
             # Indicateurs et états lus en direct, à la place des chiffres figés de l'instantané.
-            "kpis": kpis(request.user, EXERCICE, etats_calcules),
+            "kpis": kpis(EXERCICE, etats_calcules),
             "etats": etats_calcules,
-            "modules": _activite(),
-            "visas": [visa_row(item) for item in visas],
+            # Compteurs des registres du ministère entier : réservés à l'administrateur.
+            "modules": _activite() if matricules is None else [],
+            "visas": [visa_row(item) for item in visas.select_related("agent", "agent__organisme")],
         }
     )
 
@@ -1124,9 +1138,20 @@ def dashboard(request):
 @permission_classes([IsAuthenticated])
 @en_arriere_plan("Rapport de pilotage")
 def exporter_pilotage(request):
+    return _rapport_pilotage(request, ministere=False)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+@en_arriere_plan("Rapport de pilotage du ministère")
+def exporter_pilotage_grh(request):
+    return _rapport_pilotage(request, ministere=True)
+
+
+def _rapport_pilotage(request, ministere: bool):
     from .rapports.pilotage import rendre_pilotage
 
-    contenu = rendre_pilotage(request.user)
+    contenu = rendre_pilotage(request.user, ministere)
     reponse = HttpResponse(contenu, content_type="application/pdf")
     reponse["Content-Disposition"] = f'attachment; filename="rapport-pilotage-{EXERCICE}.pdf"'
     return reponse

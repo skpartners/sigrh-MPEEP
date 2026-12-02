@@ -40,6 +40,8 @@ export const NAV: SectionNav[] = [
         acces: { module: "Carrières & Actes", fonction: "Accueil" },
         enfants: [
           { to: "/app/grh", end: true, icone: "hub", libelle: "Accueil GRH", acces: { module: "Carrières & Actes", fonction: "Accueil" } },
+          // Le tableau de bord de Mon espace, mais sur tout le personnel : réservé aux gestionnaires du personnel.
+          { to: "/app/grh/tableau-de-bord", icone: "dashboard", libelle: "Tableau de bord du personnel", acces: { module: "Carrières & Actes", fonction: "Accueil" }, groupe: "Tableau de bord" },
           { to: "/app/carrieres/situation-administrative", icone: "badge", libelle: "Situation administrative", acces: { module: "Carrières & Actes", fonction: "Situation administrative" }, groupe: "I. Gestion des carrières" },
           { to: "/app/carrieres/procedures-disciplinaires", icone: "gavel", libelle: "Procédures disciplinaires", acces: { module: "Carrières & Actes", fonction: "Procédures disciplinaires" }, groupe: "I. Gestion des carrières" },
           { to: "/app/carrieres/conges", icone: "beach_access", libelle: "Suivi des congés", acces: { module: "Carrières & Actes", fonction: "Congés" }, groupe: "I. Gestion des carrières" },
