@@ -1,6 +1,7 @@
 from pathlib import Path
 from datetime import date
 
+from .retraite import age_limite as age_du_grade, date_depart
 
 def _pieces_demande(demande) -> list[dict]:
     """Justificatif principal, puis les pièces supplémentaires."""
@@ -60,10 +61,9 @@ from .models import (
     VisaEnAttente,
 )
 
-# Règles de projection du prototype : un échelon tous les 2 ans ; limite d'âge 65 ans
-# pour les grades A4 à A7, 60 ans pour les autres.
+# Règles de projection du prototype : un échelon tous les 2 ans. La limite d'âge et la date de départ
+# suivent la règle unique de retraite.py (65 ans à partir de A4, 60 ans en dessous, départ au 31 décembre).
 DUREE_ECHELON_ANS = 2
-GRADES_65_ANS = {"A4", "A5", "A6", "A7"}
 
 
 def agent_brief(agent: Agent) -> dict:
@@ -740,8 +740,8 @@ def projection(agent: Agent, aujourd_hui: date | None = None) -> dict | None:
     while prochain <= aujourd_hui:
         precedent, prochain = prochain, _ajoute_annees(prochain, DUREE_ECHELON_ANS)
     ecoule = (aujourd_hui - precedent).days / (prochain - precedent).days
-    age_limite = 65 if agent.grade in GRADES_65_ANS else 60
-    radiation = _ajoute_annees(agent.date_naissance, age_limite)
+    age_limite = age_du_grade(agent.grade)
+    radiation = date_depart(agent.date_naissance, age_limite)
     echelon = int(agent.echelon) + 1 if agent.echelon.isdigit() else None
     return {
         "prochain_echelon": echelon,

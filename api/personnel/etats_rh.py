@@ -15,7 +15,8 @@ from rest_framework.response import Response
 
 from .effectifs import FAMILLES
 from .roles import ROLES_SIMPLES
-from .fin_carriere import _anniversaire, age_statutaire
+from .fin_carriere import age_statutaire
+from .retraite import date_depart
 from .models import Agent, DossierRetraite, EmploiReferentiel, EntiteTutelle, Profil
 from .rattachement import normaliser, structure_de, structures_par_nom
 from .utilisateurs import perimetre_tableau_de_bord, structures_tableau_de_bord
@@ -134,7 +135,8 @@ def _date_limite(agent: Agent, dossier: DossierRetraite | None) -> tuple[date, i
     if agent.date_naissance is None:
         return None
     age = dossier.age_limite if dossier is not None else age_statutaire(agent)
-    return _anniversaire(agent.date_naissance, age), age
+    # Départ groupé au 31 décembre de l'année où l'âge limite est atteint.
+    return date_depart(agent.date_naissance, age), age
 
 
 def _sorties(agents: list[Agent], structures: dict, jour: date, debut: int, fin: int) -> dict:

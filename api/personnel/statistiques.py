@@ -30,6 +30,7 @@ from .models import (
     Profil,
     SanctionDisciplinaire,
 )
+from .retraite import annee_depart
 
 CATEGORIES_DEMANDES = {"conge": "Congés", "social": "Action sociale", "formation": "Formation"}
 
@@ -89,7 +90,7 @@ def calculer(organisme: str = "", segment: str = "", exercice: str = "", visible
     ids = [item["id"] for item in dossiers]
     femmes = sum(1 for item in dossiers if item["sexe"] == "F")
     hommes = sum(1 for item in dossiers if item["sexe"] == "H")
-    departs = sum(1 for item in dossiers if _depart(item["date_naissance"], annee_suivante))
+    departs = sum(1 for item in dossiers if _depart(item, annee_suivante))
     plus55 = sum(1 for item in dossiers if (_age(item["date_naissance"], jour) or 0) > 55)
 
     actes_annee = Acte.objects.filter(agent_id__in=ids, date_enregistrement__year=annee) if ids else Acte.objects.none()
@@ -504,7 +505,7 @@ def _lignes(code: str, dossiers: list[dict], jour: date, annee_suivante: int) ->
         cadres = sum(1 for item in agents if _seau(item["grade"]) in ("a_sup", "a_moy"))
         femmes = sum(1 for item in agents if item["sexe"] == "F")
         hommes = sum(1 for item in agents if item["sexe"] == "H")
-        departs = sum(1 for item in agents if _depart(item["date_naissance"], annee_suivante))
+        departs = sum(1 for item in agents if _depart(item, annee_suivante))
         plus55 = sum(1 for item in agents if (_age(item["date_naissance"], jour) or 0) > 55)
         lignes.append({
             "code": entite.code,
@@ -570,8 +571,9 @@ def _bande(age: int | None) -> str:
     return AGES[3]
 
 
-def _depart(naissance: date | None, annee: int) -> bool:
-    return bool(naissance) and naissance.year + 60 == annee
+def _depart(item: dict, annee: int) -> bool:
+    """L'agent part en retraite (31 décembre) au cours de `annee`, selon l'âge limite de son grade."""
+    return annee_depart(item["date_naissance"], item.get("grade")) == annee
 
 
 def _risque(effectif: int, plus55: int) -> str:

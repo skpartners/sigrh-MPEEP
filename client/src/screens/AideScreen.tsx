@@ -394,8 +394,8 @@ const MODULES: ModuleAide[] = [
       "Il sert à voir qui quitte les cadres dans les douze mois, et à préparer le successeur avant la radiation.",
     ],
     cas: [
-      "Un directeur de grade A4 atteint 65 ans dans dix mois. Vous ouvrez son dossier de retraite et vous désignez le successeur du poste de direction.",
-      "Un agent de catégorie B atteint 60 ans. L'admission s'ouvre d'elle-même. Le dossier suit la quittance, l'arrêté, puis la CGRAE.",
+      "Un directeur de grade A4 atteint 65 ans cette année. Il part le 31 décembre. Vous ouvrez son dossier de retraite et vous désignez le successeur du poste de direction.",
+      "Un agent de grade A3 atteint 60 ans en mars. Il part avec les autres le 31 décembre. L'admission s'ouvre d'elle-même. Le dossier suit la quittance, l'arrêté, puis la CGRAE.",
     ],
     circuit: [
       "Le départ à la limite d'âge s'ouvre de lui-même. Les autres motifs de sortie sont saisis.",
@@ -403,7 +403,8 @@ const MODULES: ModuleAide[] = [
       "Le dossier est transmis à la CGRAE, puis la CGRAE est notifiée.",
     ],
     obligations: [
-      "La limite d'âge est de 65 ans pour les grades A4 à A7, et de 60 ans pour les autres grades.",
+      "La limite d'âge est de 60 ans de D1 à A3, et de 65 ans de A4 à A7.",
+      "Le départ n'a pas lieu à l'anniversaire : tous les agents qui atteignent la limite d'âge au cours d'une année partent ensemble le 31 décembre de cette année. Un âge reporté par décret suit la même règle.",
       "Un poste de direction sans successeur désigné doit être signalé avant le départ.",
     ],
     fonctionnement: [

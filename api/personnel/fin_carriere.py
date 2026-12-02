@@ -17,7 +17,8 @@ from .models import (
     DossierRetraite,
     TypeFinCarriere,
 )
-from .present import GRADES_65_ANS, agent_brief
+from .present import agent_brief
+from .retraite import age_limite, date_depart
 from .visibilite import agent_visible, agents_visibles, refus_hors_perimetre
 
 HORIZON_ADMISSION = 365
@@ -49,7 +50,7 @@ def _anciennete(entree: date | None, le: date) -> str:
 
 
 def age_statutaire(agent: Agent) -> int:
-    return 65 if (agent.grade or "").strip() in GRADES_65_ANS else 60
+    return age_limite(agent.grade)
 
 
 def _automatique(item: DossierRetraite) -> bool:
@@ -60,7 +61,8 @@ def dossier_row(item: DossierRetraite, aujourd_hui: date) -> dict:
     agent = item.agent
     automatique = _automatique(item)
     if automatique:
-        limite = _anniversaire(agent.date_naissance, item.age_limite) if agent.date_naissance else None
+        # Départ groupé au 31 décembre de l'année où l'agent atteint son âge limite (statutaire ou repoussé par décret).
+        limite = date_depart(agent.date_naissance, item.age_limite) if agent.date_naissance else None
     else:
         limite = item.date_cessation
     return {
@@ -84,14 +86,14 @@ def dossier_row(item: DossierRetraite, aujourd_hui: date) -> dict:
 
 
 def assurer_admissions(aujourd_hui: date) -> None:
-    """Ouvre le dossier d'admission à la retraite des agents à douze mois ou moins de la limite d'âge."""
+    """Ouvre le dossier d'admission à la retraite des agents à douze mois ou moins de leur départ (31 décembre)."""
     motif = TypeFinCarriere.objects.filter(code="retraite", automatique=True).first()
     if motif is None:
         return
     deja = set(DossierRetraite.objects.values_list("agent_id", flat=True))
     for agent in Agent.objects.exclude(date_naissance=None).exclude(pk__in=deja):
         age = age_statutaire(agent)
-        if (_anniversaire(agent.date_naissance, age) - aujourd_hui).days > HORIZON_ADMISSION:
+        if (date_depart(agent.date_naissance, age) - aujourd_hui).days > HORIZON_ADMISSION:
             continue
         DossierRetraite.objects.create(
             agent=agent, motif=motif, age_limite=age, entree_service=_date(agent.prise_service), statut=DossierRetraite.Statut.NOTIFIE,

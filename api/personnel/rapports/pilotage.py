@@ -18,7 +18,7 @@ from ..models import (
     ProcedureDisciplinaire,
     VisaEnAttente,
 )
-from ..present import GRADES_65_ANS
+from ..retraite import age_limite, date_depart
 from ..utilisateurs import perimetre_tableau_de_bord, structures_tableau_de_bord
 from .documents import _jour, _signataire
 from .mise_en_page import assembler, encadre, fiche, metriques, paragraphe, section, tableau, tableau_reporte, texte
@@ -84,7 +84,7 @@ def _corps_chiffre(user, ministere: bool = False) -> dict:
         ages[_bande(naissance, aujourd_hui)][colonne] += 1
         if naissance is None:
             continue
-        radiation = _dans(naissance, 65 if grade in GRADES_65_ANS else 60)
+        radiation = date_depart(naissance, age_limite(grade))
         if radiation < aujourd_hui:
             atteints += 1
         elif radiation <= horizon:
@@ -390,13 +390,6 @@ def _bande(naissance, aujourd_hui: date) -> str:
     if age < 60:
         return BANDES[3]
     return BANDES[4]
-
-
-def _dans(naissance: date, annees: int) -> date:
-    try:
-        return naissance.replace(year=naissance.year + annees)
-    except ValueError:
-        return naissance.replace(year=naissance.year + annees, day=28)
 
 
 def _part(partiel: int, total: int) -> str:

@@ -698,7 +698,8 @@ def test_projection_de_carriere():
     assert resultat["prochain_echelon"] == 4
     assert resultat["date_prochain_echelon"] == "2026-01-01"
     assert resultat["age_limite"] == 65  # grade A4
-    assert resultat["date_radiation"] == "2043-06-14"
+    # Né le 14/06/1978 : 65 ans en 2043, départ groupé au 31 décembre de cette année.
+    assert resultat["date_radiation"] == "2043-12-31"
 
 
 def test_carrieres_mouvements_et_alertes(api):
