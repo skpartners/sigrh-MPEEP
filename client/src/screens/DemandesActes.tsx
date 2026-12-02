@@ -1,7 +1,7 @@
 import { FilVisas } from "../ui/FilVisas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFeedback } from "../ui/Feedback";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ApiError, api, telecharger } from "../api/client";
 import type { Dossier, SessionUser } from "../api/types";
 import { apiHorsLigne } from "../hors-ligne/envoi";
@@ -37,7 +37,8 @@ function entreesListe(types: TypeActe[]): EntreeListe[] {
 }
 
 type TypeActe = { code: string; parent: string; groupe: string; libelle: string; icone: string; periode: boolean; destinataire: boolean; justificatif: string; justificatif_obligatoire: boolean; circuit: string[] };
-type ATraiter = {
+/** Une demande qui attend le visa de l'utilisateur : congé, permission, acte ou mutation d'un agent de son équipe. */
+export type ATraiter = {
   reference: string;
   nature: string;
   categorie: string;
@@ -51,18 +52,49 @@ type ATraiter = {
   etape: string;
   depose_le: string;
 };
-type Catalogue = { types: TypeActe[]; a_traiter: ATraiter[] };
+export type Catalogue = { types: TypeActe[]; a_traiter: ATraiter[] };
 
 const CHAMP = "w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-on-surface";
 function aujourdhui(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function statut(demande: Demande): { libelle: string; ton: string } {
-  if (demande.etape.startsWith("Clôturée : acte délivré")) return { libelle: "Acte délivré", ton: "bg-primary/10 text-primary" };
-  if (demande.etape.startsWith("Validée")) return { libelle: "En cours de signature", ton: "bg-tertiary-fixed text-on-tertiary-fixed-variant" };
-  if (demande.etape.startsWith("Clôturée")) return { libelle: "Refusée", ton: "bg-error-container text-on-error-container" };
-  return { libelle: "En cours", ton: "bg-secondary-fixed text-on-secondary-fixed" };
+/** Les deux onglets du profil qui déposent une demande d'acte : les actes administratifs, et les permissions. */
+export type Rubrique = "actes" | "permissions";
+
+/**
+ * Une permission (ou une autorisation d'absence) est un acte demandé pour une période : elle a son propre onglet.
+ * Même règle côté serveur (`demande_acte.est_permission`) pour diriger les notifications vers le bon onglet.
+ */
+export function estPermission(demande: { categorie: string; debut: string }): boolean {
+  return demande.categorie === "acte" && Boolean(demande.debut);
+}
+
+const TEXTES: Record<Rubrique, {
+  titre: string; icone: string; sousTitre: string; champ: string; choisir: string; choisirDabord: string;
+  mes: string; de: (nom: string) => string; aucune: string; horsLigne: string; repli: string; delivre: string;
+}> = {
+  actes: {
+    titre: "Demande d’actes administratifs", icone: "description", sousTitre: "Choisissez l’acte, relisez le document, puis transmettez.",
+    champ: "Acte demandé", choisir: "Choisir l’acte…", choisirDabord: "Choisissez d’abord l’acte demandé.",
+    mes: "Mes demandes d’actes", de: (nom) => `Demandes d’actes de ${nom}`, aucune: "Aucune demande d’acte pour l’instant.",
+    horsLigne: "Demande d’acte", repli: "acte administratif", delivre: "Acte délivré",
+  },
+  permissions: {
+    titre: "Demande de permission", icone: "event_busy", sousTitre: "Choisissez la permission, indiquez les dates, relisez le document, puis transmettez.",
+    champ: "Permission demandée", choisir: "Choisir la permission…", choisirDabord: "Choisissez d’abord la permission demandée.",
+    mes: "Mes demandes de permission", de: (nom) => `Demandes de permission de ${nom}`, aucune: "Aucune demande de permission pour l’instant.",
+    horsLigne: "Demande de permission", repli: "permission", delivre: "Permission accordée",
+  },
+};
+
+type Etat = { code: "delivre" | "signature" | "refusee" | "en_cours"; libelle: string; ton: string };
+
+function statut(demande: Demande, rubrique: Rubrique): Etat {
+  if (demande.etape.startsWith("Clôturée : acte délivré")) return { code: "delivre", libelle: TEXTES[rubrique].delivre, ton: "bg-primary/10 text-primary" };
+  if (demande.etape.startsWith("Validée")) return { code: "signature", libelle: "En cours de signature", ton: "bg-tertiary-fixed text-on-tertiary-fixed-variant" };
+  if (demande.etape.startsWith("Clôturée")) return { code: "refusee", libelle: "Refusée", ton: "bg-error-container text-on-error-container" };
+  return { code: "en_cours", libelle: "En cours", ton: "bg-secondary-fixed text-on-secondary-fixed" };
 }
 
 function periode(debut: string, fin: string): string {
@@ -70,14 +102,19 @@ function periode(debut: string, fin: string): string {
   return debut === fin ? `le ${dateCourte(debut)}` : `du ${dateCourte(debut)} au ${dateCourte(fin)}`;
 }
 
-/** Onglet « Demande d'actes » : dépôt, suivi du circuit, téléchargement, et visas à apposer. */
-export function DemandesActes({ agent }: { agent: Dossier }) {
+/**
+ * Onglets « Demande d'actes » et « Demande de permission » : dépôt, suivi du circuit et téléchargement.
+ * Les permissions sont les actes qui se demandent pour une période ; tout le reste (attestations, autre acte) est un acte.
+ * Les demandes à viser ne sont plus ici : elles se traitent dans Mon espace › Mon équipe (ValidationsScreen).
+ */
+export function DemandesActes({ agent, rubrique = "actes" }: { agent: Dossier; rubrique?: Rubrique }) {
   const moi = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
   const catalogue = useQuery({ queryKey: ["demandes-actes"], queryFn: () => api<Catalogue>("/api/v1/demandes-actes/") });
   const estMoi = moi.data?.matricule === agent.matricule;
-  const demandes = agent.demandes.filter((item) => item.categorie === "acte");
-  const types = catalogue.data?.types ?? [];
-  const aTraiter = catalogue.data?.a_traiter ?? [];
+  const permissions = rubrique === "permissions";
+  const textes = TEXTES[rubrique];
+  const demandes = agent.demandes.filter((item) => item.categorie === "acte" && estPermission(item) === permissions);
+  const types = (catalogue.data?.types ?? []).filter((type) => type.periode === permissions);
   const [formulaire, setFormulaire] = useState(false);
 
   return (
@@ -85,30 +122,30 @@ export function DemandesActes({ agent }: { agent: Dossier }) {
       {estMoi ? (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-container-lowest p-6" aria-labelledby="titre-nouvelle-demande">
           <h2 id="titre-nouvelle-demande" className="flex items-center gap-2 font-headline-sm text-headline-sm font-bold text-on-surface">
-            <Icone nom="description" className="text-xl text-primary" />Demande d’actes administratifs
+            <Icone nom={textes.icone} className="text-xl text-primary" />{textes.titre}
           </h2>
           <button type="button" onClick={() => setFormulaire(true)} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 font-label-md text-on-primary">
             <Icone nom="add" />Nouvelle demande
           </button>
         </section>
       ) : null}
-      {formulaire ? <FormulaireDemande agent={agent} types={types} onClose={() => setFormulaire(false)} /> : null}
-      {aTraiter.length ? <DemandesAViser demandes={aTraiter} /> : null}
+      {formulaire ? <FormulaireDemande agent={agent} types={types} rubrique={rubrique} onClose={() => setFormulaire(false)} /> : null}
       <section className="bg-surface-container-lowest rounded-xl border border-hairline p-6" aria-labelledby="titre-mes-demandes">
         <h2 id="titre-mes-demandes" className="font-headline-sm text-headline-sm text-on-surface font-bold mb-4 flex items-center gap-2">
           <Icone nom="history" className="text-primary text-xl" />
-          {estMoi ? "Mes demandes d’actes" : `Demandes d’actes de ${agent.nom_complet}`} ({demandes.length})
+          {estMoi ? textes.mes : textes.de(agent.nom_complet)} ({demandes.length})
         </h2>
         {demandes.length === 0
-          ? <p className="font-body-sm text-on-surface-variant">Aucune demande d’acte pour l’instant.</p>
-          : <ul className="space-y-4">{demandes.map((demande) => <CarteDemande key={demande.reference} demande={demande} />)}</ul>}
+          ? <p className="font-body-sm text-on-surface-variant">{textes.aucune}</p>
+          : <ul className="space-y-4">{demandes.map((demande) => <CarteDemande key={demande.reference} demande={demande} rubrique={rubrique} />)}</ul>}
       </section>
     </div>
   );
 }
 
-/** Fenêtre de demande d'un acte : saisie, aperçu du document, puis transmission au circuit. */
-function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: TypeActe[]; onClose: () => void }) {
+/** Fenêtre de demande d'un acte ou d'une permission : saisie, aperçu du document, puis transmission au circuit. */
+function FormulaireDemande({ agent, types, rubrique, onClose }: { agent: Dossier; types: TypeActe[]; rubrique: Rubrique; onClose: () => void }) {
+  const textes = TEXTES[rubrique];
   const client = useQueryClient();
   const [code, setCode] = useState("");
   const [motif, setMotif] = useState("");
@@ -141,7 +178,7 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       // Hors ligne, la demande (justificatif compris) est gardée chiffrée sur l'appareil et part au retour de la connexion.
       const resultat = await feedback.run(
         "Transmission de la demande…",
-        () => apiHorsLigne<Dossier>(`/api/v1/agents/${encodeURIComponent(agent.matricule)}/actes-demandes/`, { capacite: "acte", corps, libelle: `Demande d’acte : ${(code === "autre" ? precision.trim() : type?.libelle) || "acte administratif"}` }),
+        () => apiHorsLigne<Dossier>(`/api/v1/agents/${encodeURIComponent(agent.matricule)}/actes-demandes/`, { capacite: "acte", corps, libelle: `${textes.horsLigne} : ${(code === "autre" ? precision.trim() : type?.libelle) || textes.repli}` }),
         { error: "La demande n’a pas été transmise." },
       );
       if (resultat.enAttente) {
@@ -161,7 +198,7 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
       setPieces([]);
       setChampFichier((cle) => cle + 1);
       onClose();
-      // La fenêtre se ferme : la nouvelle demande figure en tête de « Mes demandes d'actes », où l'on amène l'agent.
+      // La fenêtre se ferme : la nouvelle demande figure en tête de sa liste (« Mes demandes d'actes » ou « de permission »), où l'on amène l'agent.
       window.setTimeout(() => document.getElementById("titre-mes-demandes")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
     } catch (cause) {
       setErreurServeur(cause instanceof ApiError ? cause.message : "La demande n’a pas pu être transmise.");
@@ -207,7 +244,7 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
     : enCours
     ? "Transmission en cours."
     : !code
-      ? "Choisissez d’abord l’acte demandé."
+      ? textes.choisirDabord
       : type?.periode && (!debut || !fin)
         ? "Indiquez la date de début et la date de fin."
         : code === "autre" && !precision.trim()
@@ -220,9 +257,9 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
 
   return (
     <Modale
-      titre="Demande d’actes administratifs"
-      sousTitre="Choisissez l’acte, relisez le document, puis transmettez."
-      icone="description"
+      titre={textes.titre}
+      sousTitre={textes.sousTitre}
+      icone={textes.icone}
       taille="xl"
       onClose={onClose}
       onSubmit={() => { if (!raison) void transmettre(); }}
@@ -247,9 +284,9 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
           </p>
         ) : null}
         <div>
-          <label htmlFor="type-demande" className="block font-label-md text-on-surface mb-2">Acte demandé</label>
+          <label htmlFor="type-demande" className="block font-label-md text-on-surface mb-2">{textes.champ}</label>
           <Select id="type-demande" value={code} onChange={(e) => setCode(e.target.value)} required className={CHAMP}>
-            <option value="">Choisir l’acte…</option>
+            <option value="">{textes.choisir}</option>
             {entreesListe(types).map((entree) => entree.type ? (
               <option key={entree.type.code} value={entree.type.code}>{entree.libelle}</option>
             ) : (
@@ -317,8 +354,8 @@ function FormulaireDemande({ agent, types, onClose }: { agent: Dossier; types: T
   );
 }
 
-function CarteDemande({ demande }: { demande: Demande }) {
-  const etat = statut(demande);
+function CarteDemande({ demande, rubrique }: { demande: Demande; rubrique: Rubrique }) {
+  const etat = statut(demande, rubrique);
   const [erreur, setErreur] = useState("");
   const [apercu, setApercu] = useState<string | null>(null);
   const pieces = demande.pieces?.length
@@ -354,10 +391,10 @@ function CarteDemande({ demande }: { demande: Demande }) {
       {demande.motif ? <p className="font-body-sm text-on-surface-variant">Motif : {demande.motif}</p> : null}
       {demande.destinataire ? <p className="font-body-sm text-on-surface-variant">À l’attention de : {demande.destinataire}</p> : null}
       {pieces.map((piece) => <LienJustificatif key={piece.url} chemin={piece.url} nom={piece.nom} etiquette={piece.nom} onApercu={() => setApercu(piece.url)} />)}
-      <FilVisas visas={demande.visas} enCours={etat.libelle === "En cours"} libelle={`Circuit de la demande ${demande.reference}`} />
+      <FilVisas visas={demande.visas} enCours={etat.code === "en_cours"} libelle={`Circuit de la demande ${demande.reference}`} />
       {refus ? <p role="note" className="rounded-lg bg-error-container text-on-error-container p-3 text-sm">Motif du refus : {refus.commentaire}</p> : null}
       <DocumentSigne demande={demande} />
-      {etat.libelle === "Acte délivré" && !demande.document_signe ? (
+      {etat.code === "delivre" && !demande.document_signe ? (
         <button type="button" onClick={() => void telechargerActe()} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 font-label-md text-on-primary">
           <Icone nom="download" />Télécharger l’acte (PDF)
         </button>
@@ -384,7 +421,9 @@ function LienJustificatif({ chemin, nom, etiquette = "Justificatif joint", onApe
   );
 }
 
-function DemandesAViser({ demandes }: { demandes: ATraiter[] }) {
+/** Une liste de demandes à viser, avec « Viser » et « Refuser » (motif obligatoire). Utilisée par Mon équipe. */
+export function DemandesAViser({ demandes, titre, icone = "rule" }: { demandes: ATraiter[]; titre: string; icone?: string }) {
+  const idTitre = useId();
   const client = useQueryClient();
   const [refus, setRefus] = useState<ATraiter | null>(null);
   const [justificatif, setJustificatif] = useState<{ url: string; titre: string; sousTitre: string } | null>(null);
@@ -403,9 +442,9 @@ function DemandesAViser({ demandes }: { demandes: ATraiter[] }) {
   });
 
   return (
-    <section className="bg-surface-container-lowest rounded-xl border border-primary/30 p-6" aria-labelledby="titre-a-viser">
-      <h2 id="titre-a-viser" className="font-headline-sm text-headline-sm text-on-surface font-bold mb-4 flex items-center gap-2">
-        <Icone nom="rule" className="text-primary text-xl" />Demandes à viser ({demandes.length})
+    <section className="bg-surface-container-lowest rounded-xl border border-primary/30 p-6" aria-labelledby={idTitre}>
+      <h2 id={idTitre} className="font-headline-sm text-headline-sm text-on-surface font-bold mb-4 flex items-center gap-2">
+        <Icone nom={icone} className="text-primary text-xl" />{titre} ({demandes.length})
       </h2>
       <ul className="space-y-3">
         {demandes.map((item) => (

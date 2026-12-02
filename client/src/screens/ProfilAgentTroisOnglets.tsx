@@ -9,13 +9,13 @@ import { BandeauAttente } from "../hors-ligne/BandeauAttente";
 import { modifierDossier, type DemandeDossier } from "../hors-ligne/dossier";
 import type { Dossier } from "../api/types";
 import { useSearchParams } from "react-router-dom";
-import { DemandesActes } from "./DemandesActes";
+import { DemandesActes, estPermission } from "./DemandesActes";
 import { DemandesConges } from "./DemandesConges";
 import { DocumentsAgent } from "./DocumentsAgent";
 import { CollecteAgent, compteFormation } from "./formation/CollecteAgent";
 import { demandeClose } from "./dossier-onglets/commun";
-import { EquipeAgent } from "./dossier-onglets/EquipeAgent";
 import { CLE_EVENEMENTS, EvenementsAgent, type Evenement } from "./dossier-onglets/EvenementsAgent";
+import { MiseAJourProfil } from "./dossier-onglets/MiseAJourProfil";
 import { FilVisas } from "../ui/FilVisas";
 import { positionAffichee } from "../ui/situation";
 import { Icone } from "../ui/Icone";
@@ -23,10 +23,13 @@ import { CHAMPS_PROFIL, controleNom, premiereErreur } from "../ui/validation";
 import { EditeurPhoto, Portrait } from "../ui/PhotoProfil";
 import { Select } from "../ui/Select";
 
-type OngletProfil = "profil" | "documents" | "conges" | "demandes" | "formation" | "besoins" | "disposition" | "equipe" | "evenements";
+// « Ma team » et les demandes à viser ont quitté le profil : ils sont dans Mon espace › Mon équipe.
+type OngletProfil = "profil" | "documents" | "conges" | "permissions" | "demandes" | "formation" | "besoins" | "disposition" | "evenements";
 /** Onglets dont la pastille reste affichée tant que l'exigence n'est pas respectée. */
 const EXIGENCES = new Set<OngletProfil>(["profil", "documents", "besoins", "formation", "evenements"]);
-const ONGLETS: OngletProfil[] = ["profil", "documents", "conges", "demandes", "formation", "besoins", "disposition", "equipe", "evenements"];
+const ONGLETS: OngletProfil[] = ["profil", "documents", "conges", "permissions", "demandes", "formation", "besoins", "disposition", "evenements"];
+/** Onglets de demande : réservés au profil de la personne connectée. */
+const ONGLETS_DEMANDES = new Set<OngletProfil>(["conges", "permissions", "demandes", "disposition"]);
 
 const ETAPES_DISCIPLINE: [string, string][] = [
   ["instruction", "Instruction"],
@@ -705,6 +708,11 @@ function documentsObligatoiresAbsents(agent: Dossier): number {
     .filter(({ rubrique, type }) => !agent.pieces.some((piece) => piece.categorie === rubrique.libelle && (piece.intitule === type.libelle || piece.intitule.startsWith(`${type.libelle} — `)))).length;
 }
 
+/** Acte (ou permission) que le circuit a validé : à la signature, ou délivré. */
+function acteValide(demande: Dossier["demandes"][number]): boolean {
+  return demande.etape.startsWith("Validée") || demande.etape.startsWith("Clôturée : acte délivré");
+}
+
 export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
   const mesBesoins = useMesBesoins(agent.modifiable !== false);
   const responsable = mesBesoins.data?.responsable === true;
@@ -731,8 +739,12 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
     enabled: moi.data?.matricule === agent.matricule,
   });
   const campagneAttendue = Boolean(campagneConges.data?.campagne?.formulaire);
-  // « Ma team » et « Événements » sont ceux de la personne connectée : ils n'ont pas de sens sur le dossier d'un autre agent.
+  // « Événements » sont ceux de la personne connectée : ils n'ont pas de sens sur le dossier d'un autre agent.
   const estMoi = moi.data?.matricule === agent.matricule;
+  // Le profil ne montre que mes propres demandes : celles de mes agents se suivent dans Mon espace › Mon équipe.
+  useEffect(() => {
+    if (moi.data && !estMoi && ONGLETS_DEMANDES.has(onglet)) setOnglet("profil");
+  }, [moi.data, estMoi, onglet]);
   const evenements = useQuery({ queryKey: CLE_EVENEMENTS, queryFn: () => api<{ evenements: Evenement[] }>("/api/v1/evenements/"), enabled: estMoi });
   const evenementsNonLus = (evenements.data?.evenements ?? []).filter((item) => !item.lue).length;
   // Ce qui attend l'agent dans chaque onglet : un nombre en rouge, qui s'efface une fois l'onglet ouvert.
@@ -741,9 +753,10 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
     // Mon profil : les informations que l'agent doit encore renseigner, et la pièce d'identité à verser.
     profil: informationsAFournir.absentes + (agent.etat_civil.piece_identite_url ? 0 : 1),
     documents: documentsObligatoiresAbsents(agent),
-    // Congés et actes : le nombre de demandes que le circuit a validées (accordées, ou actes validés et délivrés).
+    // Congés, permissions et actes : le nombre de demandes que le circuit a validées (accordées, ou actes validés et délivrés).
     conges: (campagneAttendue ? 1 : 0) + agent.demandes.filter((item) => item.categorie === "conge" && demandeClose(item) && !/refus/i.test(item.etape) && !item.visas.some((visa) => visa.avis === "Refusée")).length,
-    demandes: agent.demandes.filter((item) => item.categorie === "acte" && (item.etape.startsWith("Validée") || item.etape.startsWith("Clôturée : acte délivré"))).length,
+    permissions: agent.demandes.filter((item) => estPermission(item) && acteValide(item)).length,
+    demandes: agent.demandes.filter((item) => item.categorie === "acte" && !estPermission(item) && acteValide(item)).length,
     formation: compteFormation(agent),
     besoins: besoinsAttendus,
     evenements: evenementsNonLus,
@@ -764,8 +777,6 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
   const [brouillon, setBrouillon] = useState<Brouillon>({});
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
-  const [refusOuvert, setRefusOuvert] = useState(false);
-  const [motifRefus, setMotifRefus] = useState("");
   // Une exigence non respectée (renseignements, documents, besoins, formation) garde sa pastille tant qu'elle ne l'est pas, onglet ouvert ou non.
   // Les nombres d'information (demandes validées, mutations) s'effacent à l'ouverture et reviennent avec le nouveau nombre.
   const compteOuvert = compteurs[onglet] ?? 0;
@@ -831,37 +842,6 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
       setEdition(false);
     } catch (cause) {
       setErreur(cause instanceof ApiError ? cause.message : "Les informations n’ont pas pu être enregistrées.");
-    } finally {
-      setEnCours(false);
-    }
-  }
-
-  async function deciderProfil(sens: "valider" | "refuser") {
-    if (sens === "refuser" && !motifRefus.trim()) {
-      setErreur("Précisez le motif du refus.");
-      return;
-    }
-    setErreur("");
-    setEnCours(true);
-    try {
-      await modifierDossier({
-        feedback,
-        client,
-        matricule: agent.matricule,
-        enCours: sens === "valider" ? "Validation du profil…" : "Envoi du refus…",
-        route: `/api/v1/agents/${encodeURIComponent(agent.matricule)}/profil/decision/`,
-        methode: "POST",
-        corps: { sens, motif: motifRefus.trim() },
-        libelle: sens === "valider" ? "Validation du profil" : "Refus du profil",
-        capacite: "dossier",
-        succes: sens === "valider"
-          ? { title: "Profil validé", message: "Les informations figurent au dossier." }
-          : { title: "Profil refusé", message: "L’agent est informé du motif." },
-      });
-      setRefusOuvert(false);
-      setMotifRefus("");
-    } catch (cause) {
-      setErreur(cause instanceof ApiError ? cause.message : "La décision n’a pas pu être enregistrée.");
     } finally {
       setEnCours(false);
     }
@@ -943,63 +923,22 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
             ) : null}
           </div>
           {erreur ? <p role="alert" className="mt-3 text-sm text-error">{erreur}</p> : null}
-          {agent.maj_profil ? (
-            <div role="status" className={`mt-4 rounded-lg border p-4 ${agent.maj_profil.statut === "refusee" ? "border-error bg-error-container text-on-error-container" : "border-primary bg-primary-fixed text-on-primary-fixed"}`}>
-              <p className="font-label-md font-bold">
-                {agent.maj_profil.statut === "en_attente" ? "Mise à jour en attente de validation" : "Mise à jour refusée"}
-              </p>
-              <p className="mt-1 text-sm">
-                {agent.maj_profil.statut === "en_attente"
-                  ? "Ces informations attendent la validation d’un agent RH. Le dossier affiche encore les valeurs actuelles."
-                  : `Motif du refus : ${agent.maj_profil.motif}`}
-              </p>
-              {agent.maj_profil.champs.length > 0 ? (
-                <ul className="mt-3 space-y-1 text-sm">
-                  {agent.maj_profil.champs.map((ligne) => (
-                    <li key={ligne.champ}><strong>{ligne.libelle}</strong> : {ligne.avant} → {ligne.apres}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {agent.maj_profil.peut_decider ? (
-                <div className="mt-3 flex flex-wrap items-end gap-2">
-                  <button type="button" onClick={() => void deciderProfil("valider")} disabled={enCours}
-                    className="bouton-action bouton-action--principal font-label-md text-label-md">
-                    <Icone nom="check" className="bouton-icone text-xl" />Valider
-                  </button>
-                  {refusOuvert ? (
-                    <>
-                      <label className="min-w-[16rem] flex-1 text-sm">
-                        Motif du refus
-                        <textarea value={motifRefus} onChange={(e) => setMotifRefus(e.target.value)} maxLength={600} rows={2}
-                          className="mt-1 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-on-surface" />
-                      </label>
-                      <button type="button" onClick={() => void deciderProfil("refuser")} disabled={enCours}
-                        className="bouton-action bouton-action--secondaire font-label-md text-label-md">
-                        Confirmer le refus
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" onClick={() => setRefusOuvert(true)} disabled={enCours}
-                      className="bouton-action bouton-action--secondaire font-label-md text-label-md">
-                      Refuser
-                    </button>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          <MiseAJourProfil agent={agent} className="mt-4" />
         </div>
 
         <div className="bg-surface-container-lowest rounded-xl border border-hairline mb-6 p-1 flex flex-wrap gap-1" role="tablist" aria-label="Sections du profil agent">
           {([
             ["profil", "person", "Mon profil"],
             ["documents", "folder_open", "Mes documents"],
-            ["conges", "event_available", "Demande de congé"],
-            ["demandes", "description", "Demande d’actes"],
+            ...(estMoi ? [
+              ["conges", "event_available", "Demande de congé"],
+              ["permissions", "event_busy", "Demande de permission"],
+              ["demandes", "description", "Demande d’actes"],
+            ] : []),
             ["formation", "school", "Formation"],
             ...(responsable ? [["besoins", "post_add", "Besoins RH"]] : []),
-            ...(modifiable ? [["disposition", "swap_horiz", "Demande de mutation"]] : []),
-            ...(estMoi ? [["equipe", "groups", "Ma team"], ["evenements", "campaign", "Événements"]] : []),
+            ...(estMoi && modifiable ? [["disposition", "swap_horiz", "Demande de mutation"]] : []),
+            ...(estMoi ? [["evenements", "campaign", "Événements"]] : []),
           ] as [OngletProfil, string, string][]).map(([id, icone, libelle]) => (
             <button key={id} id={`profil-tab-${id}`} role="tab" aria-selected={onglet === id} aria-controls="profil-tab-panel"
               type="button" onClick={() => setOnglet(id)}
@@ -1012,7 +951,7 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
                   <span className="relative h-3 w-3 rounded-full bg-error" />
                 </span>
               ) : (EXIGENCES.has(id) || (id === "conges" && campagneAttendue) ? (compteurs[id] ?? 0) > 0 : id !== onglet && (compteurs[id] ?? 0) > (vus[id] ?? 0)) ? (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-error px-1.5 text-[11px] font-bold leading-none text-on-error shadow-sm" aria-label={id === "conges" && campagneAttendue ? "Campagne de congés en cours : dates à déposer" : id === "conges" || id === "demandes" || id === "disposition" ? `${compteurs[id]} validée${(compteurs[id] ?? 0) > 1 ? "s" : ""} par le circuit` : id === "documents" ? `${compteurs[id]} document${(compteurs[id] ?? 0) > 1 ? "s" : ""} obligatoire${(compteurs[id] ?? 0) > 1 ? "s" : ""} absent${(compteurs[id] ?? 0) > 1 ? "s" : ""}` : id === "evenements" ? `${compteurs[id]} publication${(compteurs[id] ?? 0) > 1 ? "s" : ""} non lue${(compteurs[id] ?? 0) > 1 ? "s" : ""}` : `${compteurs[id]} à traiter`}>
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-error px-1.5 text-[11px] font-bold leading-none text-on-error shadow-sm" aria-label={id === "conges" && campagneAttendue ? "Campagne de congés en cours : dates à déposer" : id === "conges" || id === "permissions" || id === "demandes" || id === "disposition" ? `${compteurs[id]} validée${(compteurs[id] ?? 0) > 1 ? "s" : ""} par le circuit` : id === "documents" ? `${compteurs[id]} document${(compteurs[id] ?? 0) > 1 ? "s" : ""} obligatoire${(compteurs[id] ?? 0) > 1 ? "s" : ""} absent${(compteurs[id] ?? 0) > 1 ? "s" : ""}` : id === "evenements" ? `${compteurs[id]} publication${(compteurs[id] ?? 0) > 1 ? "s" : ""} non lue${(compteurs[id] ?? 0) > 1 ? "s" : ""}` : `${compteurs[id]} à traiter`}>
                   {(compteurs[id] ?? 0) > 99 ? "99+" : compteurs[id]}
                 </span>
               ) : null}
@@ -1176,17 +1115,17 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
             </div>
           )}
 
-          {onglet === "conges" && <DemandesConges agent={agent} />}
+          {onglet === "conges" && estMoi && <DemandesConges agent={agent} />}
 
-          {onglet === "demandes" && <DemandesActes agent={agent} />}
+          {onglet === "permissions" && estMoi && <DemandesActes key="permissions" agent={agent} rubrique="permissions" />}
+
+          {onglet === "demandes" && estMoi && <DemandesActes key="actes" agent={agent} rubrique="actes" />}
 
           {onglet === "formation" && <CollecteAgent agent={agent} />}
 
           {onglet === "besoins" && responsable && <BesoinsResponsable />}
 
-          {onglet === "disposition" && modifiable && <MobiliteAgent />}
-
-          {onglet === "equipe" && estMoi && <EquipeAgent matricule={agent.matricule} />}
+          {onglet === "disposition" && estMoi && modifiable && <MobiliteAgent />}
 
           {onglet === "evenements" && estMoi && <EvenementsAgent selection={params.get("evenement")} />}
         </div>

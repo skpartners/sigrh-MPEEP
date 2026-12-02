@@ -3066,6 +3066,42 @@ def test_demande_acte_parcours_complet(api):
     assert api.post(f"/api/v1/demandes-actes/{ref2}/decision/", {"sens": "valider"}, format="json", **drh).status_code == 403
 
 
+def test_permission_et_acte_suivis_chacun_dans_son_onglet(api):
+    """Une permission (acte demandé pour une période) se suit sous « Demande de permission » ; une attestation reste sous « Demande d'actes ».
+    Celui qui vise les traite toutes dans Mon équipe."""
+    from datetime import date, timedelta
+
+    from personnel.models import Notification
+
+    agent = _jeton(api, "394812H")
+    drh = _jeton(api, "DRH-2018-044")
+    depot = "/api/v1/agents/394812H/actes-demandes/"
+    demain = (date.today() + timedelta(days=1)).isoformat()
+    depart = Notification.objects.order_by("-id").values_list("id", flat=True).first() or 0
+
+    assert api.post(depot, {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent).status_code == 201
+    reponse = api.post(depot, {"type": "permission", "motif": "Mariage", "debut": demain, "fin": demain}, format="json", **agent)
+    assert reponse.status_code == 201
+    demandes = {item["type_acte"]: item for item in reponse.json()["demandes"] if item["categorie"] == "acte"}
+    permission, attestation = demandes["permission"], demandes["attestation-travail"]
+
+    # Le front range les demandes d'après leur période : la permission en a une, l'attestation non.
+    assert permission["debut"] == demain and attestation["debut"] == ""
+    a_traiter = {item["reference"]: item for item in api.get("/api/v1/demandes-actes/", **drh).json()["a_traiter"]}
+    assert a_traiter[permission["reference"]]["debut"] == demain and a_traiter[attestation["reference"]]["debut"] == ""
+
+    # Celui qui doit viser est envoyé vers Mon espace › Mon équipe › Demandes en attente de validation.
+    nouvelles = Notification.objects.filter(id__gt=depart)
+    assert {item.lien for item in nouvelles.filter(titre="Demande de permission à viser")} == {"/app/mon-equipe/validations"}
+    assert {item.lien for item in nouvelles.filter(titre="Demande d'acte à viser")} == {"/app/mon-equipe/validations"}
+
+    # Le refus d'une permission ramène l'agent à l'onglet des permissions.
+    refus = api.post(f"/api/v1/demandes-actes/{permission['reference']}/decision/", {"sens": "refuser", "motif": "Période de clôture"}, format="json", **drh)
+    assert refus.status_code == 200
+    avis = Notification.objects.get(id__gt=depart, destinataire__username="394812H", titre="Demande de permission refusée")
+    assert avis.lien == "/app/agents?onglet=permissions"
+
+
 def test_communication_vers_une_structure_choisie_en_cascade(api):
     """Destinataires « une structure » : ses agents (et ceux des structures qu'elle contient), ou ses seuls responsables."""
     from django.contrib.auth.models import User
@@ -3160,6 +3196,30 @@ def test_chaine_de_validation_ne_montre_que_les_personnes_concernees(api):
     passer_etapes_sans_valideur(derniere)
     assert derniere.visas.get(ordre=3).avis == "En attente"
     assert chaine_affichee(derniere)[-1][1] == AUCUN_VALIDEUR
+
+
+def test_mon_equipe_ouverte_a_qui_encadre_ou_vise(api):
+    """/me/ annonce « encadrant » : Mon espace n'ouvre « Mon équipe » qu'à qui encadre quelqu'un ou tient un rôle de visa."""
+    from django.contrib.auth.models import User
+
+    from personnel.models import Profil
+
+    agent = _jeton(api, "394812H")
+    profil = Profil.objects.get(user__username="394812H")
+    Profil.objects.filter(superieur__username="394812H").update(superieur=None)
+    Profil.objects.filter(pk=profil.pk).update(role="Agent")
+    assert api.get("/api/v1/me/", **agent).json()["encadrant"] is False
+
+    # Un collaborateur rattaché suffit.
+    collaborateur = Profil.objects.exclude(user__username="394812H").first()
+    collaborateur.superieur = User.objects.get(username="394812H")
+    collaborateur.save(update_fields=["superieur"])
+    assert api.get("/api/v1/me/", **agent).json()["encadrant"] is True
+
+    # Un rôle de visa aussi, même sans collaborateur rattaché.
+    Profil.objects.filter(superieur__username="394812H").update(superieur=None)
+    Profil.objects.filter(pk=profil.pk).update(role="Chef de service")
+    assert api.get("/api/v1/me/", **agent).json()["encadrant"] is True
 
 
 def test_permission_delivree_inscrite_aux_absences_et_quota(api):

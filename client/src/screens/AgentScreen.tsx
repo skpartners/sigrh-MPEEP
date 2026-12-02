@@ -11,7 +11,27 @@ const CARD = "bg-surface-container-lowest rounded-xl border border-hairline p-6"
 
 export function AgentScreen() {
   const { matricule } = useParams();
-  return <AppChrome sansSidebar>{matricule ? <ProfilAgent matricule={matricule} /> : <VersMonProfil />}</AppChrome>;
+  return <AppChrome sansSidebar>{matricule ? <ProfilReserve matricule={matricule} /> : <VersMonProfil />}</AppChrome>;
+}
+
+/**
+ * Le profil est l'espace personnel de l'agent : ni son responsable ni les RH n'y entrent (ils ont le dossier GRH),
+ * seul l'administrateur ouvre celui d'un autre. Les autres sont ramenés à leur propre profil.
+ */
+function ProfilReserve({ matricule }: { matricule: string }) {
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
+  if (me.isError) {
+    return (
+      <div className={PAGE}>
+        <p className="font-body-md text-body-md text-error" role="alert">Votre profil n'a pas pu être ouvert.</p>
+      </div>
+    );
+  }
+  if (!me.data) return <DossierSquelette />;
+  if (me.data.matricule !== matricule && !me.data.administrateur) {
+    return <Navigate to={`/app/agents/${encodeURIComponent(me.data.matricule)}`} replace />;
+  }
+  return <ProfilAgent matricule={matricule} />;
 }
 
 function VersMonProfil() {

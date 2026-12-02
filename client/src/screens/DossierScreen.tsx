@@ -10,6 +10,7 @@ import { OngletConges } from "./dossier-onglets/OngletConges";
 import { OngletFormation } from "./dossier-onglets/OngletFormation";
 import { OngletNotations } from "./dossier-onglets/OngletNotations";
 import { OngletSocial } from "./dossier-onglets/OngletSocial";
+import { MiseAJourProfil } from "./dossier-onglets/MiseAJourProfil";
 import { SuiviActe } from "./dossier-onglets/SuiviActe";
 import { TitreOnglet } from "./dossier-onglets/TitreOnglet";
 import { ActionsImport } from "./ImportAgents";
@@ -120,6 +121,7 @@ function DossierSquelette() {
 type Onglet = "carriere" | "notations" | "conges" | "social" | "formation" | "pieces";
 
 const ONGLET_A_VENIR = new Set<Onglet>(["notations", "social"]);
+const ONGLETS_DOSSIER = new Set<string>(["carriere", "notations", "conges", "social", "formation", "pieces"]);
 
 function DossierContenu({ agent }: { agent: Dossier }) {
   const feedback = useFeedback();
@@ -133,7 +135,9 @@ function DossierContenu({ agent }: { agent: Dossier }) {
   }
   // L'onglet actif vit dans l'URL (?onglet=…) : il survit au rechargement et se partage.
   const [params, setParams] = useSearchParams();
-  const demande = (params.get("onglet") as Onglet | null) ?? "carriere";
+  // Un onglet inconnu (« profil » des notifications de mise à jour) ouvre la carrière : la validation est en tête de page.
+  const brut = params.get("onglet") ?? "carriere";
+  const demande: Onglet = ONGLETS_DOSSIER.has(brut) ? (brut as Onglet) : "carriere";
   const onglet = ONGLET_A_VENIR.has(demande) ? "carriere" : demande;
   const onglets: { id: Onglet; icone: string; libelle: string; compteur?: string; aVenir?: boolean }[] = [
     { id: "carriere", icone: "assignment", libelle: "Carrière, Actes & Mutations", compteur: String(agent.actes.length) },
@@ -258,6 +262,9 @@ function DossierContenu({ agent }: { agent: Dossier }) {
             </div>
           </div>
         </div>
+
+        {/* Mise à jour du profil soumise par l'agent : l'agent RH la valide ici (le profil n'est ouvert qu'à l'agent). */}
+        <MiseAJourProfil agent={agent} className="mb-8" />
 
         {/* Onglets du dossier */}
         <div className="bg-surface-container-lowest rounded-xl border border-hairline mb-8">

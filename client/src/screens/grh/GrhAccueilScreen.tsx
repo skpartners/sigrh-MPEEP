@@ -23,6 +23,18 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
     icone: "groups",
     resume: "Besoins exprimés, validés en Conférence puis au Catalogue, dotation et bilan de satisfaction.",
   },
+  "V. Documents publics & communication": {
+    icone: "campaign",
+    resume: "Les notes, circulaires et annonces, du brouillon jusqu'à la publication.",
+  },
+  "VI. Projets et études RH": {
+    icone: "assignment",
+    resume: "Les projets et les études menés en ressources humaines.",
+  },
+  "VII. Statistiques": {
+    icone: "bar_chart",
+    resume: "Tableaux croisés dynamiques, graphiques modifiables et classeurs Excel.",
+  },
 };
 
 /** Accueil du menu GRH : une carte par domaine, comme l'accueil général. Le sidebar ne garde que le domaine ouvert. */

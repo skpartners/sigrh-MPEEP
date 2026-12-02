@@ -194,8 +194,38 @@ def _me(user, request) -> dict:
         "reference_courrier": _reference_courrier(user),
         "drh": _est_drh_utilisateur(user),
         "secretariat": peut_secretariat(user),
+        "encadrant": _encadrant(user, profil),
+        "direction": _direction(user, profil),
         "acces": acces_menu(profil),
     }
+
+
+def _direction(user, profil) -> str:
+    """La direction de l'utilisateur, affichée au-dessus du titre des pages : la direction centrale qui contient sa
+    structure, à défaut sa direction générale, sinon la direction de sa fiche agent (compte sans structure)."""
+    # Une direction saisie sous son sigle est rendue en toutes lettres quand le sigle est connu.
+    from .normalisation import nom_complet_structure
+
+    generale = ""
+    structure = profil.structure
+    while structure is not None:
+        if structure.niveau == EntiteTutelle.Niveau.DIRECTION_CENTRALE:
+            return nom_complet_structure(structure.nom)
+        if structure.niveau == EntiteTutelle.Niveau.DIRECTION_GENERALE and not generale:
+            generale = nom_complet_structure(structure.nom)
+        structure = structure.parent
+    if generale:
+        return generale
+    agent = Agent.objects.filter(matricule=user.username).only("direction").first()
+    return nom_complet_structure(agent.direction) if agent is not None else ""
+
+
+def _encadrant(user, profil) -> bool:
+    """Ouvre « Mon équipe » dans Mon espace : l'utilisateur encadre quelqu'un, ou tient un rôle qui vise les demandes."""
+    from .demande_acte import ROLES_CHEF
+    from .models import Profil
+
+    return profil.role in ROLES_CHEF or Profil.objects.filter(superieur=user).exists()
 
 
 @api_view(["GET"])

@@ -73,10 +73,10 @@ function LigneMutation({ m, equipe }: { m: Mutation; equipe: boolean }) {
   );
 }
 
-/** Onglet « Demande de mutation » du profil : ma mutation et celles de mon équipe. */
+/** Onglet « Demande de mutation » du profil : mes propres demandes. Celles de mon équipe sont dans Mon espace › Ma team. */
 export function MobiliteAgent() {
   const requete = useQuery({ queryKey: CLE, queryFn: () => api<Mobilite>("/api/v1/mobilite/") });
-  const [mutation, setMutation] = useState<string | null>(null);
+  const [formulaire, setFormulaire] = useState(false);
   const d = requete.data;
   if (requete.isLoading) return <Chargement libelle="Chargement…" />;
   if (!d) return <p role="alert" className="text-error">Votre espace de demande de mutation n'a pas pu être chargé.</p>;
@@ -89,7 +89,7 @@ export function MobiliteAgent() {
           <div>
             <h2 className={TITRE}>Ma demande de mutation</h2>
           </div>
-          <button type="button" className={BOUTON} disabled={mutationEnCours} title={mutationEnCours ? "Une demande est déjà en cours." : undefined} onClick={() => setMutation("")}>
+          <button type="button" className={BOUTON} disabled={mutationEnCours} title={mutationEnCours ? "Une demande est déjà en cours." : undefined} onClick={() => setFormulaire(true)}>
             <Icone nom="add" className="text-lg" />Demander ma mutation
           </button>
         </div>
@@ -98,24 +98,35 @@ export function MobiliteAgent() {
         </ul>
       </section>
 
-      {d.hierarchie ? (
-        <section className={CARTE}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className={TITRE}>Mutations de mon équipe</h2>
-            </div>
-            <button type="button" className={BOUTON} onClick={() => setMutation("equipe")}>
-              <Icone nom="swap_horiz" className="text-lg" />Demander la mutation d'un agent
-            </button>
-          </div>
-          <ul className="mt-4 divide-y divide-hairline font-body-sm text-body-sm">
-            {d.mutations_equipe.length === 0 ? <li className="py-4 text-on-surface-variant">Aucune demande de mutation dans votre équipe.</li> : d.mutations_equipe.map((m) => <LigneMutation key={m.id} m={m} equipe />)}
-          </ul>
-        </section>
-      ) : null}
-
-      {mutation !== null ? <FormulaireMutation pourEquipe={mutation === "equipe"} agents={d.agents} structures={d.structures} onClose={() => setMutation(null)} /> : null}
+      {formulaire ? <FormulaireMutation pourEquipe={false} agents={d.agents} structures={d.structures} onClose={() => setFormulaire(false)} /> : null}
     </div>
+  );
+}
+
+/** Mon espace › Ma team : les mutations demandées pour les agents de mon équipe, et la demande pour l'un d'eux. */
+export function MutationsEquipe() {
+  const requete = useQuery({ queryKey: CLE, queryFn: () => api<Mobilite>("/api/v1/mobilite/") });
+  const [formulaire, setFormulaire] = useState(false);
+  const d = requete.data;
+  if (requete.isLoading) return <Chargement libelle="Chargement des mutations de l'équipe…" />;
+  if (!d) return <p role="alert" className="text-error">Les mutations de votre équipe n'ont pas pu être chargées.</p>;
+  if (!d.hierarchie) return null;
+
+  return (
+    <section className={CARTE}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className={TITRE}>Mutations de mon équipe</h2>
+        </div>
+        <button type="button" className={BOUTON} onClick={() => setFormulaire(true)}>
+          <Icone nom="swap_horiz" className="text-lg" />Demander la mutation d'un agent
+        </button>
+      </div>
+      <ul className="mt-4 divide-y divide-hairline font-body-sm text-body-sm">
+        {d.mutations_equipe.length === 0 ? <li className="py-4 text-on-surface-variant">Aucune demande de mutation dans votre équipe.</li> : d.mutations_equipe.map((m) => <LigneMutation key={m.id} m={m} equipe />)}
+      </ul>
+      {formulaire ? <FormulaireMutation pourEquipe agents={d.agents} structures={d.structures} onClose={() => setFormulaire(false)} /> : null}
+    </section>
   );
 }
 

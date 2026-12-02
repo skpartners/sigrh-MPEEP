@@ -95,6 +95,10 @@ export type SessionUser = {
   drh?: boolean;
   /** Accès à l'espace secrétariat : secrétaire rattachée à une structure, ou administrateur. */
   secretariat?: boolean;
+  /** Encadre quelqu'un, ou tient un rôle qui vise les demandes : Mon espace lui ouvre « Mon équipe ». */
+  encadrant?: boolean;
+  /** Direction de l'utilisateur (en toutes lettres), affichée au-dessus du titre des pages ; vide s'il n'en a pas. */
+  direction?: string;
   photo_url: string;
   administrateur?: boolean;
   adhesion_complete?: boolean;

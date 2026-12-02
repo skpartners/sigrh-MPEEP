@@ -18,6 +18,9 @@ import { AideScreen } from "./screens/AideScreen";
 import { AdhesionScreen } from "./screens/AdhesionScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { DossierScreen } from "./screens/DossierScreen";
+import { MaTeamScreen } from "./screens/mon-espace/MaTeamScreen";
+import { MonEspaceScreen } from "./screens/mon-espace/MonEspaceScreen";
+import { ValidationsScreen } from "./screens/mon-espace/ValidationsScreen";
 import { BesoinsScreen } from "./screens/ModuleScreens";
 import { FormationScreen } from "./screens/formation/FormationScreen";
 import { CguScreen } from "./screens/CguScreen";
@@ -66,6 +69,10 @@ export function App() {
               <Route path="/app" element={<RequireAuth><HubScreen /></RequireAuth>} />
               <Route path="/app/vue-densemble" element={<Navigate to="/app/tableau-de-bord" replace />} />
               <Route path="/app/tableau-de-bord" element={<RequireAuth><DashboardScreen /></RequireAuth>} />
+              <Route path="/app/mon-espace" element={<RequireAuth><MonEspaceScreen /></RequireAuth>} />
+              <Route path="/app/mon-equipe" element={<Navigate to="/app/mon-equipe/validations" replace />} />
+              <Route path="/app/mon-equipe/validations" element={<RequireAuth><ValidationsScreen /></RequireAuth>} />
+              <Route path="/app/mon-equipe/ma-team" element={<RequireAuth><MaTeamScreen /></RequireAuth>} />
               <Route path="/app/dossiers" element={<RequireAuth><DossierScreen /></RequireAuth>} />
               <Route path="/app/dossiers/:matricule" element={<RequireAuth><DossierScreen /></RequireAuth>} />
               <Route path="/app/agents" element={<RequireAuth><AgentScreen /></RequireAuth>} />

@@ -17,36 +17,26 @@ export type LienNav = {
 };
 export type SectionNav = { groupe: string; liens: LienNav[] };
 
+/** Ouvert à tout agent : son propre dossier, et ce qui relève de son équipe. */
+const ACCES_PROFIL: AccesMenu = { module: "Dossier Agent", fonction: "Consultation du dossier" };
+/** Groupe des rubriques d'encadrement dans Mon espace. */
+export const MON_EQUIPE = "Mon équipe";
+
+/**
+ * Le menu principal tient en deux cartes : « GRH » (la gestion des ressources humaines, documents publics,
+ * projets et études, statistiques) et « Mon espace » (tableau de bord et profil agent).
+ * Secrétariat et Paramètres restent hors de l'accueil : on y entre par le menu de l'utilisateur.
+ */
 export const NAV: SectionNav[] = [
   {
-    groupe: "Pilotage central",
-    liens: [
-      {
-        to: "/app/tableau-de-bord",
-        end: true,
-        icone: "dashboard",
-        libelle: "Tableau de bord",
-        resume: "Le tableau de bord de l'exercice : registres ouverts, indicateurs, file de visas et derniers actes.",
-        acces: { module: "Statistiques & RBAC", fonction: "Tableau de bord" },
-      },
-      {
-        to: "/app/agents",
-        icone: "badge",
-        libelle: "Profil agent",
-        resume: "Le profil agent permet de consulter et de mettre à jour ses informations personnelles, familiales et professionnelles, ainsi que de gérer ses demandes d’actes et ses documents administratifs.",
-        acces: { module: "Dossier Agent", fonction: "Consultation du dossier" },
-      }
-    ],
-  },
-  {
-    groupe: "Métier",
+    groupe: "GRH",
     liens: [
       {
         to: "/app/grh",
         end: true,
         icone: "hub",
         libelle: "GRH",
-        resume: "Gestion des ressources humaines : carrières, action sociale, formation continue et programmation des effectifs.",
+        resume: "Gestion des ressources humaines : carrières, action sociale, formation continue, programmation des effectifs, documents publics et communication, projets et études RH, statistiques.",
         acces: { module: "Carrières & Actes", fonction: "Accueil" },
         enfants: [
           { to: "/app/grh", end: true, icone: "hub", libelle: "Accueil GRH", acces: { module: "Carrières & Actes", fonction: "Accueil" } },
@@ -65,6 +55,9 @@ export const NAV: SectionNav[] = [
           { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "IV. Programmation des effectifs" },
           { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "IV. Programmation des effectifs" },
           { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "IV. Programmation des effectifs" },
+          { to: "/app/communication", icone: "campaign", libelle: "Documents publics & communication", acces: { module: "Statistiques & RBAC", fonction: "Communication" }, groupe: "V. Documents publics & communication" },
+          { to: "/app/projets-etudes-rh", icone: "assignment", libelle: "Projets et études RH", acces: { module: "Projets et études RH", fonction: "Projets et études" }, groupe: "VI. Projets et études RH" },
+          { to: "/app/statistiques", icone: "bar_chart", libelle: "Statistiques", acces: { module: "Statistiques & RBAC", fonction: "Statistiques" }, groupe: "VII. Statistiques" },
         ],
       },
       {
@@ -74,32 +67,6 @@ export const NAV: SectionNav[] = [
         resume: "Les secrétaires impriment les documents validés, les font signer et versent l'original.",
         acces: { module: "Carrières & Actes", fonction: "Secrétariat" },
         horsAccueil: true,
-      },
-      {
-        to: "/app/communication",
-        icone: "campaign",
-        libelle: "Documents publics & communication",
-        resume: "Les notes, circulaires et annonces, du brouillon jusqu'à la publication.",
-        acces: { module: "Statistiques & RBAC", fonction: "Communication" },
-      },
-      {
-        to: "/app/projets-etudes-rh",
-        icone: "assignment",
-        libelle: "Projets et études RH",
-        resume: "Les projets et les études menés en ressources humaines.",
-        acces: { module: "Projets et études RH", fonction: "Projets et études" },
-      },
-    ],
-  },
-  {
-    groupe: "Gouvernance & conformité",
-    liens: [
-      {
-        to: "/app/statistiques",
-        icone: "bar_chart",
-        libelle: "Statistiques",
-        resume: "Tableaux croisés dynamiques, graphiques modifiables et classeurs Excel.",
-        acces: { module: "Statistiques & RBAC", fonction: "Statistiques" },
       },
       {
         to: "/app/parametres",
@@ -115,6 +82,28 @@ export const NAV: SectionNav[] = [
           { to: "/app/habilitations", icone: "admin_panel_settings", libelle: "Habilitations", acces: { module: "Statistiques & RBAC", fonction: "Habilitations" } },
           { to: "/app/utilisateurs", icone: "manage_accounts", libelle: "Gestion des utilisateurs", acces: { module: "Statistiques & RBAC", fonction: "Comptes utilisateurs" } },
           { to: "/app/structures", icone: "account_tree", libelle: "Structures du ministère", acces: { module: "Statistiques & RBAC", fonction: "Structures du ministère" } },
+        ],
+      },
+    ],
+  },
+  {
+    groupe: "Mon espace",
+    liens: [
+      {
+        // L'accueil de Mon espace montre deux cartes : Profil agent, et Mon équipe pour qui encadre ou vise des demandes.
+        // Les autres agents arrivent directement sur leur profil.
+        to: "/app/mon-espace",
+        end: true,
+        icone: "person",
+        libelle: "Mon espace",
+        resume: "Le profil agent (informations personnelles, familiales et professionnelles, demandes de congé, de permission, d’actes et de mutation, documents administratifs) et, pour qui encadre, Mon équipe : tableau de bord, demandes en attente de validation et Ma team.",
+        acces: ACCES_PROFIL,
+        enfants: [
+          { to: "/app/mon-espace", end: true, icone: "person", libelle: "Accueil", acces: ACCES_PROFIL },
+          { to: "/app/agents", icone: "badge", libelle: "Profil agent", acces: ACCES_PROFIL },
+          { to: "/app/tableau-de-bord", end: true, icone: "dashboard", libelle: "Tableau de bord", acces: { module: "Statistiques & RBAC", fonction: "Tableau de bord" }, groupe: MON_EQUIPE },
+          { to: "/app/mon-equipe/validations", icone: "rule", libelle: "Demandes en attente de validation", acces: ACCES_PROFIL, groupe: MON_EQUIPE },
+          { to: "/app/mon-equipe/ma-team", icone: "groups", libelle: "Ma team", acces: ACCES_PROFIL, groupe: MON_EQUIPE },
         ],
       },
     ],

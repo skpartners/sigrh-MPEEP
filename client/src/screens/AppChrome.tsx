@@ -262,7 +262,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
             {pathname !== "/app" ? (
               <OngletsModules courant={courant} acces={me.data?.acces} />
             ) : null}
-            {pathname !== "/app" ? <HeroBanniere courant={courant} user={me.data} pathname={pathname} actions={actions} /> : null}
+            {pathname !== "/app" ? <HeroBanniere courant={courant} user={me.data} pathname={pathname} hash={hash} actions={actions} /> : null}
             {me.isPending ? null : repli ? <Navigate to={repli} replace /> : children}
           </PageMotion>
         </main>
@@ -360,10 +360,22 @@ const PAGES_FIXES: Record<string, { libelle: string; icone: string; resume: stri
   "/app/sondage": { libelle: "Sondage", icone: "poll", resume: "Donnez votre avis sur les sujets ouverts à l'ensemble des agents." },
 };
 
-function HeroBanniere({ courant, user, pathname, actions }: { courant: LienNav | null; user: SessionUser | undefined; pathname: string; actions?: ReactNode }) {
+/**
+ * Rubrique du module où l'on se trouve (« Ma team », « Suivi des congés »…), la plus précise quand plusieurs correspondent.
+ * L'accueil du module (même adresse que le module) n'en est pas une : le bandeau garde alors le nom du module.
+ */
+function rubriqueActive(courant: LienNav | null, pathname: string, hash: string) {
+  if (!courant) return null;
+  const actives = sousMenus(courant).filter((enfant) => enfant.to !== courant.to && lienActif(enfant.to, enfant.end, pathname, hash));
+  return actives.sort((a, b) => b.to.length - a.to.length)[0] ?? null;
+}
+
+function HeroBanniere({ courant, user, pathname, hash, actions }: { courant: LienNav | null; user: SessionUser | undefined; pathname: string; hash: string; actions?: ReactNode }) {
   const fixe = PAGES_FIXES[pathname];
-  const libelle = courant?.libelle ?? fixe?.libelle;
-  const icone = courant?.icone ?? fixe?.icone ?? "apps";
+  // Le bandeau porte le titre de la page choisie ; le nom du module reste sur l'onglet du haut.
+  const rubrique = rubriqueActive(courant, pathname, hash);
+  const libelle = rubrique?.libelle ?? courant?.libelle ?? fixe?.libelle;
+  const icone = rubrique?.icone ?? courant?.icone ?? fixe?.icone ?? "apps";
   if (!libelle) return null;
   return (
     <div className="relative overflow-hidden rounded-2xl bg-primary mx-4 sm:mx-6 lg:mx-8 mt-2 court:mt-1 mb-2">
@@ -373,12 +385,9 @@ function HeroBanniere({ courant, user, pathname, actions }: { courant: LienNav |
             <Icone nom={icone} />
           </span>
           <div className="min-w-0">
-            {user ? (
-              <p className="font-label-sm text-label-sm text-on-primary truncate">
-                {user.fonction}
-                {" · "}
-                <strong className="text-on-primary font-semibold">{user.organisme_sigle}</strong>
-              </p>
+            {/* La direction de l'utilisateur, seule, au-dessus du titre ; rien quand il n'en a pas (administrateur…). */}
+            {user?.direction ? (
+              <p className="font-label-sm text-label-sm text-on-primary truncate">{user.direction}</p>
             ) : null}
             <h1 className="font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-primary font-bold tracking-tight leading-tight">
               {libelle}
