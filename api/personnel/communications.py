@@ -1,5 +1,9 @@
 """Informations publiées par la DRH sur la page d'accueil."""
 
+from pathlib import Path
+
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -110,12 +114,25 @@ def publiques(_request):
                 "rubrique_libelle": item.get_nature_display(),
                 "publie": True,
                 "publie_le": timezone.localtime(item.publiee_le).date().isoformat() if item.publiee_le else None,
+                # Un document officiel public (décret, arrêté) se télécharge sans connexion.
+                "piece_nom": Path(item.piece.name).name if item.piece else "",
+                "piece_url": f"/api/v1/public/communications/{item.pk}/piece/" if item.piece else "",
             }
         )
     for ligne in lignes:
         ligne.setdefault("source", "communication")
     lignes.sort(key=lambda ligne: ligne["publie_le"] or "", reverse=True)
     return Response(lignes)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def piece_publique(_request, pk: int):
+    """La pièce d'un document que le DRH a rendu public : sans restriction, sans connexion."""
+    item = get_object_or_404(Publication, pk=pk, statut=Publication.Statut.DIFFUSE, publique=True)
+    if not item.piece:
+        return Response({"detail": "Ce document n'a pas de pièce jointe."}, status=404)
+    return FileResponse(item.piece.open("rb"), as_attachment=True, filename=Path(item.piece.name).name)
 
 
 @api_view(["GET", "POST"])

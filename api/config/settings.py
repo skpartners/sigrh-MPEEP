@@ -61,7 +61,6 @@ ADMIN_MOT_DE_PASSE = _env("SIGRH_ADMIN_MOT_DE_PASSE")
 ADMIN_NOM = _env("SIGRH_ADMIN_NOM")
 ADMIN_PRENOMS = _env("SIGRH_ADMIN_PRENOMS")
 ADMIN_FONCTION = _env("SIGRH_ADMIN_FONCTION", "Administrateur")
-ADMIN_ORGANISME = _env("SIGRH_ADMIN_ORGANISME", "dgpe")
 # Réservé aux tests : ouvre la connexion sans les variables d'environnement.
 CONNEXION_OUVERTE = False
 DEBUG = _env("DJANGO_DEBUG", "true").lower() in {"1", "true", "yes"}

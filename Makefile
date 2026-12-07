@@ -8,7 +8,7 @@ SERVICE    := SIGRH
 JOURNAL    := api/logs/sigrh-service.log
 
 .DEFAULT_GOAL := aide
-.PHONY: aide dev api front installer build migrer migrations tests verifier \
+.PHONY: aide dev api front installer build migrer migrer-production migrations tests verifier \
         service-installer service-demarrer service-arreter service-redemarrer service-etat service-journal clamav-verifier deploiement redis-installer
 
 aide: ## Liste les cibles
@@ -35,7 +35,12 @@ installer: ## Installe les dépendances de l'API et du front
 	npm --prefix client install
 
 # --- Base de données ---------------------------------------------------------------------------------
-migrer: ## Applique les migrations
+migrer: ## Applique les migrations sur la base de développement (SQLite)
+	uv --directory api run python manage.py migrate
+
+# Le service lit api/.env (PostgreSQL) par SIGRH_ENV_FILE, que NSSM lui donne ; `migrer` seul, lancé dans un terminal, vise SQLite.
+migrer-production: export SIGRH_ENV_FILE := $(CURDIR)/api/.env
+migrer-production: ## Applique les migrations sur la base de production (PostgreSQL, api/.env)
 	uv --directory api run python manage.py migrate
 
 migrations: ## Crée les migrations manquantes
@@ -84,4 +89,4 @@ celery-redemarrer: ## Redémarre le worker et beat (console administrateur)
 	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service SIGRH-Celery
 	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service SIGRH-Celery-Beat
 
-deploiement: build migrer service-redemarrer celery-redemarrer ## Build, migrations, redémarrage (console administrateur)
+deploiement: build migrer-production service-redemarrer celery-redemarrer ## Build, migrations de la production, redémarrage (console administrateur)

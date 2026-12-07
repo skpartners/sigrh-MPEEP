@@ -39,7 +39,7 @@ def test_registre_des_publications(api, settings, tmp_path):
     assert anonyme.status_code in (401, 403)
     login = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026", "organisme": "dgpe"},
+        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026"},
         format="json",
     )
     auth = {"HTTP_AUTHORIZATION": f"Token {login.json()['token']}"}
@@ -74,7 +74,9 @@ def test_registre_des_publications(api, settings, tmp_path):
     piece = api.get(f"/api/v1/communication/{cree.json()['id']}/piece/", **auth)
     assert piece.status_code == 200
     assert b"".join(piece.streaming_content).startswith(b"%PDF")
-    agent = api.post("/api/v1/auth/login/", {"matricule": "349812K", "password": "Sigrh-Dev-2026"}, format="json")
+    # Un sous-directeur n'est pas le DRH : il lit les communications (droit « Communication ») sans pouvoir viser ni rendre public.
+    # Un chef de service n'a pas ce droit : l'icône n'est même pas affichée, et l'API le lui refuse.
+    agent = api.post("/api/v1/auth/login/", {"matricule": "476112P", "password": "Sigrh-Dev-2026"}, format="json")
     refus = api.post(f"/api/v1/communication/{cree.json()['id']}/viser/", HTTP_AUTHORIZATION=f"Token {agent.json()['token']}")
     assert refus.status_code == 403
     assert Publication.objects.get(pk=cree.json()["id"]).statut == Publication.Statut.VISA
@@ -105,7 +107,7 @@ def test_communications_de_la_drh(api):
 
     login = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026", "organisme": "dgpe"},
+        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026"},
         format="json",
     )
     jeton = login.json()["token"]
@@ -149,7 +151,7 @@ def test_communications_de_la_drh(api):
 def test_sondage_aupres_de_tous_les_agents(api):
     drh = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026", "organisme": "dgpe"},
+        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026"},
         format="json",
     )
     auth = {"HTTP_AUTHORIZATION": f"Token {drh.json()['token']}"}
@@ -182,7 +184,7 @@ def test_login_puis_tableau_de_bord(api):
 
     login = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026", "organisme": "dgpe"},
+        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026"},
         format="json",
     )
     assert login.status_code == 200
@@ -305,10 +307,17 @@ def test_tableau_de_bord_grh_sur_tout_le_personnel(api):
     payload = tableau.json()
     assert payload["etats"]["perimetre"] is False
     assert payload["etats"]["effectifs"]["total"] == Agent.objects.count()
-    assert payload["kpis"][0]["valeur"] == f"{Agent.objects.count():_}".replace("_", " ")
+    # L'effectif et ses répartitions sont des statistiques : pas de carte « Effectif » au tableau de bord de la GRH, ni « Absents aujourd'hui ».
+    libelles = [kpi["libelle"] for kpi in payload["kpis"]]
+    assert "Effectif" not in libelles and "Absents aujourd'hui" not in libelles
+    assert libelles[0] == "Demandes à traiter"
     assert len(payload["visas"]) == VisaEnAttente.objects.filter(statut=VisaEnAttente.Statut.EN_ATTENTE).count()
-    # Celui de Mon équipe reste limité au périmètre du responsable.
-    assert api.get("/api/v1/dashboard/", **drh).json()["etats"]["perimetre"] is True
+    # Celui de Mon équipe reste limité au périmètre du responsable, et garde la taille de l'équipe.
+    equipe = api.get("/api/v1/dashboard/", **drh).json()
+    assert equipe["etats"]["perimetre"] is True
+    assert equipe["kpis"][0]["libelle"] == "Effectif"
+    assert "Absents aujourd'hui" not in [kpi["libelle"] for kpi in equipe["kpis"]]
+
 
     etats = api.get("/api/v1/grh/tableau-de-bord/etats/", **drh)
     assert etats.status_code == 200
@@ -327,6 +336,20 @@ def test_tableau_de_bord_grh_sur_tout_le_personnel(api):
         assert api.get(f"/api/v1/grh/tableau-de-bord/{route}", **agent).status_code == 403
     _fermer_grh("DRH-2018-044")
     assert api.get("/api/v1/grh/tableau-de-bord/", **drh).status_code == 403
+
+
+def test_tableau_de_bord_grh_selon_le_rang_du_gestionnaire(api):
+    """Le gestionnaire principal voit tout le ministère ; un responsable de structure, les agents de sa branche."""
+    from django.contrib.auth.models import User
+
+    from personnel.models import Agent, Profil
+    from personnel.utilisateurs import perimetre_tableau_de_bord
+
+    assert perimetre_tableau_de_bord(User.objects.get(username="DRH-2018-044"), complet=True) is None
+    chef = Profil.objects.filter(role="Chef de service").select_related("user").first()
+    assert chef is not None
+    perimetre = perimetre_tableau_de_bord(chef.user, complet=True)
+    assert perimetre is not None and 0 < len(perimetre) < Agent.objects.count()
 
 
 def test_tableau_de_bord_mon_equipe(api):
@@ -414,11 +437,11 @@ def _administrateur(api, matricule: str = "ADMIN-tdb") -> dict:
     """Un compte administrateur, le seul qui voit tout le ministère au tableau de bord."""
     from django.contrib.auth.models import User
 
-    from personnel.models import Organisme, Profil
+    from personnel.models import Profil
 
     if not User.objects.filter(username=matricule).exists():
         compte = User.objects.create_user(username=matricule, password="Sigrh-Dev-2026")
-        Profil.objects.create(user=compte, fonction="Administrateur", role="Administrateur", organisme=Organisme.objects.first(), administrateur=True)
+        Profil.objects.create(user=compte, fonction="Administrateur", role="Administrateur", administrateur=True)
     return _connexion(api, matricule)
 
 
@@ -549,7 +572,6 @@ def test_modifier_situation_administrative(api):
     token = _token(api)
     auth = {"HTTP_AUTHORIZATION": f"Token {token}"}
     saisie = {
-        "organisme": "dgpe",
         "direction": "Direction des Ressources Humaines",
         "sous_direction": "",
         "service": "Service de la Solde",
@@ -1377,13 +1399,12 @@ def test_la_connexion_suit_les_parametres_admin(api, settings):
     settings.ADMIN_NOM = "Koné"
     settings.ADMIN_PRENOMS = "Awa"
     settings.ADMIN_FONCTION = "Administrateur"
-    settings.ADMIN_ORGANISME = "dgpe"
     assurer_administrateur()
     ouverte = api.get("/api/v1/public/connexion/")
     assert ouverte.json()["active"] is True
     login = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "ADM-2026-001", "password": "Cabinet-Admin-2026", "organisme": "dgpe"},
+        {"matricule": "ADM-2026-001", "password": "Cabinet-Admin-2026"},
         format="json",
     )
     assert login.status_code == 200
@@ -1403,7 +1424,7 @@ def test_la_connexion_suit_les_parametres_admin(api, settings):
     agent = api.post("/api/v1/auth/login/", {"matricule": "340188P", "password": "Sigrh-Dev-2026"}, format="json")
     assert api.post(
         "/api/v1/parametres/connexion/",
-        {"matricule": "ADM-2026-001", "nom": "Koné", "prenoms": "Awa", "fonction": "Administrateur", "organisme": "dgpe", "mot_de_passe": "Autre-Passe-2026", "confirmation": "Autre-Passe-2026"},
+        {"matricule": "ADM-2026-001", "nom": "Koné", "prenoms": "Awa", "fonction": "Administrateur", "mot_de_passe": "Autre-Passe-2026", "confirmation": "Autre-Passe-2026"},
         format="json",
         **{"HTTP_AUTHORIZATION": f"Token {agent.json()['token']}"},
     ).status_code == 403
@@ -1415,7 +1436,6 @@ def test_la_connexion_suit_les_parametres_admin(api, settings):
             "nom": "Koné",
             "prenoms": "Awa",
             "fonction": "Administrateur général",
-            "organisme": "dgpe",
             "mot_de_passe": "Autre-Passe-2026",
             "confirmation": "Autre-Passe-2026",
         },
@@ -1431,7 +1451,7 @@ def test_la_connexion_suit_les_parametres_admin(api, settings):
     ).status_code == 401
     suivant = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "ADM-2026-002", "password": "Autre-Passe-2026", "organisme": "dgpe"},
+        {"matricule": "ADM-2026-002", "password": "Autre-Passe-2026"},
         format="json",
     )
     assert suivant.status_code == 200
@@ -1715,7 +1735,7 @@ def test_dotation_et_expression_des_besoins(api):
 
     besoins = api.get("/api/v1/besoins/", **auth)
     assert besoins.status_code == 200
-    assert besoins.json()["totaux"]["volume"] == 16
+    assert besoins.json()["totaux"]["volume"] == 13
     assert len(besoins.json()["fiches"]) == 5
 
     plan = api.get("/api/v1/besoins/export/", **auth)
@@ -2182,7 +2202,11 @@ def test_precisions_personnelles_d_un_compte(api):
     annuaire = api.get("/api/v1/utilisateurs/", **auth).json()
     formations = next(item for item in annuaire["modules"] if item["libelle"] == "Formations")
     inscriptions = next(item for item in formations["fonctions"] if item["libelle"] == "Inscriptions")
+    comptes = next(item for module in annuaire["modules"] if module["libelle"] == "Statistiques & RBAC" for item in module["fonctions"] if item["libelle"] == "Comptes utilisateurs")
     defaut_agent = next(item for item in annuaire["roles"] if item["role"] == "Agent")["droits"]
+    defaut_chef = next(item for item in annuaire["roles"] if item["role"] == "Chef de service")["droits"]
+    # Un chef de service n'a pas, par défaut, la gestion des comptes ni les inscriptions : son supérieur les lui accorde ici,
+    # pour qu'il puisse à son tour déléguer à son agent (sans pouvoir lui accorder plus que ce qu'il tient lui-même).
     chef = api.post(
         "/api/v1/utilisateurs/",
         {
@@ -2195,6 +2219,9 @@ def test_precisions_personnelles_d_un_compte(api):
             "superieur": "DRH-2018-044",
             "mot_de_passe": "Sigrh-Dev-2026",
             "confirmation": "Sigrh-Dev-2026",
+            "personnaliser": True,
+            "habilitations": defaut_chef,
+            "precisions": {str(comptes["id"]): "validation", str(inscriptions["id"]): "saisie"},
         },
         format="json",
         **auth,
@@ -2234,7 +2261,9 @@ def test_precisions_personnelles_d_un_compte(api):
     )
     assert cree.status_code == 200
     assert cree.json()["precisions"][str(inscriptions["id"])] == "lecture"
-    assert cree.json()["habilitations"][3] == "saisie"
+    # La précision ne touche que la fonction : le droit du module Formations reste celui que le chef a transmis (le défaut de l'agent).
+    position = [module["libelle"] for module in annuaire["modules"]].index("Formations")
+    assert cree.json()["habilitations"][position] == defaut_agent[position]
     equipe = {item["matricule"] for item in api.get("/api/v1/utilisateurs/", **chef_auth).json()["utilisateurs"]}
     assert equipe == {"USR-2026-20", "USR-2026-21"}
     assert "349812K" not in {item["matricule"] for item in api.get("/api/v1/agents/?q=Koffi", **chef_auth).json()}
@@ -2544,7 +2573,8 @@ def test_ajout_de_structure(api):
     assert occupee.status_code == 400
 
     retiree = api.delete("/api/v1/structures/cellule-de-prospective/", **auth)
-    assert retiree.status_code == 204
+    assert retiree.status_code == 200
+    assert retiree.json() == {"comptes": 0, "vers": "", "interims": 0}
     apres = api.get("/api/v1/structures/", **auth).json()
     assert all(item["code"] != "cellule-de-prospective" for item in apres["structures"])
 
@@ -2558,6 +2588,174 @@ def test_ajout_de_structure(api):
     assert occupe.status_code == 400
     vide = api.delete("/api/v1/poles/secretariat-general/", **auth)
     assert vide.status_code == 204
+
+
+def test_un_nom_corrige_a_l_enregistrement_ne_cree_pas_de_doublon(api):
+    """`save()` corrige le nom (accents, casse, fautes) : le doublon se cherche sur le nom corrigé, pas sur la saisie brute."""
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    existante = EntiteTutelle.objects.get(code="daf")
+    assert existante.nom == "Direction des Affaires Financières"
+    for saisie in ("Direction des Affaires Financieres", "DIRECTION DES AFFAIRES FINANCIÈRES", "  direction des affaires  financieres "):
+        reponse = api.post("/api/v1/structures/", {"nom": saisie, "pole": existante.pole.code}, format="json", **auth)
+        assert reponse.status_code == 400, saisie
+        assert "existe déjà" in reponse.json()["detail"]
+
+    # Rattachée au Cabinet, comme celle qui existe, la structure est refusée de même ; renommer une sœur sous cette graphie aussi.
+    rattachee = api.post("/api/v1/structures/", {"nom": "Direction des Affaires Financieres", "pole": existante.pole.code, "parent": "cabinet"}, format="json", **auth)
+    assert rattachee.status_code == 400
+    assert "existe déjà sous « Cabinet »" in rattachee.json()["detail"]
+    soeur = EntiteTutelle.objects.get(code="cmp")
+    assert soeur.parent.code == "cabinet"
+    corps = {"nom": "Direction des Affaires Financieres", "pole": soeur.pole.code, "niveau": soeur.niveau, "parent": "cabinet"}
+    renommee = api.patch(f"/api/v1/structures/{soeur.code}/", corps, format="json", **auth)
+    assert renommee.status_code == 400
+    assert "existe déjà" in renommee.json()["detail"]
+    assert EntiteTutelle.objects.filter(nom="Direction des Affaires Financières").count() == 1
+
+    # Une structure se modifie sans changer de nom : elle ne se prend pas pour son propre doublon.
+    inchangee = api.patch(
+        f"/api/v1/structures/{existante.code}/",
+        {"nom": existante.nom, "pole": existante.pole.code, "niveau": existante.niveau, "parent": existante.parent.code, "quorum_presence_pourcent": 60},
+        format="json",
+        **auth,
+    )
+    assert inchangee.status_code == 200
+    assert EntiteTutelle.objects.filter(nom="Direction des Affaires Financières").count() == 1
+
+
+def test_un_nom_se_repete_sous_des_rattachements_differents(api):
+    """Chaque direction peut avoir sa « Sous-direction du Personnel » : un doublon se juge parmi les sœurs, pas dans toute la base."""
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    drh = EntiteTutelle.objects.get(code="drh")
+    daf = EntiteTutelle.objects.get(code="daf")
+    assert drh.pole_id == daf.pole_id
+
+    def corps(nom, parent):
+        return {"nom": nom, "pole": drh.pole.code, "niveau": "sous-direction", "parent": parent}
+
+    personnel_drh = api.post("/api/v1/structures/", corps("Sous-direction du Personnel", "drh"), format="json", **auth)
+    assert personnel_drh.status_code == 201, personnel_drh.json()
+    # Même nom sous une autre direction : une autre structure, pas un doublon.
+    personnel_daf = api.post("/api/v1/structures/", corps("Sous-direction du Personnel", "daf"), format="json", **auth)
+    assert personnel_daf.status_code == 201, personnel_daf.json()
+    assert personnel_daf.json()["code"] != personnel_drh.json()["code"]
+    # Sous la même direction, c'est bien un doublon.
+    assert api.post("/api/v1/structures/", corps("Sous-direction du Personnel", "daf"), format="json", **auth).status_code == 400
+
+    # Renommer une sous-direction sous un nom que porte déjà une sous-direction d'une autre direction : permis.
+    ressources = api.post("/api/v1/structures/", corps("Sous-direction des Ressources Humaines", "daf"), format="json", **auth)
+    assert ressources.status_code == 201
+    renommee = api.patch(f"/api/v1/structures/{ressources.json()['code']}/", corps("Sous-direction Formation Continue", "daf"), format="json", **auth)
+    assert renommee.status_code == 200, renommee.json()
+    assert EntiteTutelle.objects.filter(nom="Sous-direction Formation Continue").count() == 2  # celle de la DRH et celle-ci
+
+    # La renommer sous un nom que porte déjà une sœur : refusé.
+    refusee = api.patch(f"/api/v1/structures/{ressources.json()['code']}/", corps("Sous-direction du Personnel", "daf"), format="json", **auth)
+    assert refusee.status_code == 400
+    assert "existe déjà sous « Direction des Affaires Financières »" in refusee.json()["detail"]
+    # La déplacer sous une direction où ce nom est déjà pris : refusé aussi.
+    deplacee = api.patch(f"/api/v1/structures/{ressources.json()['code']}/", corps("Sous-direction Formation Continue", "drh"), format="json", **auth)
+    assert deplacee.status_code == 400
+    assert "existe déjà sous « Direction des Ressources Humaines »" in deplacee.json()["detail"]
+    # Se modifier sans changer de nom ne la confond pas avec elle-même.
+    inchangee = api.patch(f"/api/v1/structures/{ressources.json()['code']}/", corps("Sous-direction Formation Continue", "daf"), format="json", **auth)
+    assert inchangee.status_code == 200
+    assert EntiteTutelle.objects.filter(nom="Sous-direction du Personnel").count() == 2
+
+
+def _agent_rattache(matricule, **libelles):
+    from personnel.models import Agent
+
+    return Agent.objects.create(
+        matricule=matricule, nom="TEST", prenoms="Test", initiales="TT", corps="—", grade="—", echelon="—",
+        **libelles,
+    )
+
+
+def test_renommer_une_structure_reporte_le_nom_aux_agents_rattaches(api):
+    """Un agent tient à sa structure par le nom : renommer la structure ne doit pas le détacher de l'organigramme."""
+    from personnel.models import EntiteTutelle
+    from personnel.rattachement import structure_de, structures_par_nom
+
+    auth = _auth(api)
+    formation = EntiteTutelle.objects.get(code="sd-formation")
+    direction = formation.parent.nom
+    agent = _agent_rattache("REN-1", direction=direction, sous_direction=formation.nom)
+    voisin = _agent_rattache("REN-2", direction=direction, sous_direction="Sous-direction Action Sociale")
+    corps = {"nom": "Sous-direction du Personnel", "pole": formation.pole.code, "niveau": formation.niveau, "parent": formation.parent.code}
+
+    reponse = api.patch(f"/api/v1/structures/{formation.code}/", corps, format="json", **auth)
+    assert reponse.status_code == 200, reponse.json()
+    assert reponse.json()["renommage"] == {"agents": 1, "agents_laisses": 0, "agents_a_verifier": 0}
+    agent.refresh_from_db()
+    voisin.refresh_from_db()
+    assert (agent.sous_direction, agent.direction) == ("Sous-direction du Personnel", direction)
+    assert voisin.sous_direction == "Sous-direction Action Sociale"
+    assert structure_de(agent, structures_par_nom()).code == "sd-formation"
+
+    # Modifier autre chose que le nom ne touche pas aux agents.
+    sans_changement = api.patch(f"/api/v1/structures/{formation.code}/", {**corps, "quorum_presence_pourcent": 70}, format="json", **auth)
+    assert sans_changement.json()["renommage"] == {"agents": 0, "agents_laisses": 0, "agents_a_verifier": 0}
+
+
+def test_renommer_une_structure_ne_touche_pas_aux_agents_d_une_homonyme(api):
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    drh = EntiteTutelle.objects.get(code="drh")
+    daf = EntiteTutelle.objects.get(code="daf")
+
+    def corps(nom, parent):
+        return {"nom": nom, "pole": drh.pole.code, "niveau": "sous-direction", "parent": parent}
+
+    for parent in ("drh", "daf"):
+        assert api.post("/api/v1/structures/", corps("Sous-direction du Personnel", parent), format="json", **auth).status_code == 201
+    celle_de_la_daf = EntiteTutelle.objects.get(nom="Sous-direction du Personnel", parent=daf)
+    de_la_drh = _agent_rattache("HOM-1", direction=drh.nom, sous_direction="Sous-direction du Personnel")
+    de_la_daf = _agent_rattache("HOM-2", direction=daf.nom, sous_direction="Sous-direction du Personnel")
+    sans_direction = _agent_rattache("HOM-3", sous_direction="Sous-direction du Personnel")
+
+    reponse = api.patch(f"/api/v1/structures/{celle_de_la_daf.code}/", corps("Sous-direction de la Paie", "daf"), format="json", **auth)
+    assert reponse.status_code == 200, reponse.json()
+    # HOM-2 suit sa structure ; HOM-1 est à l'autre homonyme ; HOM-3 pourrait être de l'une ou de l'autre : il reste tel quel.
+    assert reponse.json()["renommage"] == {"agents": 1, "agents_laisses": 1, "agents_a_verifier": 0}
+    for agent, attendu in ((de_la_drh, "Sous-direction du Personnel"), (de_la_daf, "Sous-direction de la Paie"), (sans_direction, "Sous-direction du Personnel")):
+        agent.refresh_from_db()
+        assert agent.sous_direction == attendu, agent.matricule
+
+
+def test_renommer_sous_un_nom_deja_porte_ailleurs_signale_les_agents_a_verifier(api):
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    daf = EntiteTutelle.objects.get(code="daf")
+    formation = EntiteTutelle.objects.get(code="sd-formation")  # sous la DRH
+    creee = api.post(
+        "/api/v1/structures/",
+        {"nom": "Sous-direction des Ressources Humaines", "pole": daf.pole.code, "niveau": "sous-direction", "parent": "daf"},
+        format="json",
+        **auth,
+    )
+    assert creee.status_code == 201
+    avec_direction = _agent_rattache("NOM-1", direction=daf.nom, sous_direction="Sous-direction des Ressources Humaines")
+    sans_direction = _agent_rattache("NOM-2", sous_direction="Sous-direction des Ressources Humaines")
+
+    reponse = api.patch(
+        f"/api/v1/structures/{creee.json()['code']}/",
+        {"nom": formation.nom, "pole": daf.pole.code, "niveau": "sous-direction", "parent": "daf"},
+        format="json",
+        **auth,
+    )
+    assert reponse.status_code == 200, reponse.json()
+    # NOM-1 reste distinct de la sous-direction de la DRH grâce à sa direction ; NOM-2 ne l'est plus : à vérifier.
+    assert reponse.json()["renommage"] == {"agents": 2, "agents_laisses": 0, "agents_a_verifier": 1}
+    for agent in (avec_direction, sans_direction):
+        agent.refresh_from_db()
+        assert agent.sous_direction == formation.nom
 
 
 def test_statistiques(api):
@@ -2827,6 +3025,27 @@ def test_tableaux_croises_dynamiques(api):
     assert not CompositionStatistique.objects.filter(pk=identifiant).exists()
 
 
+def test_cube_annee_de_depart_a_la_retraite_suit_la_regle_unique(api):
+    from datetime import date
+
+    from personnel.retraite import annee_depart
+
+    auth = _connexion(api, "DRH-2018-044")
+    cube = api.get("/api/v1/statistiques/cube/?source=agents&champs=annee_depart_retraite,annee_naissance,grade", **auth)
+    assert cube.status_code == 200
+    donnees = cube.json()
+    position = {champ["code"]: rang for rang, champ in enumerate(donnees["champs"])}
+    verifies = 0
+    for groupe in donnees["groupes"]:
+        depart, naissance, grade = (groupe["v"][position[code]] for code in ("annee_depart_retraite", "annee_naissance", "grade"))
+        if not naissance.isdigit():
+            assert depart == "Date de naissance non renseignée"
+            continue
+        assert depart == str(annee_depart(date(int(naissance), 1, 1), "" if grade == "Non renseigné" else grade))
+        verifies += 1
+    assert verifies
+
+
 def test_etats_statistiques_composes_et_champs_de_structure(api):
     from personnel.models import EtatStatistique
 
@@ -2904,6 +3123,142 @@ def test_etats_statistiques_composes_et_champs_de_structure(api):
 
     assert api.delete(f"/api/v1/statistiques/etats/{identifiant}/", **auth).status_code == 204
     assert not EtatStatistique.objects.filter(pk=identifiant).exists()
+
+
+def test_le_type_d_agent_se_deduit_de_la_categorie_du_grade(api):
+    from personnel.models import Agent
+
+    auth = _connexion(api, "DRH-2018-044")
+    for matricule, grade in [("TYPE-1", "A3"), ("TYPE-2", "b1"), ("TYPE-3", "C2"), ("TYPE-4", "D1"), ("TYPE-5", ""), ("TYPE-6", "Z9")]:
+        Agent.objects.create(matricule=matricule, nom="TEST", prenoms="Test", initiales="TT", corps="—", grade=grade, echelon="—")
+
+    cube = api.get("/api/v1/statistiques/cube/?source=agents&champs=categorie_fonction,grade", **auth).json()
+    position = {champ["code"]: rang for rang, champ in enumerate(cube["champs"])}
+    assert sum(groupe["n"] for groupe in cube["groupes"]) == cube["total"]
+
+    # A conception, B application, C et D exécution ; un grade vide n'est pas renseigné, une autre lettre n'est pas classée.
+    attendu = {"A": "Conception", "B": "Application", "C": "Exécution", "D": "Exécution"}
+    paires = {}
+    for groupe in cube["groupes"]:
+        type_agent, grade = groupe["v"][position["categorie_fonction"]], groupe["v"][position["grade"]]
+        grade = "" if grade == "Non renseigné" else grade  # le cube nomme ainsi un champ vide
+        assert type_agent == attendu.get(grade[:1].upper(), "Non classé" if grade else "Non renseigné")
+        paires[grade] = type_agent
+    assert paires["A3"] == "Conception"
+    assert paires["b1"] == "Application"
+    assert paires["C2"] == paires["D1"] == "Exécution"
+    assert paires[""] == "Non renseigné"
+    assert paires["Z9"] == "Non classé"
+
+
+def test_un_etat_garde_ses_blocs_par_programme_et_par_type_d_agent(api):
+    auth = _connexion(api, "DRH-2018-044")
+    blocs = [
+        {"id": "programmes", "redaction": "programmes", "config": {"source": "agents", "lignes": ["programme"], "colonnes": ["sexe"]}},
+        {"id": "types", "redaction": "types_agents", "anneau": True, "config": {"source": "agents", "lignes": ["categorie_fonction"], "colonnes": ["sexe"]}},
+    ]
+    cree = api.post("/api/v1/statistiques/etats/", {"nom": "Programmes et types", "configuration": {"blocs": blocs}}, format="json", **auth)
+    assert cree.status_code == 201
+    gardes = cree.json()["configuration"]["blocs"]
+    assert [bloc["redaction"] for bloc in gardes] == ["programmes", "types_agents"]
+    assert gardes[1]["anneau"] is True
+    assert gardes[1]["config"]["lignes"] == ["categorie_fonction"]
+
+
+def test_les_structures_d_un_etat_suivent_la_hierarchie_des_parametres(api):
+    from personnel.models import Agent, EntiteTutelle
+
+    auth = _connexion(api, "DRH-2018-044")
+    cabinet = EntiteTutelle.objects.get(code="cabinet")
+    orpheline = EntiteTutelle.objects.create(code="direction-test", nom="Direction Test", pole=cabinet.pole, niveau="direction-centrale")
+    EntiteTutelle.objects.create(code="sd-test", nom="Sous-direction Test", pole=cabinet.pole, niveau="sous-direction", parent=orpheline)
+
+    def agent(matricule, **structure):
+        Agent.objects.create(matricule=matricule, nom="TEST", prenoms="Test", initiales="TT", corps="—", grade="—", echelon="—", **structure)
+
+    # Un service profond remonte à sa direction centrale ; une direction centrale sans direction générale tient les deux rangs.
+    agent("HIER-1", structure="Service des Actes", service="Service des Actes", sous_direction="Sous-direction Carrières et Actes", direction="Direction des Ressources Humaines")
+    agent("HIER-2", structure="Cabinet", direction="Cabinet")
+    agent("HIER-3", structure="Sous-direction Test", sous_direction="Sous-direction Test", direction="Direction Test")
+    agent("HIER-4", structure="Direction Inconnue", direction="Direction Inconnue")
+
+    cube = api.get("/api/v1/statistiques/cube/?source=agents&champs=direction_generale,direction_centrale", **auth).json()
+    assert sum(groupe["n"] for groupe in cube["groupes"]) == cube["total"]
+    paires = {tuple(groupe["v"]): groupe["n"] for groupe in cube["groupes"]}
+    assert paires[("Cabinet", "Direction des Ressources Humaines")] >= 1
+    assert paires[("Cabinet", "Cabinet")] >= 1
+    assert paires[("Direction Test", "Direction Test")] == 1
+    assert paires[("Hors organigramme", "Direction Inconnue")] == 1
+
+    # Rien au-dessous de la direction centrale : aucune sous-direction ni aucun service ne devient une ligne.
+    retenues = set(EntiteTutelle.objects.filter(niveau__in=("direction-generale", "direction-centrale")).values_list("nom", flat=True))
+    plus_bas = set(EntiteTutelle.objects.filter(niveau__in=("sous-direction", "service")).values_list("nom", flat=True)) - retenues
+    assert not {valeur for paire in paires for valeur in paire} & plus_bas
+
+    # Le tableau n'a qu'un en-tête pour les deux niveaux : « Structure ».
+    catalogue = api.get("/api/v1/statistiques/catalogue/", **auth).json()
+    champs = {champ["code"]: champ for champ in next(source for source in catalogue["sources"] if source["code"] == "agents")["champs"]}
+    assert champs["direction_generale"]["ensemble"] == champs["direction_centrale"]["ensemble"] == "Structure"
+    assert champs["direction"]["ensemble"] == ""
+
+
+def test_seul_le_cabinet_est_detaille_par_ses_directions(api):
+    """L'état du personnel s'en tient aux directions générales ; le Cabinet seul se détaille par ses directions."""
+    from personnel.models import Agent, EntiteTutelle
+
+    auth = _connexion(api, "DRH-2018-044")
+    dgpe = EntiteTutelle.objects.get(code="dgpe")
+    EntiteTutelle.objects.create(code="dc-test-dgpe", nom="Direction Test DGPE", pole=dgpe.pole, niveau="direction-centrale", parent=dgpe)
+
+    def agent(matricule, **structure):
+        Agent.objects.create(matricule=matricule, nom="TEST", prenoms="Test", initiales="TT", corps="—", grade="—", echelon="—", **structure)
+
+    agent("CAB-1", structure="Direction des Ressources Humaines", direction="Direction des Ressources Humaines")
+    agent("CAB-2", structure="Cabinet", direction="Cabinet")
+    agent("DGPE-1", structure="Direction Test DGPE", direction="Direction Test DGPE")
+    agent("DGPE-2", structure=dgpe.nom, direction=dgpe.nom)
+    agent("INC-1", structure="Direction Inconnue", direction="Direction Inconnue")
+
+    cube = api.get("/api/v1/statistiques/cube/?source=agents&champs=direction_generale,direction_cabinet", **auth).json()
+    assert sum(groupe["n"] for groupe in cube["groupes"]) == cube["total"]
+    paires = {tuple(groupe["v"]): groupe["n"] for groupe in cube["groupes"]}
+    assert paires[("Cabinet", "Direction des Ressources Humaines")] >= 1
+    assert paires[("Cabinet", "Cabinet (hors directions)")] >= 1  # ceux du Cabinet qu'aucune de ses directions n'accueille
+    # Une direction générale autre que le Cabinet tient une seule ligne : sa direction centrale remonte à elle.
+    assert paires[(dgpe.nom, dgpe.nom)] >= 2
+    assert not [paire for paire in paires if paire[0] == dgpe.nom and paire[1] != dgpe.nom]
+    assert "Direction Test DGPE" not in {valeur for paire in paires for valeur in paire}
+    # Un rattachement absent des paramètres n'apparaît pas sous son libellé brut : ce découpage ne montre que l'organigramme.
+    assert paires[("Hors organigramme", "Hors organigramme")] >= 1
+    assert "Direction Inconnue" not in {valeur for paire in paires for valeur in paire}
+
+    # Le champ « Structure » du tableau croisé se présente de la même façon, sur une seule colonne : jamais le libellé brut saisi.
+    seul = api.get("/api/v1/statistiques/cube/?source=agents&champs=structure", **auth).json()
+    assert sum(groupe["n"] for groupe in seul["groupes"]) == seul["total"]
+    lignes = {groupe["v"][0]: groupe["n"] for groupe in seul["groupes"]}
+    assert lignes["Direction des Ressources Humaines"] >= 1
+    assert lignes["Cabinet (hors directions)"] >= 1
+    assert lignes[dgpe.nom] >= 2
+    assert lignes["Hors organigramme"] >= 1
+    assert not {"Direction Test DGPE", "Direction Inconnue", "Cabinet"} & set(lignes)
+    sources = api.get("/api/v1/statistiques/catalogue/", **auth).json()["sources"]
+    champs = {champ["code"]: champ for champ in next(source for source in sources if source["code"] == "agents")["champs"]}
+    assert champs["structure"]["ensemble"] == "Structure"
+    # « Structure » s'ouvre en hiérarchie : le Cabinet porte ses directions. Les autres sources y accèdent par les champs de l'agent.
+    assert champs["structure"]["niveaux"] == ["direction_generale", "direction_cabinet"]
+    assert champs["direction"]["niveaux"] == []
+    absences = next(source for source in sources if source["code"] == "absences")
+    assert {champ["code"]: champ for champ in absences["champs"]}["agent.structure"]["niveaux"] == ["agent.direction_generale", "agent.direction_cabinet"]
+
+    # Ouverte en hiérarchie, la structure compte chaque agent une fois : le Cabinet et ses directions sur deux niveaux.
+    hierarchie = api.get("/api/v1/statistiques/cube/?source=agents&champs=direction_generale,direction_cabinet", **auth).json()
+    assert sum(groupe["n"] for groupe in hierarchie["groupes"]) == hierarchie["total"] == seul["total"]
+    sous_le_cabinet = {groupe["v"][1] for groupe in hierarchie["groupes"] if groupe["v"][0] == "Cabinet"}
+    assert {"Cabinet (hors directions)", "Direction des Ressources Humaines"} <= sous_le_cabinet
+
+    catalogue = api.get("/api/v1/statistiques/catalogue/", **auth).json()
+    champs = {champ["code"]: champ for champ in next(source for source in catalogue["sources"] if source["code"] == "agents")["champs"]}
+    assert champs["direction_cabinet"]["ensemble"] == "Structure"
 
 
 def test_planification_annuelle_des_conges(api):
@@ -3096,21 +3451,20 @@ def test_veille_du_retour_previent_l_agent_et_son_superieur(api):
 def test_sous_directeur_ne_voit_pas_les_pairs(api):
     from django.contrib.auth.models import User
 
-    from personnel.models import Organisme, Profil
+    from personnel.models import Profil
 
-    org = Organisme.objects.get(code="dgpe")
     directeur = User.objects.create_user("DIR-PAIR", password="Sigrh-Dev-2026")
-    Profil.objects.create(user=directeur, role="Directeur", fonction="Directeur", organisme=org)
+    Profil.objects.create(user=directeur, role="Directeur", fonction="Directeur")
     gauche = User.objects.create_user("SD-PAIR-1", password="Sigrh-Dev-2026")
     Profil.objects.create(
-        user=gauche, role="Sous directeur", fonction="Sous-directeur", organisme=org, superieur=directeur,
+        user=gauche, role="Sous directeur", fonction="Sous-directeur", superieur=directeur,
     )
     droite = User.objects.create_user("SD-PAIR-2", password="Sigrh-Dev-2026")
     Profil.objects.create(
-        user=droite, role="Sous directeur", fonction="Sous-directeur", organisme=org, superieur=directeur,
+        user=droite, role="Sous directeur", fonction="Sous-directeur", superieur=directeur,
     )
     agent = User.objects.create_user("AG-PAIR", password="Sigrh-Dev-2026")
-    Profil.objects.create(user=agent, role="Agent", fonction="Agent", organisme=org, superieur=gauche)
+    Profil.objects.create(user=agent, role="Agent", fonction="Agent", superieur=gauche)
 
     jeton = api.post("/api/v1/auth/login/", {"matricule": "SD-PAIR-1", "password": "Sigrh-Dev-2026"}, format="json")
     assert jeton.status_code == 200
@@ -3219,7 +3573,7 @@ def _secretaire(api) -> dict:
 
     modele = User.objects.get(username="DRH-2018-044")
     compte = User.objects.create_user("SEC-TEST", password="Sigrh-Dev-2026", first_name="Awa", last_name="Kone")
-    Profil.objects.create(user=compte, fonction="Secrétaire de direction", role="Secrétaire", organisme=modele.profil.organisme, structure=modele.profil.structure)
+    Profil.objects.create(user=compte, fonction="Secrétaire de direction", role="Secrétaire", structure=modele.profil.structure)
     # Le secrétariat suit les agents de sa structure : l'agent des tests y est rattaché.
     from personnel.models import Agent
 
@@ -4114,12 +4468,12 @@ def test_le_compte_administrateur_indique_ses_conges_comme_un_agent_mais_pas_le_
     from django.contrib.auth.models import User
     from django.utils import timezone
 
-    from personnel.models import Organisme, PlanConge, Profil
+    from personnel.models import PlanConge, Profil
 
     rh = _connexion(api, "411904C")
     drh = _connexion(api, "DRH-2018-044")
     admin = User.objects.create_user(username="ADMIN-conges", password="Sigrh-Dev-2026")
-    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", organisme=Organisme.objects.first(), administrateur=True)
+    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", administrateur=True)
     aujourd_hui = timezone.localdate()
     corps = {
         "limite_agents": (aujourd_hui + timedelta(days=5)).isoformat(), "limite_hierarchie": (aujourd_hui + timedelta(days=12)).isoformat(),
@@ -4362,9 +4716,8 @@ def test_secretariat_previsualisation_pour_la_secretaire_impression_libre_pour_l
 
     agent = _jeton(api, "394812H")
     secretaire = _secretaire(api)
-    modele = User.objects.get(username="DRH-2018-044")
     admin = User.objects.create_user("ADMIN-TEST", password="Sigrh-Dev-2026", first_name="Admin", last_name="Test")
-    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", organisme=modele.profil.organisme, administrateur=True)
+    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", administrateur=True)
     jeton_admin = _jeton(api, "ADMIN-TEST")
 
     reponse = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent)
@@ -4568,7 +4921,7 @@ def test_export_excel_de_la_situation_administrative_par_position(api):
 
     from django.contrib.auth.models import User
 
-    from personnel.models import Organisme, ParametresMinistere, Profil
+    from personnel.models import ParametresMinistere, Profil
 
     tout = lire("toutes")
     assert agent.matricule in lire("detachement")
@@ -4590,11 +4943,11 @@ def test_export_excel_de_la_situation_administrative_par_position(api):
     assert "DGEPN" in lire("toutes")
 
     User.objects.create_user("ADM-LISTE", password="x")
-    Profil.objects.create(user=User.objects.get(username="ADM-LISTE"), fonction="Administrateur", role="Administrateur", organisme=Organisme.objects.first(), administrateur=True)
+    Profil.objects.create(user=User.objects.get(username="ADM-LISTE"), fonction="Administrateur", role="Administrateur", administrateur=True)
     ParametresMinistere.objects.update_or_create(pk=1, defaults={"admin_matricule": "ADM-LISTE"})
     Agent.objects.create(
         matricule="ADM-LISTE", nom="SYSTEME", prenoms="Admin", initiales="AS", corps="—", grade="—", echelon="—",
-        structure="Cabinet", organisme=Organisme.objects.first(),
+        structure="Cabinet",
     )
     auth = _auth(api)
     assert all(item["matricule"] != "ADM-LISTE" for item in api.get("/api/v1/agents/", **auth).json())
@@ -4754,20 +5107,22 @@ def test_onglets_ma_team_et_evenements_du_profil_agent(api):
     evenements = api.get("/api/v1/evenements/", **agent)
     assert evenements.status_code == 200
     ligne = next(item for item in evenements.json()["evenements"] if item["id"] == identifiant)
-    assert ligne["nature_libelle"] == "Événement" and ligne["lue"] is False
+    assert ligne["nature_libelle"] == "Événement" and ligne["vue"] is False and ligne["lue"] is False
 
     # La notification de la barre du haut conduit à l'onglet Événements du profil.
     notification = Notification.objects.get(destinataire__username="394812H", titre="Nouvel événement")
     assert notification.lien == f"/app/agents?onglet=evenements&evenement={identifiant}"
     assert not Notification.objects.filter(destinataire__username="DRH-2018-044", titre="Nouvel événement").exists()  # l'auteur du visa n'est pas notifié
 
-    # L'ouverture du détail vaut accusé de lecture ; un brouillon ou une publication hors périmètre ne se lit pas.
-    assert api.post(f"/api/v1/evenements/{identifiant}/lu/", **agent).status_code == 200
-    assert LecturePublication.objects.filter(publication_id=identifiant, lecteur__username="394812H").exists()
-    assert next(item for item in api.get("/api/v1/evenements/", **agent).json()["evenements"] if item["id"] == identifiant)["lue"] is True
+    # L'ouverture du détail vaut « vu », sans rien confirmer ; un brouillon ou une publication hors périmètre ne se lit pas.
+    assert api.post(f"/api/v1/evenements/{identifiant}/vu/", **agent).status_code == 200
+    assert LecturePublication.objects.filter(publication_id=identifiant, lecteur__username="394812H", lu_le__isnull=True).exists()
+    ligne = next(item for item in api.get("/api/v1/evenements/", **agent).json()["evenements"] if item["id"] == identifiant)
+    assert ligne["vue"] is True and ligne["lue"] is False
     notification.refresh_from_db()
-    assert notification.lue is True  # lire la publication éteint la notification qui l'annonçait
+    assert notification.lue is True  # ouvrir la publication éteint la notification qui l'annonçait
     brouillon = Publication.objects.create(reference="REF/TEST/B", nature="evenement", urgence="normal", intitule="Brouillon", corps="x", statut="brouillon")
+    assert api.post(f"/api/v1/evenements/{brouillon.id}/vu/", **agent).status_code == 403
     assert api.post(f"/api/v1/evenements/{brouillon.id}/lu/", **agent).status_code == 403
     assert brouillon.id not in {item["id"] for item in api.get("/api/v1/evenements/", **agent).json()["evenements"]}
 
@@ -4877,3 +5232,57 @@ def test_la_demande_part_au_superieur_rattache(api):
     demande_conge = next(item for item in conge.json()["demandes"] if item["categorie"] == "conge")
     assert demande_conge["etape"] == "Étape 2 : Supérieur hiérarchique"
     assert demande_conge["visas"][1]["titulaire"] == n1.get_full_name()
+
+
+def test_supprimer_une_structure_rattache_ses_comptes_a_la_structure_superieure(api):
+    from personnel.models import EntiteTutelle, Profil
+
+    auth = _connexion(api, "DRH-2018-044")
+    drh = EntiteTutelle.objects.get(code="drh")
+    feuille = EntiteTutelle.objects.create(code="sd-essai-comptes", nom="Sous-direction Essai Comptes", pole=drh.pole, niveau="sous-direction", parent=drh)
+    Profil.objects.filter(user__username__in=["411904C", "349812K"]).update(structure=feuille)
+    Profil.objects.filter(user__username="394812H").update(interim=feuille)
+
+    reponse = api.delete("/api/v1/structures/sd-essai-comptes/", **auth)
+
+    assert reponse.status_code == 200
+    assert reponse.json() == {"comptes": 2, "vers": drh.nom, "interims": 1}
+    assert not EntiteTutelle.objects.filter(code="sd-essai-comptes").exists()
+    assert set(Profil.objects.filter(user__username__in=["411904C", "349812K"]).values_list("structure__code", flat=True)) == {"drh"}
+    assert Profil.objects.get(user__username="394812H").interim_id is None
+
+
+def test_supprimer_une_structure_sous_le_ministere_ne_deplace_pas_ses_comptes(api):
+    from personnel.models import EntiteTutelle, Profil
+
+    auth = _connexion(api, "DRH-2018-044")
+    ministere = EntiteTutelle.objects.get(code="ministere")
+    direction = EntiteTutelle.objects.create(code="dg-essai-comptes", nom="Direction Générale Essai Comptes", pole=EntiteTutelle.objects.get(code="dgpe").pole, niveau="direction-generale", parent=ministere)
+    Profil.objects.filter(user__username="411904C").update(structure=direction)
+
+    reponse = api.delete("/api/v1/structures/dg-essai-comptes/", **auth)
+
+    # Au niveau du ministère, un compte verrait tous les agents : la suppression est refusée et rien ne bouge.
+    assert reponse.status_code == 400 and "aucune structure supérieure" in reponse.json()["detail"]
+    assert EntiteTutelle.objects.filter(code="dg-essai-comptes").exists()
+    assert Profil.objects.get(user__username="411904C").structure_id == direction.pk
+
+
+def test_supprimer_une_structure_encore_protegee_remet_les_comptes_en_place(api):
+    from datetime import date
+
+    from personnel.models import BesoinFormation, EntiteTutelle, Profil, TypeFormation
+
+    auth = _connexion(api, "DRH-2018-044")
+    drh = EntiteTutelle.objects.get(code="drh")
+    feuille = EntiteTutelle.objects.create(code="sd-essai-protegee", nom="Sous-direction Essai Protégée", pole=drh.pole, niveau="sous-direction", parent=drh)
+    Profil.objects.filter(user__username="411904C").update(structure=feuille)
+    type_formation = TypeFormation.objects.first()
+    assert type_formation is not None
+    BesoinFormation.objects.create(annee=2026, structure=feuille, type_formation=type_formation, intitule="Essai", exprime_le=date(2026, 1, 5))
+
+    reponse = api.delete("/api/v1/structures/sd-essai-protegee/", **auth)
+
+    assert reponse.status_code == 400 and "besoins de formation" in reponse.json()["detail"]
+    assert EntiteTutelle.objects.filter(code="sd-essai-protegee").exists()
+    assert Profil.objects.get(user__username="411904C").structure_id == feuille.pk  # le déplacement des comptes est annulé

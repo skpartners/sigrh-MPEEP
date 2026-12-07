@@ -32,7 +32,6 @@ from .models import (
     LigneAvancement,
     MouvementStrategique,
     Notification,
-    Organisme,
     PrestationSociale,
     ProcedureDisciplinaire,
     Publication,
@@ -184,8 +183,6 @@ def _me(user, request) -> dict:
         "prenoms": user.first_name,
         "nom_complet": user.get_full_name(),
         "fonction": profil.fonction,
-        "organisme": profil.organisme.nom,
-        "organisme_sigle": profil.organisme.sigle,
         "signature_url": signature,
         "photo_url": agent.photo.url if agent and agent.photo else "",
         "administrateur": bool(profil.administrateur),
@@ -265,7 +262,7 @@ def _chiffres_intro() -> list[dict]:
 @permission_classes([AllowAny])
 def accueil(_request):
     snap = _snapshot()
-    actes = Acte.objects.filter(publie=True).select_related("agent", "agent__organisme")[:6]
+    actes = Acte.objects.filter(publie=True).select_related("agent")[:6]
     return Response(
         {
             "exercice": EXERCICE,
@@ -286,16 +283,6 @@ def accueil(_request):
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
-def organismes(_request):
-    rows = [
-        {"code": item.code, "nom": item.nom, "sigle": item.sigle}
-        for item in Organisme.objects.all()
-    ]
-    return Response(rows)
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
 def etat_connexion(_request):
     from .connexion_admin import assurer_administrateur, connexion_active, detail_ouverture
 
@@ -311,17 +298,11 @@ def login(request):
     assurer_administrateur()
     matricule = str(request.data.get("matricule") or "").strip()
     password = str(request.data.get("password") or "")
-    organisme_code = str(request.data.get("organisme") or "").strip()
     user = authenticate(request, username=matricule, password=password)
     if user is None or not hasattr(user, "profil"):
         return Response(
             {"detail": "Matricule ou mot de passe incorrect."},
             status=401,
-        )
-    if organisme_code and user.profil.organisme.code != organisme_code:
-        return Response(
-            {"detail": "Cet identifiant n'est pas rattaché à l'entité sélectionnée."},
-            status=403,
         )
     token, _created = Token.objects.get_or_create(user=user)
     return Response({"token": token.key, "user": _me(user, request)})
@@ -770,7 +751,7 @@ def exporter_dossier(_request, matricule: str):
     from .rapports.documents import rendre_dossier
 
     agent = get_object_or_404(
-        Agent.objects.select_related("organisme").prefetch_related(
+        Agent.objects.all().prefetch_related(
             "actes",
             "evaluations",
             "absences",
@@ -1011,7 +992,7 @@ def _activite() -> list[dict]:
             "cle": "dossiers",
             "libelle": "Dossiers agents",
             "valeur": _n(Agent.objects.count()),
-            "detail": f"{_n(Organisme.objects.count())} organismes",
+            "detail": f"{_n(EntiteTutelle.objects.count())} structures",
             "icone": "badge",
             "lien": "/app/dossiers",
         },
@@ -1113,6 +1094,7 @@ def dashboard_grh(request):
 
 
 def _tableau_de_bord(request, complet: bool):
+    from .dossiers_en_cours import compter
     from .tableau_de_bord import etats, kpis, visas_en_attente
     from .utilisateurs import perimetre_tableau_de_bord
 
@@ -1125,11 +1107,11 @@ def _tableau_de_bord(request, complet: bool):
             "exercice": EXERCICE,
             "campagne": None,
             # Indicateurs et états lus en direct, à la place des chiffres figés de l'instantané.
-            "kpis": kpis(EXERCICE, etats_calcules),
+            "kpis": kpis(EXERCICE, etats_calcules, complet, compter(request.user)),
             "etats": etats_calcules,
             # Compteurs des registres du ministère entier : réservés à l'administrateur.
             "modules": _activite() if matricules is None else [],
-            "visas": [visa_row(item) for item in visas.select_related("agent", "agent__organisme")],
+            "visas": [visa_row(item) for item in visas.select_related("agent")],
         }
     )
 
@@ -1166,7 +1148,7 @@ def agents(request):
 
     synchroniser_tous()
     query = str(request.query_params.get("q") or "").strip()
-    rows = hors_administrateur(Agent.objects.select_related("organisme"))
+    rows = hors_administrateur(Agent.objects.all())
     matricules = perimetre_matricules(request.user)
     if matricules is not None:
         rows = rows.filter(matricule__in=matricules)
@@ -1377,7 +1359,6 @@ def _dossier_personnel(user, matricule: str) -> Agent | None:
         grade="—",
         echelon="—",
         structure=structure[:240],
-        organisme=user.profil.organisme,
         fonction=user.profil.fonction,
     )
 
@@ -1388,7 +1369,7 @@ def agent_detail_view(request, matricule: str):
     if not Agent.objects.filter(matricule=matricule).exists():
         _dossier_personnel(request.user, matricule)
     agent = get_object_or_404(
-        Agent.objects.select_related("organisme").prefetch_related(
+        Agent.objects.all().prefetch_related(
             "actes",
             "evaluations",
             "absences",
@@ -1428,7 +1409,7 @@ def agent_detail_view(request, matricule: str):
 def inscrire_formation(request, matricule: str):
     from .inscriptions import inscrire
 
-    agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
+    agent = get_object_or_404(Agent.objects.all(), matricule=matricule)
     if not _peut_gerer_dossier(request.user, agent):
         return Response({"detail": "Seul l'agent, ou un responsable de son périmètre, peut déposer cette candidature."}, status=403)
     erreur = inscrire(agent, str(request.data.get("code") or ""), request.FILES.get("fichier"))
@@ -1445,7 +1426,7 @@ def inscrire_formation(request, matricule: str):
 def deposer_conge(request, matricule: str):
     from .depot_conge import deposer
 
-    agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
+    agent = get_object_or_404(Agent.objects.all(), matricule=matricule)
     if not _peut_gerer_dossier(request.user, agent):
         return Response({"detail": "Seul l'agent, ou un responsable de son périmètre, peut déposer cette demande."}, status=403)
     erreur = deposer(agent, request.data)
@@ -1463,7 +1444,7 @@ def remettre_droit_conge_a_zero(request, matricule: str, annee: int):
 
     if not _est_drh(request.user):
         return Response({"detail": "Seul le DRH peut annuler un reliquat de congé."}, status=403)
-    agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
+    agent = get_object_or_404(Agent.objects.all(), matricule=matricule)
     if not _peut_gerer_dossier(request.user, agent):
         return _refus_dossier()
     _retires, erreur = droits_conges.remettre_a_zero(agent, annee, request.user.get_full_name() or request.user.username)
@@ -1500,7 +1481,7 @@ def valider_inscription(request, reference: str):
 def deposer_piece(request, matricule: str):
     from .pieces import deposer
 
-    agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
+    agent = get_object_or_404(Agent.objects.all(), matricule=matricule)
     erreur = deposer(
         agent,
         request.FILES.get("fichier"),
@@ -1521,7 +1502,7 @@ def deposer_document(request, matricule: str):
     """Verse une pièce du dossier personnel numérique (état civil, diplômes, actes administratifs)."""
     from .pieces import deposer_document as verser
 
-    agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
+    agent = get_object_or_404(Agent.objects.all(), matricule=matricule)
     if not _peut_gerer_dossier(request.user, agent):
         return _refus_dossier()
     erreur = verser(
@@ -1581,7 +1562,7 @@ def deposer_demande_acte(request, matricule: str):
 
     if request.user.username != matricule:
         return Response({"detail": "Vous ne pouvez demander un acte qu'en votre nom."}, status=403)
-    agent = get_object_or_404(Agent.objects.select_related("organisme"), matricule=matricule)
+    agent = get_object_or_404(Agent.objects.all(), matricule=matricule)
     fichiers = list(request.FILES.getlist("pieces"))
     principal = request.FILES.get("justificatif")
     if principal is not None:
@@ -1615,7 +1596,7 @@ def decider_demande_acte(request, reference: str):
     """Vise ou refuse une demande d'acte à l'étape qui revient à l'utilisateur."""
     from .demande_acte import CATEGORIE, decider, peut_decider
 
-    demande = get_object_or_404(Demande.objects.select_related("agent__organisme"), reference=reference, categorie__in=[CATEGORIE, "conge", "mutation"])
+    demande = get_object_or_404(Demande.objects.select_related("agent"), reference=reference, categorie__in=[CATEGORIE, "conge", "mutation"])
     if not peut_decider(request.user, demande):
         return Response({"detail": "Cette demande n'attend pas votre visa."}, status=403)
     erreur = decider(demande, request.user, str(request.data.get("sens") or ""), str(request.data.get("motif") or ""))
@@ -1632,7 +1613,7 @@ def document_demande_acte(request, reference: str):
     from .rapports.convocation import Signataire
     from .rapports.documents import rendre_acte_demande
 
-    demande = get_object_or_404(Demande.objects.select_related("agent__organisme"), reference=reference, categorie=CATEGORIE)
+    demande = get_object_or_404(Demande.objects.select_related("agent"), reference=reference, categorie=CATEGORIE)
     role = getattr(getattr(request.user, "profil", None), "role", "")
     if request.user.username != demande.agent.matricule and role not in ROLES_CHEF:
         return Response({"detail": "Cet acte ne vous est pas destiné."}, status=403)
@@ -1683,7 +1664,7 @@ def telecharger_acte(_request, matricule: str, pk: int):
     from .rapports.documents import rendre_acte as rendre
 
     acte = get_object_or_404(
-        Acte.objects.select_related("agent", "agent__organisme"),
+        Acte.objects.select_related("agent"),
         pk=pk,
         agent__matricule=matricule,
     )
@@ -1713,9 +1694,9 @@ def types_fin_carriere(_request):
 @permission_classes([IsAuthenticated])
 def carrieres(request):
     snap = _snapshot()
-    lignes = agents_visibles(LigneAvancement.objects.select_related("agent", "agent__organisme"), request.user, "agent__matricule")
-    mouvements = agents_visibles(MouvementStrategique.objects.select_related("agent", "agent__organisme", "organisme"), request.user, "agent__matricule")
-    alertes = agents_visibles(AlerteReleve.objects.select_related("titulaire", "titulaire__organisme", "organisme"), request.user, "titulaire__matricule")
+    lignes = agents_visibles(LigneAvancement.objects.select_related("agent"), request.user, "agent__matricule")
+    mouvements = agents_visibles(MouvementStrategique.objects.select_related("agent"), request.user, "agent__matricule")
+    alertes = agents_visibles(AlerteReleve.objects.select_related("titulaire"), request.user, "titulaire__matricule")
     return Response(
         {
             "titre": snap.carriere.get("titre", SNAPSHOT_PAR_DEFAUT["carriere"]["titre"]),
@@ -1731,10 +1712,10 @@ def carrieres(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def carrieres_registres(request):
-    agents = agents_visibles(Agent.objects.select_related("organisme").prefetch_related("actes"), request.user)
-    absences = agents_visibles(Absence.objects.select_related("agent", "agent__organisme"), request.user, "agent__matricule")
+    agents = agents_visibles(Agent.objects.all().prefetch_related("actes"), request.user)
+    absences = agents_visibles(Absence.objects.select_related("agent"), request.user, "agent__matricule")
     actes = agents_visibles(
-        Acte.objects.filter(domaine__in=[Acte.Domaine.CARRIERE, Acte.Domaine.CONGE]).select_related("agent", "agent__organisme"),
+        Acte.objects.filter(domaine__in=[Acte.Domaine.CARRIERE, Acte.Domaine.CONGE]).select_related("agent"),
         request.user, "agent__matricule",
     )
     return Response(
@@ -1749,7 +1730,7 @@ def carrieres_registres(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def circuits(_request):
-    demandes = Demande.objects.select_related("agent", "agent__organisme")
+    demandes = Demande.objects.select_related("agent")
     return Response(
         {
             "exercice": EXERCICE,
@@ -2144,7 +2125,7 @@ def module(_request, domaine: str):
         return Response({"detail": "Module inconnu."}, status=404)
     snap = _snapshot()
     meta = (snap.modules or {}).get(domaine, {})
-    actes = Acte.objects.filter(domaine=domaine).select_related("agent", "agent__organisme")
+    actes = Acte.objects.filter(domaine=domaine).select_related("agent")
     return Response({**meta, "domaine": domaine, "actes": [acte_row(item) for item in actes]})
 
 

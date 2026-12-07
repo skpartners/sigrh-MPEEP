@@ -71,7 +71,6 @@ def personne(user: User) -> dict:
         "nom_complet": nom_complet,
         "initiales": "".join(mot[0] for mot in ordre if mot).upper() or nom_complet[:2].upper(),
         "fonction": profil.fonction if profil else "",
-        "organisme": (profil.organisme.sigle or profil.organisme.nom) if profil else "",
     }
 
 
@@ -138,7 +137,7 @@ def _non_lus(conversation: Conversation, participation: Participation) -> int:
 def _conversation(conversation: Conversation, moi: User) -> dict:
     participation = next(p for p in conversation.participations.all() if p.utilisateur_id == moi.id)
     autres = [p.utilisateur for p in conversation.participations.all() if p.utilisateur_id != moi.id]
-    dernier = conversation.messages.select_related("auteur", "auteur__profil", "auteur__profil__organisme").prefetch_related("pieces").last()
+    dernier = conversation.messages.select_related("auteur", "auteur__profil").prefetch_related("pieces").last()
     resume = None
     if dernier:
         resume = {
@@ -163,7 +162,7 @@ def _conversation(conversation: Conversation, moi: User) -> dict:
 def _mes_conversations(user: User):
     return (
         Conversation.objects.filter(participations__utilisateur=user)
-        .prefetch_related("participations__utilisateur__profil__organisme")
+        .prefetch_related("participations__utilisateur__profil")
         .distinct()
     )
 
@@ -292,7 +291,7 @@ def messages(request, pk: int):
     autres = [p for p in conversation.participations.all() if p.utilisateur_id != request.user.id]
     if request.method == "GET":
         _marquer_recu(request.user, [conversation])
-        rows = conversation.messages.select_related("auteur", "auteur__profil", "auteur__profil__organisme", "reponse_a", "reponse_a__auteur").prefetch_related("pieces")
+        rows = conversation.messages.select_related("auteur", "auteur__profil", "reponse_a", "reponse_a__auteur").prefetch_related("pieces")
         return Response({"conversation": _conversation(conversation, request.user), "messages": [_message(m, request.user, autres) for m in rows]})
 
     texte = str(request.data.get("texte") or "").strip()
@@ -398,7 +397,7 @@ def marquer_lu(request, pk: int):
 def annuaire(request):
     """Collègues joignables par la messagerie (comptes actifs avec un profil)."""
     q = str(request.query_params.get("q") or "").strip()
-    rows = User.objects.filter(is_active=True, profil__isnull=False).exclude(pk=request.user.pk).select_related("profil__organisme")
+    rows = User.objects.filter(is_active=True, profil__isnull=False).exclude(pk=request.user.pk).select_related("profil")
     for mot in q.replace(",", " ").split():
         rows = rows.filter(Q(first_name__icontains=mot) | Q(last_name__icontains=mot) | Q(username__icontains=mot) | Q(profil__fonction__icontains=mot))
     return Response([personne(u) for u in rows.order_by("last_name", "first_name")[:30]])

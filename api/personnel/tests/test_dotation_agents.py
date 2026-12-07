@@ -38,38 +38,43 @@ def test_seule_l_equipe_de_la_drh_tient_la_dotation(monde):
     assert monde["agent"].post("/api/v1/dotation-agents/mouvements/", {"type": "affectation"}, format="json").status_code == 403
 
 
-def test_affectation_puis_reaffectation_garde_la_structure_precedente(monde):
+def test_la_dotation_ne_saisit_que_des_affectations(monde):
     agent = Agent.objects.get(matricule="289043B")
     Agent.objects.filter(pk=agent.pk).update(service="", sous_direction="", direction="", structure="")
     cible = EntiteTutelle.objects.get(code="svc-actes")
     autre = EntiteTutelle.objects.get(code="svc-courrier")
     route = "/api/v1/dotation-agents/mouvements/"
-    base = {"matricule": "289043B", "structure": cible.id, "date_effet": date.today().isoformat(), "categorie": "fonctionnaire"}
+    base = {"matricule": "289043B", "structure": cible.id, "date_effet": date.today().isoformat()}
 
     affecte = monde["drh"].post(route, {**base, "type": "affectation"}, format="multipart")
     assert affecte.status_code == 201, affecte.content
     agent.refresh_from_db()
     assert structure_actuelle(agent).id == cible.id and agent.service == cible.nom
     assert EtapeParcours.objects.filter(agent=agent, intitule__startswith="Affectation").exists()
-    # Un agent déjà affecté ne se réaffecte pas par une affectation.
+    # Un agent déjà rattaché ne se réaffecte pas par une affectation.
     assert monde["drh"].post(route, {**base, "type": "affectation", "structure": autre.id}, format="multipart").status_code == 409
 
-    # La réaffectation exige le concours et garde la structure précédente.
-    sans_concours = monde["drh"].post(route, {**base, "type": "reaffectation", "structure": autre.id}, format="multipart")
-    assert sans_concours.status_code == 400
-    meme = monde["drh"].post(route, {**base, "type": "reaffectation", "concours": "Concours des attachés"}, format="multipart")
-    assert meme.status_code == 400
-    reaffecte = monde["drh"].post(route, {**base, "type": "reaffectation", "structure": autre.id, "concours": "Concours des attachés"}, format="multipart")
-    assert reaffecte.status_code == 201 and reaffecte.json()["precedente"] == cible.nom
-    agent.refresh_from_db()
-    assert structure_actuelle(agent).id == autre.id
-
-    donnees = monde["drh"].get("/api/v1/dotation-agents/").json()
-    assert len(donnees["affectations"]) == 1 and len(donnees["reaffectations"]) == 1
-    # Retirer la réaffectation ramène l'agent à sa structure précédente.
-    assert monde["drh"].delete(f"{route}{reaffecte.json()['id']}/").status_code == 204
+    # La réaffectation après concours est sortie de la programmation : elle ne se saisit plus ici.
+    refusee = monde["drh"].post(route, {**base, "type": "reaffectation", "structure": autre.id, "concours": "Concours des attachés"}, format="multipart")
+    assert refusee.status_code == 400 and "hors programmation" in refusee.json()["detail"]
     agent.refresh_from_db()
     assert structure_actuelle(agent).id == cible.id
+
+    donnees = monde["drh"].get("/api/v1/dotation-agents/").json()
+    assert len(donnees["affectations"]) == 1 and "reaffectations" not in donnees
+    # Retirer l'affectation remet l'agent sans structure : celle d'avant n'existait pas.
+    assert monde["drh"].delete(f"{route}{affecte.json()['id']}/").status_code == 204
+
+
+def test_une_ancienne_reaffectation_n_apparait_plus_dans_la_dotation(monde):
+    from personnel.models import MouvementAgent
+
+    agent = Agent.objects.get(matricule="289043B")
+    cible = EntiteTutelle.objects.get(code="svc-actes")
+    MouvementAgent.objects.create(reference="MVT-ANCIEN", type="reaffectation", agent=agent, structure=cible, date_effet=date.today(), concours="Concours des attachés")
+    donnees = monde["drh"].get("/api/v1/dotation-agents/").json()
+    assert donnees["affectations"] == [] and "reaffectations" not in donnees
+    assert MouvementAgent.objects.filter(reference="MVT-ANCIEN").exists()  # l'historique n'est pas effacé
 
 
 def test_mise_a_disposition_de_la_demande_de_l_agent_au_constat_de_la_drh(monde):

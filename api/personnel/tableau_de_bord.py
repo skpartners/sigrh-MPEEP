@@ -98,8 +98,10 @@ def _part(part, total) -> str:
     return f"{_pct(part, total):.1f} %".replace(".", ",")
 
 
-def kpis(exercice: int, etats_calcules: dict) -> list[dict]:
-    """Les indicateurs clés. La file des visas a sa propre section : pas de carte « Visas en attente »."""
+def kpis(exercice: int, etats_calcules: dict, complet: bool = False, dossiers: dict | None = None) -> list[dict]:
+    """Les indicateurs clés. Pas de carte « Visas en attente » (la file des visas a sa section) ni « Absents aujourd'hui » (le suivi
+    des absences est dans Carrières). L'effectif et ses répartitions sont des statistiques : le tableau de bord de la GRH, qui
+    porte sur tout le personnel, les laisse au module Statistiques ; celui de Mon équipe garde la taille de l'équipe."""
     effectifs = etats_calcules["effectifs"]
     absences = etats_calcules["absences"]
     formation = etats_calcules["formation"]
@@ -112,7 +114,7 @@ def kpis(exercice: int, etats_calcules: dict) -> list[dict]:
     sans_type = total - effectifs["fonctionnaires"] - effectifs["contractuels"]
     if sans_type > 0:
         ventilation.append({"libelle": "Type non renseigné", "valeur": _n(sans_type)})
-    return [
+    effectif = [
         {
             "libelle": "Effectif",
             "valeur": _n(total),
@@ -130,22 +132,47 @@ def kpis(exercice: int, etats_calcules: dict) -> list[dict]:
             },
             "ventilation": ventilation,
         },
+    ]
+    a_traiter = absences["a_decider"] + absences["conges"]["a_instruire"]
+    # Les dossiers en cours de l'utilisateur (ceux qui lui sont imputés, qu'il suit ou qu'il a enregistrés) : la boussole du travail.
+    boussole = []
+    if dossiers and dossiers["ouverts"] > 0:
+        boussole.append(
+            {
+                "libelle": "Dossiers en cours",
+                "valeur": _n(dossiers["ouverts"]),
+                "unite": "",
+                "icone": "folder_open",
+                "ton": "secondary",
+                "badge": f"{dossiers['en_retard']} en retard" if dossiers["en_retard"] else "",
+                "badge_ton": "alerte" if dossiers["en_retard"] else "neutre",
+                "detail": "",
+                "tendance": "",
+                "ventilation": [
+                    {"libelle": "À traiter par moi", "valeur": _n(dossiers["a_traiter"])},
+                    {"libelle": "En retard", "valeur": _n(dossiers["en_retard"])},
+                    {"libelle": "À relancer", "valeur": _n(dossiers["a_relancer"])},
+                ],
+            }
+        )
+    return [
+        *([] if complet else effectif),
         {
-            "libelle": "Absents aujourd'hui",
-            "valeur": _n(absences["absents"]),
+            "libelle": "Demandes à traiter",
+            "valeur": _n(a_traiter),
             "unite": "",
-            "icone": "event_busy",
+            "icone": "pending_actions",
             "ton": "primary",
-            "badge": f"{absences['a_decider']} à décider" if absences["a_decider"] else "",
-            "badge_ton": "alerte" if absences["a_decider"] else "neutre",
-            "detail": f"Congés à instruire : {absences['conges']['a_instruire']}",
+            "badge": "",
+            "badge_ton": "neutre",
+            "detail": "",
             "tendance": "",
-            "jauge": {
-                "pourcentage": _pct(absences["absents"], total),
-                "gauche": f"{_pct(absences['absents'], total):.1f} % de l'effectif".replace(".", ","),
-                "droite": f"{_n(total - absences['absents'])} présents",
-            },
+            "ventilation": [
+                {"libelle": "Absences à décider", "valeur": _n(absences["a_decider"])},
+                {"libelle": "Congés à instruire", "valeur": _n(absences["conges"]["a_instruire"])},
+            ],
         },
+        *boussole,
         {
             "libelle": "Agents en formation",
             "valeur": _n(formation["agents_en_cours"]),

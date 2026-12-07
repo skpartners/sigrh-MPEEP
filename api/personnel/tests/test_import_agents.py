@@ -13,7 +13,6 @@ pytestmark = pytest.mark.django_db
 
 ENTETES = [
     "Matricule",
-    "Structure",
     "Direction",
     "Grade",
     "Échelon",
@@ -52,7 +51,7 @@ def test_import_exige_une_session(api):
     assert api.post("/api/v1/agents/import/", {}).status_code == 401
 
 
-def test_modele_decrit_les_colonnes_et_les_structures(api):
+def test_modele_decrit_les_colonnes(api):
     auth = _auth(api)
     modele = api.get("/api/v1/agents/import/modele/", **auth)
     assert modele.status_code == 200
@@ -61,9 +60,11 @@ def test_modele_decrit_les_colonnes_et_les_structures(api):
     with zipfile.ZipFile(io.BytesIO(modele.content)) as archive:
         classeur = archive.read("xl/workbook.xml").decode()
         agents = archive.read("xl/worksheets/sheet1.xml").decode()
-    assert "Agents" in classeur and "Consignes" in classeur and "Structures" in classeur
+    assert "Agents" in classeur and "Consignes" in classeur
+    assert "Structures" not in classeur
     assert "Matricule" in agents
     assert "Date de prise de service dans la fonction" in agents
+    assert "Structure" not in agents
 
     vide = api.post("/api/v1/agents/import/", {"fichier": _fichier(modele.content)}, **auth)
     assert vide.status_code == 400
@@ -80,8 +81,8 @@ def test_import_met_a_jour_plusieurs_agents_sans_ecraser_les_cellules_vides(api)
         {
             "Agents": [
                 ENTETES,
-                ["349812K", "DGPE", "Direction des Ressources Humaines", "A3", 2, "Catégorie B", "Détachement", "", "01/10/2018"],
-                ["288103A", "dgpe", "Direction du Budget", "A4", "1", "A", "En activité", "Chargé d'études", 43374],
+                ["349812K", "Direction des Ressources Humaines", "A3", 2, "Catégorie B", "Détachement", "", "01/10/2018"],
+                ["288103A", "Direction du Budget", "A4", "1", "A", "En activité", "Chargé d'études", 43374],
             ]
         }
     )
@@ -96,7 +97,6 @@ def test_import_met_a_jour_plusieurs_agents_sans_ecraser_les_cellules_vides(api)
     assert koffi.categorie == "B"
     assert koffi.situation == "Détachement"
     assert koffi.fonction == fonction
-    assert koffi.organisme.code == "dgpe"
     assert koffi.prise_service_ministere == date(2018, 10, 1)
 
     autre = Agent.objects.get(matricule="288103A")
@@ -127,15 +127,15 @@ def test_une_ligne_invalide_n_enregistre_rien(api):
     assert Agent.objects.get(matricule="349812K").situation == avant
 
 
-def test_matricule_inconnu_structure_inconnue_et_doublon(api):
+def test_matricule_inconnu_et_doublon(api):
     auth = _auth(api)
     contenu = _xlsx(
         {
             "Agents": [
-                ["Matricule", "Structure", "Positions"],
-                ["INCONNU", "DGPE", "En activité"],
-                ["349812K", "STRUCTURE-ABSENTE", "En activité"],
-                ["349812K", "DGPE", "Détachement"],
+                ["Matricule", "Positions"],
+                ["INCONNU", "En activité"],
+                ["349812K", "En activité"],
+                ["349812K", "Détachement"],
             ]
         }
     )
@@ -143,8 +143,18 @@ def test_matricule_inconnu_structure_inconnue_et_doublon(api):
     assert reponse.status_code == 400
     messages = [item["message"] for item in reponse.json()["erreurs"]]
     assert any("INCONNU" in message for message in messages)
-    assert any("STRUCTURE-ABSENTE" in message for message in messages)
     assert any("déjà présent" in message for message in messages)
+
+
+def test_la_colonne_structure_n_existe_plus(api):
+    auth = _auth(api)
+    reponse = api.post(
+        "/api/v1/agents/import/",
+        {"fichier": _fichier(_xlsx({"Agents": [["Matricule", "Structure"], ["349812K", "DGPE"]]}))},
+        **auth,
+    )
+    assert reponse.status_code == 400
+    assert "Structure" in reponse.json()["detail"]
 
 
 def test_colonne_inconnue_et_fichier_illisible(api):

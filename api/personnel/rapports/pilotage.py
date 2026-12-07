@@ -122,11 +122,6 @@ def _corps_chiffre(user, ministere: bool = False) -> dict:
         "proches": proches,
         "atteints": atteints,
         "ages": ages,
-        "organismes": list(
-            agents.values("organisme__sigle", "organisme__nom")
-            .annotate(total=Count("id"), femmes=Count("id", filter=Q(sexe="F")))
-            .order_by("-total", "organisme__nom")
-        ),
         "situations": list(agents.values("situation").annotate(total=Count("id")).order_by("-total", "situation")),
         "visas": list(visas.select_related("agent").order_by("-urgent", "id")),
         "actes": list(actes.select_related("agent").order_by("date_enregistrement", "id")),
@@ -169,7 +164,6 @@ def _corps_pilotage(feuille, corps: dict) -> list:
         *section(feuille, "Points d'attention"),
         _tableau_attention(feuille, corps),
         Spacer(1, 3 * mm),
-        *_avec_titre(feuille, "Effectifs par organisme", _tableau_organismes(feuille, corps["organismes"])),
         *_avec_titre(feuille, "Situations administratives", _tableau_situations(feuille, corps["situations"])),
         *_avec_titre(feuille, "Répartition par âge", _tableau_ages(feuille, corps["ages"])),
     ]
@@ -300,17 +294,6 @@ def _tableau_attention(feuille, corps: dict):
             "Aucun visa, aucun acte ouvert, aucune procédure et aucune limite d'âge proche n'appellent une décision sur ce périmètre.",
         )
     return tableau(feuille, ["Niveau", "Sujet", "Observation"], lignes, [1, 1.3, 3.4], compact=True)
-
-
-def _tableau_organismes(feuille, lignes_src: list):
-    if not lignes_src:
-        return tableau(feuille, ["Organisme", "Effectif", "Femmes"], [], [3, 1, 1], compact=True)
-    lignes = [
-        [item["organisme__sigle"] or item["organisme__nom"], _n(item["total"]), _n(item["femmes"])]
-        for item in lignes_src
-    ]
-    nombres = [[None, float(item["total"]), float(item["femmes"])] for item in lignes_src]
-    return tableau_reporte(feuille, ["Organisme", "Effectif", "Femmes"], lignes, [3, 1, 1], nombres, compact=True)
 
 
 def _tableau_situations(feuille, lignes_src: list):

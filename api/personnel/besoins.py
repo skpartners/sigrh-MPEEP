@@ -1,7 +1,7 @@
 """Expression des besoins : un appel est lancé aux gestionnaires RH, qui répondent depuis leur profil.
 
 Le gestionnaire RH est le point focal d'une structure (il peut y en avoir plusieurs, selon ses démembrements). Il exprime
-les fonctionnaires et les contractuels dont elle a besoin. Les réponses sont ensuite centralisées : le service remonte à
+les fonctionnaires dont elle a besoin. Les réponses sont ensuite centralisées : le service remonte à
 la sous-direction, qui remonte à la direction.
 """
 
@@ -104,7 +104,6 @@ def _ligne_fiche(item: FicheBesoin, par_id: dict[int, EntiteTutelle]) -> dict:
         "grade": item.grade,
         "motif": item.motif,
         "fonctionnaires": item.fonctionnaires,
-        "contractuels": item.contractuels,
         "volume": item.volume,
         "auteur": _nom(item.auteur),
         "depose_le": moment.date().isoformat(),
@@ -125,9 +124,8 @@ def _arbre(visibles: set[int] | None, fiches: list[FicheBesoin], responsables: d
     def noeud(e: EntiteTutelle) -> dict:
         sous = [noeud(c) for c in enfants.get(e.id, [])]
         mes = propres.get(e.id, [])
-        f, c = sum(x.fonctionnaires for x in mes), sum(x.contractuels for x in mes)
+        f = sum(x.fonctionnaires for x in mes)
         cumul_f = f + sum(s["cumul"]["fonctionnaires"] for s in sous)
-        cumul_c = c + sum(s["cumul"]["contractuels"] for s in sous)
         gestionnaires = responsables.get(e.id, [])
         return {
             "id": e.id,
@@ -146,14 +144,13 @@ def _arbre(visibles: set[int] | None, fiches: list[FicheBesoin], responsables: d
                     "grade": x.grade,
                     "motif": x.motif,
                     "fonctionnaires": x.fonctionnaires,
-                    "contractuels": x.contractuels,
                     "auteur": _nom(x.auteur),
                     "depose_le": timezone.localtime(x.depose_le).date().isoformat(),
                 }
                 for x in sorted(mes, key=lambda f: f.profil)
             ],
-            "propre": {"fonctionnaires": f, "contractuels": c, "total": f + c},
-            "cumul": {"fonctionnaires": cumul_f, "contractuels": cumul_c, "total": cumul_f + cumul_c},
+            "propre": {"fonctionnaires": f, "total": f},
+            "cumul": {"fonctionnaires": cumul_f, "total": cumul_f},
             "enfants": sous,
         }
 
@@ -167,16 +164,15 @@ def _arbre(visibles: set[int] | None, fiches: list[FicheBesoin], responsables: d
 
 
 def _par_emploi(fiches: list[FicheBesoin]) -> list[dict]:
-    """Les besoins regroupés par emploi : combien de fonctionnaires et de contractuels, demandés par combien de structures."""
+    """Les besoins regroupés par emploi : combien de fonctionnaires, demandés par combien de structures."""
     regroupe: dict[str, dict] = {}
     for fiche in fiches:
         cle = fiche.emploi.code if fiche.emploi_id else fiche.profil
         ligne = regroupe.setdefault(cle, {
             "code": fiche.emploi.code if fiche.emploi_id else "", "libelle": fiche.emploi.libelle if fiche.emploi_id else fiche.profil,
-            "grade": fiche.grade, "fonctionnaires": 0, "contractuels": 0, "total": 0, "structures": set(),
+            "grade": fiche.grade, "fonctionnaires": 0, "total": 0, "structures": set(),
         })
         ligne["fonctionnaires"] += fiche.fonctionnaires
-        ligne["contractuels"] += fiche.contractuels
         ligne["total"] += fiche.volume
         ligne["structures"].add(fiche.entite_id)
     lignes = [{**ligne, "structures": len(ligne["structures"])} for ligne in regroupe.values()]
@@ -193,13 +189,11 @@ def _totaux(arbre: list[dict]) -> dict:
     noeuds = list(_a_plat(arbre))
     avec_responsable = [n for n in noeuds if n["a_un_responsable"]]
     f = sum(n["cumul"]["fonctionnaires"] for n in arbre)
-    c = sum(n["cumul"]["contractuels"] for n in arbre)
     return {
         "structures": len(avec_responsable),
         "reponses": sum(1 for n in avec_responsable if n["repond"]),
         "fonctionnaires": f,
-        "contractuels": c,
-        "volume": f + c,
+        "volume": f,
     }
 
 
@@ -263,7 +257,7 @@ def lancer_campagne(request):
             Notification(
                 destinataire=user, categorie=Notification.Categorie.SYSTEME,
                 titre=f"Expression des besoins {exercice}",
-                message=f"Indiquez les fonctionnaires et contractuels dont votre structure a besoin.{mention}"[:280],
+                message=f"Indiquez les fonctionnaires dont votre structure a besoin.{mention}"[:280],
                 lien=f"/app/agents/{user.username}?onglet=besoins", urgente=True, creee_le=maintenant,
             )
             for user in destinataires.values()
@@ -350,11 +344,8 @@ def _lire(donnees, structures: list[EntiteTutelle], actuelle: FicheBesoin | None
     fonctionnaires, erreur = _nombre(donnees, "fonctionnaires", "Fonctionnaires")
     if erreur:
         return erreur
-    contractuels, erreur = _nombre(donnees, "contractuels", "Contractuels")
-    if erreur:
-        return erreur
-    if fonctionnaires + contractuels < 1:
-        return Response({"detail": "Demandez au moins un fonctionnaire ou un contractuel."}, status=400)
+    if fonctionnaires < 1:
+        return Response({"detail": "Demandez au moins un fonctionnaire."}, status=400)
     if actuelle is not None:
         structure = actuelle.entite
     else:
@@ -377,8 +368,7 @@ def _lire(donnees, structures: list[EntiteTutelle], actuelle: FicheBesoin | None
         "grade": emploi.grade.code[:40],
         "motif": " ".join(str(donnees.get("motif") or "").split())[:240],
         "fonctionnaires": fonctionnaires,
-        "contractuels": contractuels,
-        "volume": fonctionnaires + contractuels,
+        "volume": fonctionnaires,
     }
 
 

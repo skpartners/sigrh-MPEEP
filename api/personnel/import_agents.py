@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 
 from .taches import progresser
-from .models import Agent, Organisme
+from .models import Agent
 from .present import situation_saisie
 from .saisie import enregistrer_situation
 from .utilisateurs import perimetre_matricules
@@ -22,7 +22,6 @@ LIGNES_MAX = 1000
 # Même rubriques que le formulaire du dossier, dans le même ordre.
 COLONNES = (
     ("matricule", "Matricule", ()),
-    ("organisme", "Structure", ("organisme", "code structure")),
     ("direction", "Direction", ()),
     ("sous_direction", "Sous-Direction", ("sous direction",)),
     ("service", "Service", ()),
@@ -59,11 +58,10 @@ class ImportInvalide(Exception):
 
 
 def modele() -> bytes:
-    """Classeur du dossier numérique : bandeau, en-têtes colorés, mode d'emploi et structures."""
+    """Classeur du dossier numérique : bandeau, en-têtes colorés et mode d'emploi."""
     entetes = [entete for _champ, entete, _alias in COLONNES]
     exemple = [
         "349812K",
-        "DGPE",
         "Direction des Ressources Humaines",
         "Sous-direction des Actes",
         "Service de la Solde",
@@ -81,8 +79,7 @@ def modele() -> bytes:
         "2024-06-01",
         "En activité",
     ]
-    structures = [[item.code, item.sigle, item.nom] for item in Organisme.objects.order_by("nom")]
-    return _classeur_dossier(entetes, exemple, structures)
+    return _classeur_dossier(entetes, exemple)
 
 
 def importer(contenu: bytes, user: User) -> dict:
@@ -104,18 +101,17 @@ def importer(contenu: bytes, user: User) -> dict:
     perimetre = perimetre_matricules(user)
     agents = {
         agent.matricule.casefold(): agent
-        for agent in Agent.objects.select_related("organisme").filter(
+        for agent in Agent.objects.filter(
             **({} if perimetre is None else {"matricule__in": perimetre})
         )
     }
-    organismes = list(Organisme.objects.all())
     plans: list[tuple[int, Agent, dict]] = []
     vus: dict[str, int] = {}
     erreurs: list[dict] = []
 
     for numero, ligne in lignes[1:]:
         try:
-            plan = _preparer(numero, ligne, index, agents, organismes, vus)
+            plan = _preparer(numero, ligne, index, agents, vus)
         except _Ligne as exc:
             erreurs.append({"ligne": exc.ligne, "message": exc.message})
             continue
@@ -177,7 +173,7 @@ def _index_entetes(entete: list) -> dict[str, int]:
     return index
 
 
-def _preparer(numero, ligne, index, agents, organismes, vus):
+def _preparer(numero, ligne, index, agents, vus):
     valeurs = {champ: _cellule(ligne, position) for champ, position in index.items()}
     matricule = valeurs.pop("matricule")
     if _vide(matricule) and all(_vide(valeur) for valeur in valeurs.values()):
@@ -198,9 +194,7 @@ def _preparer(numero, ligne, index, agents, organismes, vus):
         if _vide(brut):
             continue
         try:
-            if champ == "organisme":
-                maj[champ] = _organisme(_texte(brut), organismes).code
-            elif champ == "prise_service":
+            if champ == "prise_service":
                 maj[champ] = _prise_service(brut)
             elif champ in DATES:
                 maj[champ] = _date(brut, DATES[champ])
@@ -252,17 +246,6 @@ def _date(valeur, libelle: str) -> str:
         except ValueError:
             continue
     raise _Valeur(f"La {libelle} est invalide. Utilisez AAAA-MM-JJ ou JJ/MM/AAAA.")
-
-
-def _organisme(texte: str, organismes: list[Organisme]) -> Organisme:
-    cle = texte.casefold()
-    for attribut in ("code", "sigle", "nom"):
-        correspondants = [item for item in organismes if str(getattr(item, attribut)).casefold() == cle]
-        if len(correspondants) == 1:
-            return correspondants[0]
-        if len(correspondants) > 1:
-            raise _Valeur(f"La structure « {texte} » correspond à plusieurs organismes.")
-    raise _Valeur(f"La structure « {texte} » est inconnue. Utilisez son code, son sigle ou son nom exact.")
 
 
 def _resume(n: int) -> str:
@@ -406,8 +389,8 @@ def _balise(noeud) -> str:
 # --- Classeur mis en forme --------------------------------------------------------------------
 
 _NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-_LARGEURS = (16, 16, 38, 34, 30, 24, 40, 18, 22, 14, 12, 12, 32, 32, 32, 26, 32, 20)
-_DATES = {13, 14, 16}
+_LARGEURS = (16, 38, 34, 30, 24, 40, 18, 22, 14, 12, 12, 32, 32, 32, 26, 32, 20)
+_DATES = {12, 13, 15}
 _CONSIGNES = (
     "Renseignez la feuille Agents : une ligne par agent. Seule cette feuille est importée.",
     "La feuille Exemple montre une ligne complète. Elle n'est pas importée.",
@@ -416,17 +399,15 @@ _CONSIGNES = (
     "Ne renommez pas les en-têtes et n'ajoutez pas de colonne.",
     "Les dates s'écrivent AAAA-MM-JJ (2024-06-01) ou JJ/MM/AAAA (01/06/2024).",
     "La première prise de service peut être une date ou seulement une année (2015).",
-    "La structure se saisit par son code, son sigle ou son nom exact (feuille Structures).",
     "La catégorie est A, B, C ou D.",
     "Si une ligne est incorrecte, aucune modification n'est enregistrée.",
 )
 
 
-def _classeur_dossier(entetes: list[str], exemple: list[str], structures: list[list[str]]) -> bytes:
+def _classeur_dossier(entetes: list[str], exemple: list[str]) -> bytes:
     feuilles = {
         "Agents": _feuille_agents(entetes),
         "Consignes": _feuille_consignes(entetes, exemple),
-        "Structures": _feuille_structures(structures),
         "Exemple": _feuille_exemple(entetes, exemple),
     }
     return _assembler(feuilles)
@@ -458,7 +439,7 @@ def _feuille_agents(entetes: list[str]) -> str:
         fusions=(f"A1:{derniere}1", f"A2:{derniere}2", f"A3:{derniere}3"),
         gel="A5",
         filtre=f"A4:{derniere}44",
-        liste=("J5:J44", '"A,B,C,D"'),
+        liste=("I5:I44", '"A,B,C,D"'),
         paysage=True,
         onglet="FF009A44",
     )

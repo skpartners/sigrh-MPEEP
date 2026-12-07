@@ -141,6 +141,16 @@ def nom_structure(libelle: str) -> str:
     return texte
 
 
+def cle_structure(libelle: str) -> str:
+    """Clé qui reconnaît une même structure sous ses graphies : celle du nom tel qu'il sera enregistré, sans casse, accents ni traits d'union.
+
+    `EntiteTutelle.save()` corrige le nom ; comparer la saisie brute à un nom déjà corrigé laisse passer
+    « Direction des Affaires Financieres » ou « Hydrocabure » comme une structure nouvelle.
+    """
+    texte = _sans_accent(nom_structure(libelle).replace("’", "'").replace("-", " "))
+    return " ".join(texte.split())
+
+
 # Sigles que les données portent comme nom de structure, et le nom complet que les documents officiels doivent écrire.
 SIGLES_STRUCTURES = {
     "DAAF": "Direction des Affaires Administratives et Financières",

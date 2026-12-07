@@ -1,4 +1,4 @@
-"""Dotation : répartir les agents et contractuels mis à la disposition du ministère.
+"""Dotation : répartir les agents mis à la disposition du ministère.
 
 - Affectation : un nouvel agent rejoint une structure.
 - Réaffectation : un fonctionnaire qui a réussi un concours professionnel change de structure ; sa structure
@@ -155,8 +155,6 @@ def ligne_mouvement(item: MouvementAgent) -> dict:
         "id": item.id,
         "reference": item.reference,
         "type": item.type,
-        "categorie": item.categorie,
-        "categorie_libelle": item.get_categorie_display(),
         "agent": {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "grade": agent.grade},
         "structure": {"id": item.structure_id, "nom": item.structure.nom},
         "precedente": item.structure_precedente.nom if item.structure_precedente_id else item.precedente_nom,
@@ -235,14 +233,16 @@ def _structures():
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def dotation(request):
-    """Affectations, réaffectations, redéploiements et mises à disposition, tels que la DRH les suit."""
+    """Affectations, redéploiements et mises à disposition, tels que la DRH les suit.
+
+    La réaffectation après concours professionnel n'en fait plus partie : c'est une opération courante, hors programmation.
+    """
     if not _equipe_drh(request.user):
         return _refus_equipe()
     par_nom = structures_par_nom()
-    mouvements = list(MouvementAgent.objects.select_related("agent", "structure", "structure_precedente", "emploi"))
+    mouvements = MouvementAgent.objects.select_related("agent", "structure", "structure_precedente", "emploi").filter(type=MouvementAgent.Type.AFFECTATION)
     return Response({
-        "affectations": [ligne_mouvement(m) for m in mouvements if m.type == MouvementAgent.Type.AFFECTATION],
-        "reaffectations": [ligne_mouvement(m) for m in mouvements if m.type == MouvementAgent.Type.REAFFECTATION],
+        "affectations": [ligne_mouvement(m) for m in mouvements],
         "redeploiements": [ligne_redeploiement(r) for r in Redeploiement.objects.select_related("agent", "structure_origine", "structure_destination")],
         "dispositions": [ligne_disposition(d) for d in MiseADisposition.objects.select_related("agent")],
         "structures": _structures(),
@@ -271,9 +271,6 @@ def _lire_mouvement(request, type_mouvement: str, actuel: MouvementAgent | None 
         structure = None
     if structure is None:
         return None, "Choisissez la structure d'affectation."
-    categorie = str(donnees.get("categorie") or MouvementAgent.Categorie.FONCTIONNAIRE)
-    if categorie not in MouvementAgent.Categorie.values:
-        return None, "Choisissez fonctionnaire ou contractuel."
     emploi = None
     if donnees.get("emploi"):
         emploi = EmploiReferentiel.objects.filter(code=str(donnees["emploi"])).first()
@@ -289,7 +286,7 @@ def _lire_mouvement(request, type_mouvement: str, actuel: MouvementAgent | None 
     if erreur:
         return None, erreur
     return {
-        "agent": agent, "structure": structure, "categorie": categorie, "emploi": emploi, "concours": concours, "date_effet": effet,
+        "agent": agent, "structure": structure, "emploi": emploi, "concours": concours, "date_effet": effet,
         "reference_acte": " ".join(str(donnees.get("reference_acte") or "").split())[:120],
         "observation": " ".join(str(donnees.get("observation") or "").split())[:240],
         "_fichier": fichier,
@@ -304,34 +301,26 @@ def _etape_parcours(agent: Agent, type_etape: str, intitule: str, effet, acte: s
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def creer_mouvement(request):
-    """Affecte un nouvel agent, ou réaffecte un fonctionnaire après concours professionnel."""
+    """Affecte un nouvel agent. La réaffectation après concours professionnel n'est plus saisie ici (hors programmation)."""
     if not _equipe_drh(request.user):
         return _refus_equipe()
-    type_mouvement = str(request.data.get("type") or "")
-    if type_mouvement not in MouvementAgent.Type.values:
-        return Response({"detail": "Choisissez affectation ou réaffectation."}, status=400)
+    type_mouvement = MouvementAgent.Type.AFFECTATION
+    if str(request.data.get("type") or type_mouvement) != type_mouvement:
+        return Response({"detail": "Seule l'affectation d'un nouvel agent se saisit dans la dotation : la réaffectation après concours est une opération courante, hors programmation."}, status=400)
     valeurs, erreur = _lire_mouvement(request, type_mouvement)
     if erreur:
         return Response({"detail": erreur}, status=400)
     fichier = valeurs.pop("_fichier")
     agent: Agent = valeurs["agent"]
     actuelle = structure_actuelle(agent)
-    if type_mouvement == MouvementAgent.Type.AFFECTATION and actuelle is not None:
-        return Response({"detail": f"{agent.nom_complet} est déjà rattaché à « {actuelle.nom} » : utilisez une réaffectation."}, status=409)
-    precedente_nom = ""
-    if type_mouvement == MouvementAgent.Type.REAFFECTATION:
-        precedente_nom = actuelle.nom if actuelle else " ".join(str(request.data.get("precedente") or agent.structure or "").split())[:240]
-        if actuelle is not None and actuelle.id == valeurs["structure"].id:
-            return Response({"detail": "La nouvelle structure est celle où l'agent se trouve déjà."}, status=400)
-        if not precedente_nom:
-            return Response({"detail": "Indiquez la structure précédente de l'agent."}, status=400)
+    if actuelle is not None:
+        return Response({"detail": f"{agent.nom_complet} est déjà rattaché à « {actuelle.nom} » : une affectation concerne un agent sans structure."}, status=409)
     with transaction.atomic():
-        libelle = "Réaffectation après concours professionnel" if type_mouvement == MouvementAgent.Type.REAFFECTATION else "Affectation"
-        detail = f"De {precedente_nom} vers {valeurs['structure'].nom}" if precedente_nom else f"Vers {valeurs['structure'].nom}"
-        etape = _etape_parcours(agent, EtapeParcours.Type.MUTATION, f"{libelle} : {valeurs['structure'].nom}", valeurs["date_effet"], valeurs["reference_acte"], detail)
+        libelle = "Affectation"
+        etape = _etape_parcours(agent, EtapeParcours.Type.MUTATION, f"{libelle} : {valeurs['structure'].nom}", valeurs["date_effet"], valeurs["reference_acte"], f"Vers {valeurs['structure'].nom}")
         item = MouvementAgent.objects.create(
             reference=_reference("MVT", MouvementAgent, timezone.localdate().year), type=type_mouvement,
-            structure_precedente=actuelle, precedente_nom=precedente_nom, etape=etape, **valeurs,
+            structure_precedente=None, precedente_nom="", etape=etape, **valeurs,
         )
         if fichier is not None:
             item.document.save(Path(fichier.name).name, fichier, save=True)

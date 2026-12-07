@@ -16,7 +16,7 @@ from rest_framework.response import Response
 
 from .taches import en_arriere_plan
 from .demo_ecrans import jours_ouvres
-from .models import Absence, Agent, BlocEcran, Notification, Organisme, PieceJointe
+from .models import Absence, Agent, BlocEcran, Notification, PieceJointe
 from .present import agent_brief
 from .roles import ROLES_SIMPLES
 from .visibilite import agent_visible, agents_visibles, matricules_visibles, refus_hors_perimetre
@@ -196,7 +196,7 @@ def exporter_assiduite(request):
     lignes = list(
         agents_visibles(Absence.objects.exclude(type_autorisation=""), request.user, "agent__matricule")
         .filter(debut__lte=fin, fin__gte=debut)
-        .select_related("agent", "agent__organisme")
+        .select_related("agent")
         .order_by("debut", "agent__nom")
     )
     contenu = rendre_assiduite(aujourd_hui, presenteisme_calcule(matricules_visibles(request.user)), lignes)
@@ -491,7 +491,7 @@ def conges(request):
     totaux = agents.aggregate(acquis=Sum("conges_acquis"), consommes=Sum("conges_consommes"), reports=Sum("report_conges"))
     lignes = list(
         agents_visibles(Absence.objects.exclude(instruction=""), request.user, "agent__matricule")
-        .select_related("agent", "agent__organisme").order_by("debut")
+        .select_related("agent").order_by("debut")
     )
     annee = timezone.localdate().year
     from .models import CampagnePlanConge

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from django.db import transaction
 
-from .models import Agent, Organisme
+from .models import Agent
 
 TEXTES = {
     "direction": 240,
@@ -57,10 +57,6 @@ def enregistrer_situation(agent: Agent, data, *, position_libre: bool = False) -
 
 
 def _appliquer(agent: Agent, data: dict, *, position_libre: bool = False) -> None:
-    code = _texte(data, "organisme")
-    organisme = Organisme.objects.filter(code=code).first()
-    if organisme is None:
-        raise _Invalide("La structure choisie est inconnue.")
     # La position est automatique (elle suit les dates du jour) : elle n'est jamais saisie ici. L'échelon n'est plus demandé par le formulaire.
     data = {**data, "echelon": _texte(data, "echelon") or agent.echelon or "—"}
     if not position_libre:
@@ -91,7 +87,6 @@ def _appliquer(agent: Agent, data: dict, *, position_libre: bool = False) -> Non
         dates[champ] = jour
 
     with transaction.atomic():
-        agent.organisme = organisme
         for champ, texte in valeurs.items():
             setattr(agent, champ, texte)
         agent.prise_service = prise

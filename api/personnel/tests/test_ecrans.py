@@ -17,7 +17,7 @@ def api(db):
 def _auth(api) -> dict:
     reponse = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026", "organisme": "dgpe"},
+        {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026"},
         format="json",
     )
     return {"HTTP_AUTHORIZATION": f"Token {reponse.json()['token']}"}
@@ -190,7 +190,7 @@ def test_discipline_registre_sessions_et_effacements(api, settings, tmp_path):
     assert piece.verifiee and contenu_piece.startswith(b"%PDF") and b"/Subtype /Image" in contenu_piece
     agent = api.post(
         "/api/v1/auth/login/",
-        {"matricule": "394812H", "password": "Sigrh-Dev-2026", "organisme": "dgpe"},
+        {"matricule": "394812H", "password": "Sigrh-Dev-2026"},
         format="json",
     )
     jeton = {"HTTP_AUTHORIZATION": f"Token {agent.json()['token']}"}
@@ -259,13 +259,14 @@ def test_fin_de_carriere_pyramide_et_dossiers(api):
     donnees = api.get("/api/v1/carrieres/fin-de-carriere/", **auth).json()
     assert sum(tranche["effectif"] for tranche in donnees["pyramide"]) == Agent.objects.exclude(date_naissance=None).count()
     assert donnees["dossiers"] and all(ligne["date_limite"] for ligne in donnees["dossiers"])
-    assert donnees["indicateurs"]["dossiers"] == len(donnees["dossiers"])
+    assert donnees["indicateurs"]["dossiers"] == len([ligne for ligne in donnees["dossiers"] if not ligne.get("prevu")])
     assert "idr" not in donnees["dossiers"][0] and "pension" not in donnees["dossiers"][0]
     assert "postes" not in donnees and donnees["motifs"]
-    # Quatre indicateurs : départs de l'année, agents notifiés, réception des dossiers, transmission à la CGRAE.
-    assert set(donnees["indicateurs"]) == {"departs_annee", "notifies", "receptions", "transmis", "dossiers"}
-    assert [statut["code"] for statut in donnees["statuts"]] == ["notifie", "reception", "transmis"]
-    assert donnees["indicateurs"]["notifies"] + donnees["indicateurs"]["receptions"] + donnees["indicateurs"]["transmis"] == donnees["indicateurs"]["dossiers"]
+    # Indicateurs : départs de l'année et des cinq prochaines années, puis un compte par étape d'instruction.
+    assert set(donnees["indicateurs"]) == {"departs_annee", "departs_5_ans", "notifies", "receptions", "fonction_publique", "transmis", "dossiers"}
+    assert [statut["code"] for statut in donnees["statuts"]] == ["notifie", "reception", "fonction_publique", "transmis"]
+    indicateurs = donnees["indicateurs"]
+    assert indicateurs["notifies"] + indicateurs["receptions"] + indicateurs["fonction_publique"] + indicateurs["transmis"] == indicateurs["dossiers"]
     assert donnees["distinctions"] and donnees["accompagnement"]["actions"]
     retraite = next(item for item in donnees["motifs"] if item["automatique"])
     assert retraite["libelle"] == "Admission à la retraite"

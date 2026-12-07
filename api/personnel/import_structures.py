@@ -1,6 +1,7 @@
 """Import groupé des programmes (anciens pôles), structures, grades et emplois du ministère."""
 
 import zipfile
+from collections import Counter, defaultdict
 from xml.etree import ElementTree
 
 from django.db import transaction
@@ -15,6 +16,7 @@ from .taches import en_arriere_plan
 from .effectifs import _code_libre
 from .import_agents import ImportInvalide, _jusqu_a_entete, _lire_feuille, _norm, _texte, _vide
 from .nomenclature import FAMILLES
+from .normalisation import cle_structure
 from .structures import niveau_depuis_nom
 from .models import EmploiReferentiel, EntiteTutelle, GradeReferentiel, PoleMinisteriel
 from .classeur import habiller
@@ -168,8 +170,14 @@ def _poles(lignes, connus, erreurs):
 
 
 def _structures(lignes, connues, poles, nouveaux_poles, erreurs):
-    par_nom = {_norm(item.nom): item for item in connues}
-    noms_feuille = {_norm(nom) for _numero, valeurs in lignes if not _vide(valeurs.get("nom")) for nom in [_texte(valeurs.get("nom"))]}
+    # Les noms s'enregistrent corrigés (accents, casse, fautes) : la clé est celle du nom corrigé, sinon une ligne
+    # « Hydrocabure » ne retrouve jamais « Hydrocarbure » et le même fichier recrée la structure à chaque import.
+    # Une structure se reconnaît par son nom et son rattachement : deux directions peuvent chacune avoir leur
+    # « Sous-direction du Personnel ». Le nom seul ne désigne qu'une structure tant que personne d'autre ne le porte.
+    par_nom = defaultdict(list)
+    for item in connues:
+        par_nom[cle_structure(item.nom)].append(item)
+    noms_feuille = Counter(cle_structure(_texte(valeurs.get("nom"))) for _numero, valeurs in lignes if not _vide(valeurs.get("nom")))
     vus = set()
     mouvements = []
     for numero, valeurs in lignes:
@@ -177,22 +185,35 @@ def _structures(lignes, connues, poles, nouveaux_poles, erreurs):
             nom = _obligatoire(valeurs.get("nom"), "Le nom de la structure", numero)
             if len(nom) > 220:
                 raise _Ligne(numero, "Le nom de la structure dépasse 220 caractères.")
-            cle = _norm(nom)
-            if cle in vus:
-                raise _Ligne(numero, f"La structure « {nom} » est déjà présente dans le classeur.")
-            vus.add(cle)
+            cle = cle_structure(nom)
+            rattachement = "" if _vide(valeurs.get("rattachement")) else _texte(valeurs.get("rattachement"))
+            cle_rattachement = cle_structure(rattachement) if rattachement else ""
+            if (cle, cle_rattachement) in vus:
+                raise _Ligne(numero, f"La structure « {nom} » est déjà présente dans le classeur" + (f" sous « {rattachement} »." if rattachement else "."))
+            vus.add((cle, cle_rattachement))
+            homonymes = par_nom.get(cle, [])
+            if cle_rattachement:
+                sous_ce_parent = [item for item in homonymes if item.parent_id and cle_structure(item.parent.nom) == cle_rattachement]
+                if sous_ce_parent:
+                    actuelle = sous_ce_parent[0]
+                elif len(homonymes) == 1 and noms_feuille[cle] == 1:
+                    actuelle = homonymes[0]  # la seule structure de ce nom change de rattachement
+                else:
+                    actuelle = None  # le nom existe ailleurs : c'est une autre structure, sous ce rattachement
+            elif len(homonymes) > 1:
+                raise _Ligne(numero, f"Plusieurs structures portent le nom « {nom} » : indiquez le rattachement de celle que la ligne concerne.")
+            else:
+                actuelle = homonymes[0] if homonymes else None
             brute = valeurs.get("pole")
-            actuelle = par_nom.get(cle)
             pole = ""
             if not _vide(brute):
                 pole = _resoudre_pole(_texte(brute), poles, nouveaux_poles, numero)
             elif actuelle is None:
                 raise _Ligne(numero, "Le programme est obligatoire pour une nouvelle structure.")
             niveau = _niveau_saisi(valeurs.get("niveau"), numero) if not _vide(valeurs.get("niveau")) else ""
-            rattachement = "" if _vide(valeurs.get("rattachement")) else _texte(valeurs.get("rattachement"))
-            if rattachement and _norm(rattachement) not in par_nom and _norm(rattachement) not in noms_feuille:
+            if rattachement and cle_rattachement not in par_nom and cle_rattachement not in noms_feuille:
                 raise _Ligne(numero, f"La structure de rattachement « {rattachement} » est inconnue.")
-            if rattachement and _norm(rattachement) == cle:
+            if rattachement and cle_rattachement == cle:
                 raise _Ligne(numero, "Une structure ne peut pas se rattacher à elle-même.")
             if actuelle is None:
                 mouvements.append({"action": "creer", "nom": nom, "pole": pole, "niveau": niveau, "rattachement": rattachement})
@@ -202,7 +223,7 @@ def _structures(lignes, connues, poles, nouveaux_poles, erreurs):
                     changement["pole"] = pole
                 if niveau and niveau != actuelle.niveau:
                     changement["niveau"] = niveau
-                if rattachement and (actuelle.parent_id is None or _norm(actuelle.parent.nom) != _norm(rattachement)):
+                if rattachement and (actuelle.parent_id is None or cle_structure(actuelle.parent.nom) != cle_structure(rattachement)):
                     changement["rattachement"] = rattachement
                 if changement:
                     mouvements.append({"action": "modifier", "item": actuelle, "champs": changement})
@@ -390,9 +411,9 @@ def _pole_enregistre(nom: str) -> PoleMinisteriel:
 
 
 def _structure_enregistree(nom: str) -> EntiteTutelle:
-    cle = _norm(nom)
+    cle = cle_structure(nom)
     for item in EntiteTutelle.objects.select_related("pole"):
-        if _norm(item.nom) == cle or _norm(item.code) == cle:
+        if cle_structure(item.nom) == cle or _norm(item.code) == _norm(nom):
             return item
     raise ImportInvalide(f"La structure de rattachement « {nom} » est introuvable.")
 

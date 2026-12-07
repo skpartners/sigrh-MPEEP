@@ -13,7 +13,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .taches import en_arriere_plan
-from .models import Organisme, ParametresMinistere
+from .models import ParametresMinistere
 from .utilisateurs import RANG, acces_menu
 
 MODULE = "Statistiques & RBAC"
@@ -88,7 +88,7 @@ def _decouper_nom(nom: str) -> tuple[str, str]:
 
 def assurer_compte_ministre(objet) -> str | None:
     """Ouvre ou met à jour le compte Ministre à partir de l'identité enregistrée dans les paramètres."""
-    from .models import EntiteTutelle, Organisme, Profil
+    from .models import EntiteTutelle, Profil
 
     nom = (objet.nom or "").strip()
     if not nom:
@@ -96,7 +96,7 @@ def assurer_compte_ministre(objet) -> str | None:
     matricule = (objet.ministre_matricule or "").strip() or MATRICULE_MINISTRE_DEFAUT
     if " " in matricule or len(matricule) > 150:
         return "Indiquez un matricule, sans espace."
-    structure = EntiteTutelle.objects.select_related("pole").filter(niveau="ministere").order_by("ordre", "nom").first()
+    structure = EntiteTutelle.objects.filter(niveau="ministere").order_by("ordre", "nom").first()
     if structure is None:
         return "Aucune structure de niveau ministère n'est enregistrée."
     ministre = User.objects.filter(profil__role="Ministre").select_related("profil").first()
@@ -104,10 +104,6 @@ def assurer_compte_ministre(objet) -> str | None:
     if occupant is not None and (ministre is None or occupant.pk != ministre.pk):
         return "Ce matricule est déjà utilisé par un autre compte."
     famille, prenoms = _decouper_nom(nom)
-    organisme, _cree = Organisme.objects.get_or_create(
-        code=structure.pole.code,
-        defaults={"sigle": structure.pole.code.upper()[:40], "nom": structure.pole.nom},
-    )
     if ministre is None:
         ministre = User(username=matricule)
         ministre.set_unusable_password()
@@ -122,7 +118,6 @@ def assurer_compte_ministre(objet) -> str | None:
             user=ministre,
             fonction="Ministre",
             role="Ministre",
-            organisme=organisme,
             structure=structure,
             habilitations=None,
             precisions=None,
@@ -130,10 +125,9 @@ def assurer_compte_ministre(objet) -> str | None:
     else:
         profil.fonction = "Ministre"
         profil.role = "Ministre"
-        profil.organisme = organisme
         profil.structure = structure
         profil.superieur = None
-        profil.save(update_fields=["fonction", "role", "organisme", "structure", "superieur"])
+        profil.save(update_fields=["fonction", "role", "structure", "superieur"])
     if objet.ministre_matricule != matricule:
         objet.ministre_matricule = matricule
         objet.save(update_fields=["ministre_matricule"])
@@ -178,7 +172,7 @@ def _compte_admin():
     matricule = objet.admin_matricule if objet else ""
     if not matricule:
         return objet, None
-    return objet, User.objects.filter(username=matricule).select_related("profil__organisme").first()
+    return objet, User.objects.filter(username=matricule).select_related("profil").first()
 
 
 def _connexion() -> dict:
@@ -190,7 +184,6 @@ def _connexion() -> dict:
         "nom": compte.last_name if compte else "",
         "prenoms": compte.first_name if compte else "",
         "fonction": profil.fonction if profil else "",
-        "organisme": profil.organisme.code if profil else "",
     }
 
 
@@ -398,7 +391,6 @@ def enregistrer_connexion(request):
     nom = str(request.data.get("nom") or "").strip()
     prenoms = str(request.data.get("prenoms") or "").strip()
     fonction = str(request.data.get("fonction") or "").strip() or "Administrateur"
-    organisme_code = str(request.data.get("organisme") or "").strip()
     mot_de_passe = str(request.data.get("mot_de_passe") or "")
     confirmation = str(request.data.get("confirmation") or "")
     if not matricule or len(matricule) > 150:
@@ -407,9 +399,6 @@ def enregistrer_connexion(request):
         return Response({"detail": "Un des champs dépasse la longueur autorisée."}, status=400)
     if User.objects.exclude(pk=compte.pk).filter(username=matricule).exists():
         return Response({"detail": "Ce matricule est déjà utilisé."}, status=400)
-    organisme = Organisme.objects.filter(code=organisme_code).first()
-    if organisme is None:
-        return Response({"detail": "Choisissez l'organisme de rattachement."}, status=400)
     if mot_de_passe or confirmation:
         if mot_de_passe != confirmation:
             return Response({"detail": "La confirmation du mot de passe ne correspond pas."}, status=400)
@@ -427,7 +416,6 @@ def enregistrer_connexion(request):
     compte.save()
     profil = compte.profil
     profil.fonction = fonction
-    profil.organisme = organisme
     profil.administrateur = True
     profil.role = "Administrateur"
     profil.structure = None

@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .effectifs import _ligne_structure
-from .models import Agent, EntiteTutelle, ModuleHabilitation, Organisme, Profil, RoleMatrice
+from .models import Agent, EntiteTutelle, ModuleHabilitation, Profil, RoleMatrice
 from .roles import ROLE_SECRETAIRE, ROLES_SIMPLES
 
 NIVEAUX = ("refus", "lecture", "saisie", "validation")
@@ -52,9 +52,6 @@ def _ligne(user: User, courant: User) -> dict:
         "courriel": user.email,
         "fonction": profil.fonction,
         "role": profil.role,
-        "organisme": profil.organisme.code,
-        "organisme_nom": profil.organisme.nom,
-        "organisme_sigle": profil.organisme.sigle,
         "structure": structure.code if structure else "",
         "structure_nom": structure.nom if structure else "",
         "pole": structure.pole.code if structure else "",
@@ -67,6 +64,7 @@ def _ligne(user: User, courant: User) -> dict:
         "interimaire_nom": profil.interim.nom if profil.interim_id else "",
         "interimaire_texte": _texte_interimaire(profil),
         "actif": user.is_active,
+        "acces_personnel": profil.acces_personnel,
         "moi": user.pk == courant.pk,
         "personnalisees": profil.habilitations is not None,
         "habilitations": _effectives(profil),
@@ -212,6 +210,12 @@ def perimetre_matricules(user: User) -> set[str] | None:
     responsable (ou intérimaire) et de toutes les structures qu'elle contient. Un responsable ne voit jamais les
     agents rattachés directement à son supérieur, ni ceux de ses pairs.
     """
+    profil = getattr(user, "profil", None)
+    if profil is not None and not profil.administrateur:
+        if profil.acces_personnel == Profil.AccesPersonnel.TOUS:
+            return None
+        # Réglage « sa structure » : même la tête de la hiérarchie se limite à ses subordonnés et à ses structures.
+        return _matricules_supervises(user, _descendants(user.pk) | {user.pk})
     identifiants = perimetre_ids(user)
     if identifiants is None:
         return None
@@ -248,10 +252,11 @@ def perimetre_tableau_de_bord(user: User, complet: bool = False) -> set[str] | N
 
     Tout autre compte, DRH et haut de la hiérarchie compris, ne voit que lui-même, les personnes qu'il encadre
     (et celles qu'elles encadrent) et les agents des structures qu'il dirige ou dont il assure l'intérim.
-    `complet` : le tableau de bord de la GRH, réservé aux gestionnaires du personnel, porte sur tout le ministère.
+    `complet` : le tableau de bord de la GRH, réservé aux gestionnaires du personnel. Chacun y voit selon son rang : le
+    gestionnaire principal (DRH, administrateur) tout le ministère, un gestionnaire de structure les agents de sa branche.
     """
     if complet:
-        return None
+        return perimetre_matricules(user)
     profil = getattr(user, "profil", None)
     if profil is None:
         return {user.username}
@@ -264,7 +269,7 @@ def structures_tableau_de_bord(user: User, complet: bool = False) -> set[int] | 
     """Structures du périmètre du tableau de bord (dotations, postes critiques) : None pour l'administrateur seul."""
     from .rattachement import structures_sous
 
-    if complet:
+    if complet and perimetre_matricules(user) is None:
         return None
     profil = getattr(user, "profil", None)
     if profil is not None and profil.administrateur:
@@ -657,10 +662,6 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
                 detail = "Le ministre est au sommet de la chaîne hiérarchique." if structure.niveau == "ministere" else "Le premier responsable de cette structure n'a pas de supérieur hiérarchique."
                 return None, Response({"detail": detail}, status=400)
             superieur = None
-    organisme, _cree = Organisme.objects.get_or_create(
-        code=structure.pole.code,
-        defaults={"sigle": structure.pole.code.upper()[:40], "nom": structure.pole.nom},
-    )
     if creation and (not matricule or " " in matricule or len(matricule) > 150):
         return None, Response({"detail": "Indiquez un matricule, sans espace."}, status=400)
     habilitations, erreur = _habilitations_demande(data, role, grantor)
@@ -694,13 +695,20 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
                 {"detail": f"{deja.get_full_name() or deja.username} est déjà l'intérimaire de ce poste."},
                 status=400,
             )
+    acces = _texte(data.get("acces_personnel"))
+    if acces not in {choix for choix, _ in Profil.AccesPersonnel.choices}:
+        acces = Profil.AccesPersonnel.TOUS if (superieur is None and not _roles_superieurs(role)) else Profil.AccesPersonnel.STRUCTURE
+    if acces == Profil.AccesPersonnel.TOUS and not est_administrateur(grantor) and perimetre_matricules(grantor) is not None:
+        actuel = Profil.objects.filter(user__username=matricule).values_list("acces_personnel", flat=True).first()
+        if actuel != Profil.AccesPersonnel.TOUS:
+            return None, Response({"detail": "Seul un compte qui a lui-même accès à tout le personnel peut accorder cet accès."}, status=400)
     return {
+        "acces_personnel": acces,
         "matricule": matricule,
         "nom": nom,
         "prenoms": prenoms,
         "fonction": fonction,
         "role": role,
-        "organisme": organisme,
         "structure": structure,
         "superieur": superieur,
         "interim": poste_interim,
@@ -717,10 +725,7 @@ def _annuaire(request):
     from .rattachement import seuils_effectifs
 
     seuils = seuils_effectifs(quorum_presence())
-    comptes = User.objects.filter(profil__isnull=False, profil__administrateur=False).select_related(
-        "profil", "profil__organisme", "profil__structure", "profil__structure__pole",
-        "profil__structure__parent", "profil__superieur", "profil__interim",
-    ).order_by("last_name", "first_name")
+    comptes = User.objects.filter(profil__isnull=False, profil__administrateur=False).select_related("profil", "profil__structure", "profil__structure__pole", "profil__structure__parent", "profil__superieur", "profil__interim").order_by("last_name", "first_name")
     identifiants = perimetre_ids(request.user)
     if identifiants is not None:
         comptes = comptes.filter(pk__in=identifiants)
@@ -749,7 +754,6 @@ def _annuaire(request):
             _ligne_structure(item, seuils)
             for item in EntiteTutelle.objects.select_related("pole", "parent")
         ],
-        "organismes": [{"code": item.code, "nom": item.nom, "sigle": item.sigle} for item in Organisme.objects.all()],
         "administrateur": est_administrateur(request.user),
     })
 
@@ -780,10 +784,10 @@ def utilisateurs(request):
         user=user,
         fonction=saisie["fonction"],
         role=saisie["role"],
-        organisme=saisie["organisme"],
         structure=saisie["structure"],
         superieur=saisie["superieur"],
         interim=saisie["interim"],
+        acces_personnel=saisie["acces_personnel"],
         habilitations=saisie["habilitations"],
         precisions=saisie["precisions"],
     )
@@ -796,7 +800,7 @@ def utilisateurs(request):
 @api_view(["PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def utilisateur(request, matricule: str):
-    user = User.objects.filter(username=matricule, profil__isnull=False).select_related("profil", "profil__organisme", "profil__structure", "profil__superieur").first()
+    user = User.objects.filter(username=matricule, profil__isnull=False).select_related("profil", "profil__structure", "profil__superieur").first()
     if user is None or (perimetre_ids(request.user) is not None and user.pk not in perimetre_ids(request.user)):
         return Response({"detail": "Compte introuvable."}, status=404)
     if user.profil.administrateur:
@@ -827,10 +831,10 @@ def utilisateur(request, matricule: str):
     profil = user.profil
     profil.fonction = saisie["fonction"]
     profil.role = saisie["role"]
-    profil.organisme = saisie["organisme"]
     profil.structure = saisie["structure"]
     profil.superieur = saisie["superieur"]
     profil.interim = saisie["interim"]
+    profil.acces_personnel = saisie["acces_personnel"]
     profil.habilitations = saisie["habilitations"]
     profil.precisions = saisie["precisions"]
     profil.save()
@@ -866,6 +870,7 @@ def _actuel(user: User) -> dict:
         "structure": profil.structure.code if profil.structure_id else "",
         "superieur": profil.superieur.username if profil.superieur_id else "",
         "interimaire": profil.interim.code if profil.interim_id else "",
+        "acces_personnel": profil.acces_personnel,
         "personnaliser": profil.habilitations is not None,
         "habilitations": _effectives(profil),
         "precisions": _precisions_compte(profil),

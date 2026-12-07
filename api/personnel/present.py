@@ -78,8 +78,6 @@ def agent_brief(agent: Agent) -> dict:
         "echelon": agent.echelon,
         "indice": agent.indice,
         "structure": agent.structure,
-        "organisme": agent.organisme.nom,
-        "organisme_sigle": agent.organisme.sigle,
         "situation": agent.situation,
         "categorie": agent.categorie,
         "photo_url": agent.photo.url if agent.photo else "",
@@ -119,7 +117,6 @@ def _date_premiere_prise(agent: Agent) -> str:
 def situation_saisie(agent: Agent) -> dict:
     """Valeurs brutes du formulaire de modification, distinctes du libellé affiché."""
     return {
-        "organisme": agent.organisme.code,
         "direction": agent.direction,
         "sous_direction": agent.sous_direction,
         "service": agent.service,
@@ -244,7 +241,7 @@ def situation_administrative(agent: Agent) -> list[dict]:
     """Les dix-sept rubriques de la situation administrative, dans l'ordre du dossier."""
     return [
         {"libelle": "Matricule", "valeur": agent.matricule},
-        {"libelle": "Structure", "valeur": agent.structure or agent.organisme.nom},
+        {"libelle": "Structure", "valeur": agent.structure},
         {"libelle": "Direction", "valeur": agent.direction},
         {"libelle": "Sous-Direction", "valeur": agent.sous_direction},
         {"libelle": "Service", "valeur": agent.service},
@@ -286,8 +283,8 @@ def social_agent(agent: Agent) -> dict:
         situation = agent.situation_sociale
     except SituationSociale.DoesNotExist:
         situation = None
-    enveloppe = EnveloppeSociale.objects.filter(organisme=agent.organisme, exercice=2026).first()
-    demandes = PrestationSociale.objects.filter(agent__organisme=agent.organisme, statut__icontains="instruction").count()
+    enveloppe = EnveloppeSociale.objects.filter(exercice=2026).first()
+    demandes = PrestationSociale.objects.filter(statut__icontains="instruction").count()
     return {
         "cmu": situation.numero_cmu if situation else "",
         "ayants_droit": [
@@ -422,7 +419,7 @@ def presence_service(agent: Agent) -> dict:
     par_nom = structures_par_nom()
     entite = structure_de(agent, par_nom)
     if entite is None:
-        autres, seuil, service = [], quorum_presence(), agent.structure or agent.organisme.nom
+        autres, seuil, service = [], quorum_presence(), agent.structure
     else:
         autres = [
             collegue for collegue in Agent.objects.exclude(pk=agent.pk).order_by("nom", "prenoms")
@@ -805,7 +802,6 @@ def acte_row(acte: Acte) -> dict:
         "signataire": acte.signataire,
         "agent": agent_brief(acte.agent),
         "structure": acte.agent.structure,
-        "organisme": acte.agent.organisme.sigle or acte.agent.organisme.nom,
         "scan_url": acte.scan.url if acte.scan else "",
         "signatures": [
             {
@@ -867,7 +863,6 @@ def mouvement_row(item: MouvementStrategique) -> dict:
     return {
         "id": item.id,
         "poste": item.poste,
-        "organisme": item.organisme.sigle or item.organisme.nom,
         "nature": item.nature,
         "statut": item.statut,
         "date_effet": item.date_effet.isoformat(),
@@ -879,7 +874,6 @@ def alerte_row(item: AlerteReleve) -> dict:
     return {
         "id": item.id,
         "poste": item.poste,
-        "organisme": item.organisme.sigle or item.organisme.nom,
         "depart": item.depart.isoformat(),
         "vivier": item.vivier,
         "vivier_cible": item.vivier_cible,

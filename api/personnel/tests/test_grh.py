@@ -42,7 +42,8 @@ def test_conference_puis_catalogue_puis_bilan(api):
     lignes = api.get(conf).json()["lignes"]
     # La décision se prend par emploi : chaque ligne est un emploi demandé, avec le décompte des structures qui le réclament.
     assert lignes and all(l["emploi"]["code"] and l["nombre_structures"] >= 1 for l in lignes)
-    emploi = next(l for l in lignes if l["fonctionnaires"] >= 1 and l["contractuels"] >= 1)
+    emploi = next(l for l in lignes if l["fonctionnaires"] >= 1)
+    assert "contractuels" not in emploi and emploi["volume"] == emploi["fonctionnaires"]
     code = emploi["emploi"]["code"]
     assert sum(s["fonctionnaires"] for s in emploi["structures"]) == emploi["fonctionnaires"]
 
@@ -60,12 +61,12 @@ def test_conference_puis_catalogue_puis_bilan(api):
     assert ok.status_code == 201 and ok.json()["conference"]["decision"] == "maintenu"
     assert ok.json()["conference"]["fonctionnaires"] == emploi["fonctionnaires"] and ok.json()["conference"]["volume"] == emploi["volume"]
     # Modifier exige un motif ; des nombres identiques à la demande valent maintien.
-    nouveaux = {"emploi": code, "fonctionnaires": emploi["fonctionnaires"] + 2, "contractuels": 0}
+    nouveaux = {"emploi": code, "fonctionnaires": emploi["fonctionnaires"] + 2}
     assert api.post(conf, nouveaux, format="json").status_code == 400
     modif = api.post(conf, {**nouveaux, "observations": "Renfort décidé en séance"}, format="json")
     assert modif.status_code == 200 and modif.json()["conference"]["decision"] == "modifie"
     assert modif.json()["conference"]["volume"] == emploi["fonctionnaires"] + 2
-    egal = api.post(conf, {"emploi": code, "fonctionnaires": emploi["fonctionnaires"], "contractuels": emploi["contractuels"]}, format="json")
+    egal = api.post(conf, {"emploi": code, "fonctionnaires": emploi["fonctionnaires"]}, format="json")
     assert egal.json()["conference"]["decision"] == "maintenu"
 
     # Le décompte total est la somme des emplois retenus.
@@ -73,8 +74,8 @@ def test_conference_puis_catalogue_puis_bilan(api):
     assert total["volume_valide"] == sum(l["conference"]["volume"] for l in api.get(conf).json()["lignes"] if l["conference"]) == emploi["volume"]
 
     # Le Catalogue est la décision de la Fonction publique : elle garde la trace de la demande et de la Conférence.
-    assert api.post(cat, {"emploi": code, "fonctionnaires": 1, "contractuels": 0}, format="json").status_code == 400
-    accord = api.post(cat, {"emploi": code, "fonctionnaires": 1, "contractuels": 0, "observations": "Accord partiel de la Fonction publique"}, format="json")
+    assert api.post(cat, {"emploi": code, "fonctionnaires": 1}, format="json").status_code == 400
+    accord = api.post(cat, {"emploi": code, "fonctionnaires": 1, "observations": "Accord partiel de la Fonction publique"}, format="json")
     assert accord.status_code == 201 and accord.json()["catalogue"]["decision"] == "modifie"
     assert accord.json()["volume"] == emploi["volume"] and accord.json()["conference"]["volume"] == emploi["volume"]
     suite = api.get(cat).json()
@@ -83,7 +84,7 @@ def test_conference_puis_catalogue_puis_bilan(api):
     bilan = api.get("/api/v1/grh/programmation/bilan/").json()
     ligne = next(item for item in bilan["lignes"] if item["emploi"] == emploi["emploi"]["libelle"])
     assert ligne["catalogue"]["total"] == 1 and ligne["conference"]["total"] == emploi["volume"] and ligne["demande"]["total"] == emploi["volume"]
-    assert ligne["demande"]["fonctionnaires"] == emploi["fonctionnaires"] and ligne["demande"]["contractuels"] == emploi["contractuels"]
+    assert ligne["demande"] == {"fonctionnaires": emploi["fonctionnaires"], "total": emploi["fonctionnaires"]}
     assert ligne["dote"]["total"] == 0 and ligne["ecart"] == -1 and ligne["taux"] == 0.0
 
     # Retirer la décision de la Conférence retire aussi celle du Catalogue.
@@ -98,14 +99,25 @@ def test_etape_inconnue(api):
     assert api.get("/api/v1/grh/programmation/autre/").status_code == 404
 
 
-def test_distinction_classee_par_famille(api):
-    cree = api.post("/api/v1/carrieres/fin-de-carriere/distinctions/", {"rang": "PE", "titre": "Prix 2026", "famille": "prix_excellence"}, format="json")
-    assert cree.status_code == 201 and cree.json()["famille"] == "prix_excellence"
-    # Une modification sans famille garde celle de la distinction.
-    modifiee = api.patch(f"/api/v1/carrieres/fin-de-carriere/distinctions/{cree.json()['id']}/", {"rang": "PE", "titre": "Prix 2026 bis"}, format="json")
-    assert modifiee.json()["famille"] == "prix_excellence"
-    inconnue = api.post("/api/v1/carrieres/fin-de-carriere/distinctions/", {"rang": "X", "titre": "Autre", "famille": "bidon"}, format="json")
-    assert inconnue.json()["famille"] == "autre"
+def test_distinction_rattachee_a_un_agent_avec_un_grade(api):
+    from personnel.models import Agent
+
+    agent = Agent.objects.first()
+    racine = "/api/v1/carrieres/fin-de-carriere/distinctions/"
+    cree = api.post(racine, {"matricule": agent.matricule, "grade": "Chevalier", "etat": "Instruit"}, format="json")
+    assert cree.status_code == 201
+    corps = cree.json()
+    assert corps["grade"] == "Chevalier" and corps["famille"] == "ordre_merite" and corps["agent"]["matricule"] == agent.matricule
+    assert corps["titre"] == "Chevalier de l'ordre du mérite de la fonction publique"
+    # Le grade se corrige ; l'agent reste.
+    modifiee = api.patch(f"{racine}{corps['id']}/", {"grade": "Commandeur"}, format="json")
+    assert modifiee.status_code == 200 and modifiee.json()["grade"] == "Commandeur" and modifiee.json()["agent"]["matricule"] == agent.matricule
+    # Un grade hors de l'ordre du mérite, ou sans agent, est refusé.
+    assert api.post(racine, {"matricule": agent.matricule, "grade": "Médaille d'or"}, format="json").status_code == 400
+    assert api.post(racine, {"grade": "Officier"}, format="json").status_code == 400
+    # Le prix d'excellence (Primature) n'a pas de grade.
+    prix = api.post(racine, {"matricule": agent.matricule, "famille": "prix_excellence", "annee": 2026}, format="json")
+    assert prix.status_code == 201 and prix.json()["famille"] == "prix_excellence" and prix.json()["annee"] == 2026
 
 
 def _client(matricule):
@@ -301,9 +313,8 @@ def test_l_administrateur_lance_la_campagne_des_conges(api):
 
     from personnel.models import Profil
 
-    drh = Profil.objects.get(user__username="DRH-2018-044")
     admin = User.objects.create_user("admin-test", password="x")
-    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", organisme=drh.organisme, administrateur=True)
+    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", administrateur=True)
     client = APIClient()
     client.force_authenticate(admin)
     assert client.get("/api/v1/conges/planification/").json()["role"] == "drh"
@@ -446,10 +457,9 @@ def _compte_responsable(identifiant, structure_code, role):
 
     from personnel.models import EntiteTutelle, Profil
 
-    drh = Profil.objects.get(user__username="DRH-2018-044")
     utilisateur = User.objects.create_user(identifiant, password="x")
     Profil.objects.create(
-        user=utilisateur, fonction=role, role=role, organisme=drh.organisme, structure=EntiteTutelle.objects.get(code=structure_code),
+        user=utilisateur, fonction=role, role=role, structure=EntiteTutelle.objects.get(code=structure_code),
     )
     client = APIClient()
     client.force_authenticate(utilisateur)
@@ -520,9 +530,8 @@ def test_l_administrateur_voit_tout_comme_le_drh(api):
 
     from personnel.models import Agent, Profil
 
-    drh = Profil.objects.get(user__username="DRH-2018-044")
     admin = User.objects.create_user("admin-perimetre", password="x")
-    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", organisme=drh.organisme, administrateur=True)
+    Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", administrateur=True)
     client = APIClient()
     client.force_authenticate(admin)
     routes = (
@@ -606,10 +615,6 @@ def test_presence_du_service_dans_la_fiche_suit_la_structure_et_son_quorum(api):
     presence = api.get("/api/v1/agents/340188P/").json()["presence"]
     assert presence["service"] == dgpe.nom and presence["quorum"] == 55
     assert [m["nom"].split()[0] for m in presence["membres"]] == ["ADJOUMANI", "KONÉ"]
-    # Un collègue d'une autre société mais de la même structure compte ; un homonyme de société n'en fait plus partie.
-    from personnel.models import Organisme
-
-    assert not hasattr(Organisme, "quorum_presence")
 
 
 def test_modifier_le_quorum_depuis_le_tableau_des_quorums(api):
@@ -728,7 +733,7 @@ def test_retirer_un_agent_d_un_module_du_plan(api):
     assert len(api.get("/api/v1/grh/formation/suivi/").json()["agents"]) == avant - 1
 
 
-def test_bilan_compte_les_agents_affectes_par_emploi_et_par_categorie(api):
+def test_bilan_compte_les_fonctionnaires_affectes_par_emploi(api):
     from datetime import date
 
     from personnel.models import Agent, EmploiReferentiel, EntiteTutelle, MouvementAgent
@@ -741,13 +746,18 @@ def test_bilan_compte_les_agents_affectes_par_emploi_et_par_categorie(api):
     agents = list(Agent.objects.all()[:2])
     structure = EntiteTutelle.objects.exclude(niveau="ministere").first()
     modele = EmploiReferentiel.objects.get(code=code)
-    for agent, categorie in zip(agents, ("fonctionnaire", "contractuel")):
+    for agent in agents:
         MouvementAgent.objects.create(
-            reference=f"MVT-T-{agent.pk}", type="affectation", categorie=categorie, agent=agent, structure=structure, emploi=modele, date_effet=date.today(),
+            reference=f"MVT-T-{agent.pk}", type="affectation", agent=agent, structure=structure, emploi=modele, date_effet=date.today(),
         )
+    # Une réaffectation après concours (saisie avant que la DRH ne la sorte de la programmation) ne répond à aucun besoin exprimé.
+    MouvementAgent.objects.create(
+        reference="MVT-T-REAFF", type="reaffectation", agent=Agent.objects.exclude(pk__in=[a.pk for a in agents]).first(),
+        structure=structure, emploi=modele, date_effet=date.today(), concours="Concours des attachés",
+    )
     bilan = api.get("/api/v1/grh/programmation/bilan/").json()
     ligne = next(l for l in bilan["lignes"] if l["emploi"] == modele.libelle)
-    assert ligne["dote"] == {"fonctionnaires": 1, "contractuels": 1, "total": 2}
+    assert ligne["dote"] == {"fonctionnaires": 2, "total": 2}  # les deux affectations, sans la réaffectation
     assert ligne["ecart"] == 2 - ligne["catalogue"]["total"]
     assert bilan["totaux"]["dote"]["total"] >= 2
 
@@ -824,3 +834,23 @@ def test_duree_en_mois_ou_en_annees(api):
     assert PositionAdministrative.objects.get(procedure_id=pk).date_fin == date(2026, 3, 14)
     annee = api.patch(route, {**base, "duree_jours": 1, "duree_unite": "annees"}, format="json")
     assert annee.status_code == 200 and PositionAdministrative.objects.get(procedure_id=pk).date_fin == date(2027, 1, 14)
+
+
+def test_liste_des_departs_sur_cinq_ans(api):
+    """Les agents sans dossier ouvert qui atteignent leur limite d'âge dans les cinq prochaines années figurent dans la liste."""
+    from datetime import date
+
+    from django.utils import timezone
+
+    from personnel.models import Agent
+
+    annee = timezone.localdate().year
+    agent = Agent.objects.exclude(date_naissance=None).first()
+    agent.grade = "B1"
+    agent.date_naissance = date(annee + 3 - 60, 5, 1)
+    agent.save()
+    corps = api.get("/api/v1/carrieres/fin-de-carriere/").json()
+    assert corps["annees"] == 5
+    ligne = next(item for item in corps["dossiers"] if item["agent"]["matricule"] == agent.matricule)
+    assert ligne["date_limite"] == f"{annee + 3}-12-31"
+    assert all(item["date_limite"] is None or int(item["date_limite"][:4]) <= annee + 4 or item["id"] is not None for item in corps["dossiers"])

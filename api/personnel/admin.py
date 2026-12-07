@@ -13,7 +13,6 @@ from .models import (
     Message,
     MouvementStrategique,
     Notification,
-    Organisme,
     PieceJointe,
     AyantDroit,
     DispositifSocial,
@@ -58,7 +57,6 @@ from .models import (
     RepriseConge,
 )
 
-admin.site.register(Organisme)
 admin.site.register(BlocEcran)
 admin.site.register(Profil)
 admin.site.register(Agent)

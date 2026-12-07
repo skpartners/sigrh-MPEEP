@@ -19,21 +19,20 @@ from .import_agents import _lire_feuille, _norm
 from .models import EmploiReferentiel, EntiteTutelle, FicheBesoin
 
 TAILLE_MAX = 5 * 1024 * 1024
-COLONNES = ("Structure", "Emploi", "Fonctionnaires", "Contractuels", "Motif")
+COLONNES = ("Structure", "Emploi", "Fonctionnaires", "Motif")
 LIGNES_A_RENSEIGNER = 40
 
 
 def modele(structures: list[EntiteTutelle]) -> bytes:
     """Classeur à renseigner : les lignes portent déjà la structure du gestionnaire, qui n'a plus qu'à choisir l'emploi et les effectifs."""
     nom_structure = structures[0].nom if len(structures) == 1 else ""
-    saisies = [[nom_structure, "", "", "", ""] for _ in range(LIGNES_A_RENSEIGNER)]
+    saisies = [[nom_structure, "", "", ""] for _ in range(LIGNES_A_RENSEIGNER)]
     emplois = [["Emploi", "Grade"]] + [[e.libelle, e.grade.code] for e in EmploiReferentiel.objects.select_related("grade").order_by("famille", "libelle")]
     consignes = [
         ["Colonne", "Obligatoire", "Description"],
         ["Structure", "Oui" if len(structures) != 1 else "Non", "Nom de la structure concernée. Déjà renseigné pour vous." if len(structures) == 1 else "Nom exact de la structure dont vous êtes gestionnaire RH."],
         ["Emploi", "Oui", "Nom exact de l'emploi, tel qu'il figure dans la feuille Emplois."],
-        ["Fonctionnaires", "Non", f"Nombre de fonctionnaires demandés (de 0 à {PLAFOND_AGENTS})."],
-        ["Contractuels", "Non", f"Nombre de contractuels demandés (de 0 à {PLAFOND_AGENTS}). Au moins un fonctionnaire ou un contractuel par ligne."],
+        ["Fonctionnaires", "Oui", f"Nombre de fonctionnaires demandés (de 1 à {PLAFOND_AGENTS})."],
         ["Motif", "Non", "Raison du besoin, en quelques mots (240 caractères au plus)."],
     ]
     return habiller([
@@ -87,7 +86,7 @@ def lire(contenu: bytes, structures: list[EntiteTutelle]) -> tuple[list[dict], l
         if all(c in (None, "") for c in cellules):
             continue
         # Une ligne où seule la structure est préremplie n'est pas une ligne saisie.
-        if all(cellule(t) in (None, "") for t in ("Emploi", "Fonctionnaires", "Contractuels", "Motif")):
+        if all(cellule(t) in (None, "") for t in ("Emploi", "Fonctionnaires", "Motif")):
             continue
         try:
             nom_structure = str(cellule("Structure") or "").strip()
@@ -106,9 +105,8 @@ def lire(contenu: bytes, structures: list[EntiteTutelle]) -> tuple[list[dict], l
             if emploi is None:
                 raise ValueError(f"L'emploi « {libelle_emploi} » n'est pas dans la nomenclature (feuille Emplois).")
             fonctionnaires = _entier(cellule("Fonctionnaires"), "Fonctionnaires")
-            contractuels = _entier(cellule("Contractuels"), "Contractuels")
-            if fonctionnaires + contractuels < 1:
-                raise ValueError("Demandez au moins un fonctionnaire ou un contractuel.")
+            if fonctionnaires < 1:
+                raise ValueError("Demandez au moins un fonctionnaire.")
             if (structure.id, emploi.id) in vus:
                 raise ValueError("Cet emploi figure déjà plus haut pour la même structure.")
             vus.add((structure.id, emploi.id))
@@ -118,7 +116,7 @@ def lire(contenu: bytes, structures: list[EntiteTutelle]) -> tuple[list[dict], l
         valides.append({
             "entite": structure, "emploi": emploi, "profil": emploi.libelle[:200], "grade": emploi.grade.code[:40],
             "motif": " ".join(str(cellule("Motif") or "").split())[:240],
-            "fonctionnaires": fonctionnaires, "contractuels": contractuels, "volume": fonctionnaires + contractuels,
+            "fonctionnaires": fonctionnaires, "volume": fonctionnaires,
         })
     if not valides and not erreurs:
         erreurs.append({"ligne": 0, "message": "Le classeur ne contient aucune ligne renseignée."})

@@ -195,7 +195,7 @@ def procedures(request):
     delai = int(regles["delai_jours"])
     ans = int(regles["effacement_ans"])
     horizon = int(regles["horizon_jours"])
-    lignes = list(agents_visibles(ProcedureDisciplinaire.objects.select_related("agent", "agent__organisme").prefetch_related("positions"), request.user, "agent__matricule"))
+    lignes = list(agents_visibles(ProcedureDisciplinaire.objects.select_related("agent").prefetch_related("positions"), request.user, "agent__matricule"))
     actives = [item for item in lignes if item.avis not in {ProcedureDisciplinaire.Avis.SANCTION, ProcedureDisciplinaire.Avis.CLASSEE}]
     sanctions = list(agents_visibles(SanctionDisciplinaire.objects.select_related("agent"), request.user, "agent__matricule"))
     exercice = [item for item in sanctions if item.prononcee_le.year == aujourd_hui.year]
@@ -260,8 +260,8 @@ def procedures(request):
                 for item, quand in effacements
             ],
             "agents": [
-                {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "organisme_sigle": agent.organisme.sigle}
-                for agent in agents_visibles(Agent.objects.select_related("organisme"), request.user).order_by("nom", "prenoms")
+                {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "structure": agent.structure}
+                for agent in agents_visibles(Agent.objects.all(), request.user).order_by("nom", "prenoms")
             ],
         }
     )
@@ -295,7 +295,7 @@ def _session_row(item: SessionParitaire) -> dict:
 def _saisir(request):
     """Saisir la commission : la procédure s'ouvre en instruction, avec son rapporteur."""
     donnees = request.data
-    agent = Agent.objects.select_related("organisme").filter(matricule__iexact=(donnees.get("matricule") or "").strip()).first()
+    agent = Agent.objects.filter(matricule__iexact=(donnees.get("matricule") or "").strip()).first()
     if agent is None:
         return Response({"detail": "Aucun agent ne porte ce matricule."}, status=400)
     if not peut_gerer_carriere(request.user, agent):
@@ -464,7 +464,7 @@ def _seance_liee(reference: str) -> SessionParitaire | None:
 @permission_classes([IsAuthenticated])
 def convocation(request, pk: int):
     """Convocation formelle établie à partir du dossier d'instruction."""
-    item = get_object_or_404(ProcedureDisciplinaire.objects.select_related("agent", "agent__organisme"), pk=pk)
+    item = get_object_or_404(ProcedureDisciplinaire.objects.select_related("agent"), pk=pk)
     if not agent_visible(request.user, item.agent):
         return refus_hors_perimetre()
     contenu = _contenu(item)
@@ -497,10 +497,10 @@ def fixer_session(request):
         return Response({"detail": "La composition est une liste de matricules."}, status=400)
     composition = []
     for matricule in matricules:
-        personne = Agent.objects.filter(matricule__iexact=str(matricule).strip()).select_related("organisme").first()
+        personne = Agent.objects.filter(matricule__iexact=str(matricule).strip()).first()
         if personne is None:
             return Response({"detail": "Chaque membre de la composition doit être un agent du système."}, status=400)
-        composition.append(f"{personne.nom_complet} · {personne.organisme.sigle}"[:120])
+        composition.append(f"{personne.nom_complet} · {personne.structure}"[:120])
     lieu = (donnees.get("lieu") or "").strip()[:120]
     description = (donnees.get("description") or "").strip()
     annee = timezone.localtime(quand).year
@@ -549,7 +549,7 @@ def _jour(valeur, libelle: str):
 @permission_classes([IsAuthenticated])
 def procedure(request, pk: int):
     """Met à jour la procédure (phase, décision, exécution) ou la supprime. L'agent la suit depuis son profil."""
-    item = get_object_or_404(ProcedureDisciplinaire.objects.select_related("agent", "agent__organisme"), pk=pk)
+    item = get_object_or_404(ProcedureDisciplinaire.objects.select_related("agent"), pk=pk)
     if not peut_gerer_carriere(request.user, item.agent):
         return refus_carriere()
     if request.method == "DELETE":
@@ -791,7 +791,7 @@ def surveiller_reintegrations(aujourd_hui: date | None = None) -> int:
 @permission_classes([IsAuthenticated])
 def reintegrer_agent(request, pk: int):
     """Réintègre dès maintenant l'agent exclu : fin de l'exclusion, alerte de l'équipe RH."""
-    item = get_object_or_404(ProcedureDisciplinaire.objects.select_related("agent", "agent__organisme"), pk=pk)
+    item = get_object_or_404(ProcedureDisciplinaire.objects.select_related("agent"), pk=pk)
     if not peut_gerer_carriere(request.user, item.agent):
         return refus_carriere()
     aujourd_hui = timezone.localdate()

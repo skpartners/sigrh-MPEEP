@@ -10,7 +10,8 @@ from .statistiques_dynamiques import CompositionInvalide, valider_configuration
 
 MAX_BLOCS = 24
 MAX_COMMENTAIRES = 10
-TYPES_REDACTION = {"programme", "grade", "age", "famille", "statut", "libre"}
+# « programme » est la rédaction historique du bloc des structures ; « programmes » rédige l'effectif par programme.
+TYPES_REDACTION = {"programme", "programmes", "types_agents", "grade", "age", "famille", "statut", "libre"}
 
 
 def _texte(valeur, longueur: int) -> str:

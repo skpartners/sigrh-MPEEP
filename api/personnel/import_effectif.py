@@ -28,7 +28,6 @@ from .models import (
     EntiteTutelle,
     GradeReferentiel,
     Notification,
-    Organisme,
     ParametresMinistere,
     Profil,
     RoleMatrice,
@@ -236,11 +235,6 @@ def purger_donnees_factices(garder: set[int]) -> dict[str, int]:
     supprimes["Comptes"] = comptes.count()
     Profil.objects.filter(user__in=comptes).delete()
     comptes.delete()
-    for organisme in Organisme.objects.all():
-        try:
-            organisme.delete()
-        except ProtectedError:
-            continue
     return {cle: valeur for cle, valeur in supprimes.items() if valeur}
 
 
@@ -250,11 +244,6 @@ def donnees_factices_presentes() -> bool:
 
 
 # --- Chargement ---------------------------------------------------------------------------------------------------------
-
-
-def _organisme_defaut() -> Organisme:
-    organisme, _ = Organisme.objects.get_or_create(code="mpeep", defaults={"nom": "Ministère", "sigle": "MPEEP"})
-    return organisme
 
 
 def _initiales(nom: str, prenoms: str) -> str:
@@ -296,7 +285,6 @@ def importer(contenu: bytes, user: User, remplacer: bool = False) -> dict:
 
     with transaction.atomic():
         supprimes = purger_donnees_factices(garder) if remplacer else {}
-        organisme = _organisme_defaut()
         crees = mis_a_jour = comptes_crees = 0
         utilisateurs: dict[str, User] = {}
         for rang, plan in enumerate(plans, start=1):
@@ -311,7 +299,7 @@ def importer(contenu: bytes, user: User, remplacer: bool = False) -> dict:
             }
             agent = Agent.objects.filter(matricule__iexact=plan["matricule"]).first()
             if agent is None:
-                agent = Agent.objects.create(matricule=plan["matricule"], organisme=organisme, **valeurs)
+                agent = Agent.objects.create(matricule=plan["matricule"], **valeurs)
                 crees += 1
             else:
                 for cle, valeur in valeurs.items():
@@ -329,7 +317,7 @@ def importer(contenu: bytes, user: User, remplacer: bool = False) -> dict:
                 )
                 comptes_crees += 1
             profil, _ = Profil.objects.get_or_create(
-                user=compte, defaults={"fonction": (plan["fonction"] or plan["role"])[:160], "role": plan["role"], "organisme": organisme},
+                user=compte, defaults={"fonction": (plan["fonction"] or plan["role"])[:160], "role": plan["role"]},
             )
             if not nouveau:
                 profil.fonction = (plan["fonction"] or profil.fonction)[:160]

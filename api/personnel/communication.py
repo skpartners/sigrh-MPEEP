@@ -11,6 +11,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from . import relais
 from .taches import en_arriere_plan
 from .communications import _interdit
 from .models import Agent, ConsultationFlash, LecturePublication, Notification, Publication, ReponseSondage
@@ -24,7 +25,9 @@ URGENCES = {item.value: item.label for item in Publication.Urgence}
 STATUTS = {item.value: item.label for item in Publication.Statut}
 PERIMETRES = {item.value: item.label for item in Publication.Perimetre}
 # Groupes fixes : tout le reste des périmètres. « Une structure » se choisit en cascade et ne s'importe pas.
-PERIMETRES_FIXES = {code: libelle for code, libelle in PERIMETRES.items() if code != Publication.Perimetre.STRUCTURE}
+PERIMETRES_FIXES = {
+    code: libelle for code, libelle in PERIMETRES.items() if code not in {Publication.Perimetre.STRUCTURE, Publication.Perimetre.RESPONSABLES}
+}
 
 
 def semer():
@@ -324,6 +327,15 @@ def destinataires_structure(pole_id: int | None, structure_id: int | None, respo
 def destinataires_de(publication: Publication, groupes: dict[str, set[str]] | None = None, memo: dict | None = None) -> set[str]:
     """Les personnes que vise une publication : un groupe fixe, ou une structure choisie en cascade.
     `groupes` (le résultat de `_destinataires`) et `memo` évitent de tout recalculer pour une liste de publications."""
+    if publication.perimetre == Publication.Perimetre.RESPONSABLES:
+        # Ceux que le document a atteints : les responsables choisis, puis ce que leurs relais ont ajouté.
+        cle = ("relais", publication.pk)
+        if memo is not None and cle in memo:
+            return memo[cle]
+        atteints = relais.atteints(publication)
+        if memo is not None:
+            memo[cle] = atteints
+        return atteints
     if publication.perimetre != Publication.Perimetre.STRUCTURE:
         return (groupes if groupes is not None else _destinataires())[publication.perimetre]
     cle = (publication.cible_pole_id, publication.cible_structure_id, publication.responsables_seulement)
@@ -355,11 +367,15 @@ def _arborescence() -> dict:
     }
 
 
-def _lectures() -> dict[int, set[str]]:
-    groupes: dict[int, set[str]] = {}
-    for publication_id, username in LecturePublication.objects.values_list("publication_id", "lecteur__username"):
-        groupes.setdefault(publication_id, set()).add(username)
-    return groupes
+def _lectures() -> dict[str, dict[int, set[str]]]:
+    """Qui a vu (ouvert) et qui a lu (confirmé) chaque publication : deux statuts, le second suppose le premier."""
+    vues: dict[int, set[str]] = {}
+    lues: dict[int, set[str]] = {}
+    for publication_id, username, lu_le in LecturePublication.objects.values_list("publication_id", "lecteur__username", "lu_le"):
+        vues.setdefault(publication_id, set()).add(username)
+        if lu_le is not None:
+            lues.setdefault(publication_id, set()).add(username)
+    return {"vues": vues, "lues": lues}
 
 
 def _quand(moment) -> str:
@@ -369,17 +385,20 @@ def _quand(moment) -> str:
     return local.strftime("%d/%m/%Y à %H:%M")
 
 
-def _ligne(publication: Publication, groupes: dict[str, set[str]] | None = None, lectures: dict[int, set[str]] | None = None, memo: dict | None = None) -> dict:
-    """Une publication et son suivi de lecture. `groupes`, `lectures` et `memo` se partagent pour une liste."""
+def _ligne(publication: Publication, groupes: dict[str, set[str]] | None = None, lectures: dict[str, dict[int, set[str]]] | None = None, memo: dict | None = None) -> dict:
+    """Une publication et son suivi de lecture : combien l'ont vue (ouverte), combien l'ont lue (confirmée).
+    `groupes`, `lectures` et `memo` se partagent pour une liste."""
     connus = destinataires_de(publication, groupes, memo)
     cible = len(connus)
     suivie = publication.accuse and publication.statut in {Publication.Statut.DIFFUSE, Publication.Statut.CLOTURE}
     if suivie:
-        lus = (lectures if lectures is not None else _lectures()).get(publication.id, set())
-        emargements = len(lus & connus)
+        suivis = lectures if lectures is not None else _lectures()
+        emargements = len(suivis["vues"].get(publication.id, set()) & connus)
+        lus = len(suivis["lues"].get(publication.id, set()) & connus)
     else:
-        emargements = 0
+        emargements = lus = 0
     taux = round(100 * emargements / cible) if cible and suivie else 0
+    taux_lu = round(100 * lus / cible) if cible and suivie else 0
     return {
         "id": publication.id,
         "reference": publication.reference,
@@ -401,10 +420,13 @@ def _ligne(publication: Publication, groupes: dict[str, set[str]] | None = None,
         "taux": taux,
         "cible": cible,
         "emargements": emargements,
+        "lus": lus,
+        "taux_lu": taux_lu,
         "en_attente": max(0, cible - emargements) if publication.accuse else 0,
         "publiee_le": _quand(publication.publiee_le or publication.creee_le),
         "publique": publication.publique,
         "piece_nom": Path(publication.piece.name).name if publication.piece else "",
+        "relais": relais.suivi(publication) if publication.perimetre == Publication.Perimetre.RESPONSABLES else None,
     }
 
 
@@ -463,8 +485,10 @@ def _tableau() -> dict:
     agents = len(groupes[Publication.Perimetre.TOUS])
     suivies = [item for item in diffusees if item["accuse"]]
     signes = sum(item["emargements"] for item in suivies)
+    lus = sum(item["lus"] for item in suivies)
     cibles = sum(item["cible"] for item in suivies) or agents
     taux = round(100 * signes / cibles, 1) if cibles and suivies else 0
+    taux_lu = round(100 * lus / cibles, 1) if cibles and suivies else 0
     mois = timezone.localdate().month
     ce_mois = sum(1 for item in publications if item.publiee_le and timezone.localtime(item.publiee_le).month == mois)
     flashs = [item for item in diffusees if item["nature"] == Publication.Nature.FLASH or item["urgence"] == Publication.Urgence.URGENT]
@@ -484,6 +508,8 @@ def _tableau() -> dict:
             "taux_lecture": taux,
             "objectif": 90,
             "signes": signes,
+            "lus": lus,
+            "taux_lu": taux_lu,
             "agents": cibles,
             "en_attente": max(0, cibles - signes),
             "urgences": len(flashs),
@@ -516,6 +542,10 @@ def _lire(corps: dict) -> dict:
     perimetre = str(corps.get("perimetre") or "")
     intitule = str(corps.get("intitule") or "").strip()
     texte = str(corps.get("corps") or "").strip()
+    # Un document officiel public (décret, arrêté signé) n'a pas de restriction : il touche tout le monde à la fois, sans relais.
+    publique = _oui(corps.get("publique"), False)
+    if publique:
+        perimetre = Publication.Perimetre.TOUS
     if nature not in NATURES or urgence not in URGENCES or perimetre not in PERIMETRES:
         return {}
     if not intitule or not texte:
@@ -534,6 +564,7 @@ def _lire(corps: dict) -> dict:
         "corps": texte,
         "accuse": _oui(corps.get("accuse"), True),
         "echeance": echeance,
+        "publique": publique,
         **cible,
     }
 
@@ -578,6 +609,12 @@ def tableau(request):
     piece = _piece(request)
     if isinstance(piece, Response):
         return piece
+    choisis = []
+    if saisie["perimetre"] == Publication.Perimetre.RESPONSABLES:
+        choisis = relais.choix_valides(request.data, request.user)
+        if not choisis:
+            return Response({"detail": "Choisissez au moins un responsable qui relaiera la communication."}, status=400)
+        saisie["perimetre_detail"] = relais.libelle_choix(choisis)
     diffuser = _oui(request.data.get("diffuser"), False)
     publication = Publication.objects.create(
         reference=_reference(),
@@ -588,6 +625,8 @@ def tableau(request):
         piece=piece or "",
         **saisie,
     )
+    if choisis:
+        relais.confier(publication, request.user, choisis, str(request.data.get("message_relais") or "").strip())
     return Response(_ligne(publication), status=201)
 
 
@@ -605,7 +644,8 @@ def viser(request, pk: int):
     publication.visa = f"Visé par {request.user.get_full_name() or request.user.username}"
     publication.etape_visa = ""
     publication.save(update_fields=["statut", "publiee_le", "visa", "etape_visa"])
-    LecturePublication.objects.get_or_create(publication=publication, lecteur=request.user)
+    # Celui qui vise a forcément lu le texte : il est vu et lu d'emblée.
+    LecturePublication.objects.get_or_create(publication=publication, lecteur=request.user, defaults={"lu_le": timezone.now()})
     from .evenements import prevenir_destinataires
 
     prevenir_destinataires(publication, request.user)
@@ -635,7 +675,7 @@ def relancer(request, pk: int):
         return refus
     publication = get_object_or_404(Publication, pk=pk, statut=Publication.Statut.DIFFUSE)
     ligne = _ligne(publication)
-    return Response({"detail": f"Relance préparée pour {ligne['en_attente']} destinataire(s) qui n'ont pas encore ouvert la publication.", "en_attente": ligne["en_attente"]})
+    return Response({"detail": f"Relance préparée pour {ligne['en_attente']} destinataire(s) qui n'ont pas encore vu la publication.", "en_attente": ligne["en_attente"]})
 
 
 @api_view(["GET"])

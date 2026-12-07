@@ -173,14 +173,11 @@ def _lettre(feuille, procedure, echeance: date, delai: int) -> list:
 
 
 def _identite(feuille, agent) -> Table:
-    organisme = agent.organisme.nom
-    if agent.organisme.sigle:
-        organisme = f"{organisme} ({agent.organisme.sigle})"
     affectation = " — ".join(part for part in (agent.direction, agent.service, agent.fonction) if part)
     cases = [
         ("Nom", agent.nom_complet),
         ("Matricule", agent.matricule),
-        ("Organisme", organisme),
+        ("Structure", agent.structure),
         ("Type d'agent", agent.corps),
         ("Grade", _grade(agent)),
         ("Affectation", affectation),
@@ -379,8 +376,7 @@ def _qualite(agent) -> str:
     morceaux = [agent.corps]
     if agent.fonction:
         morceaux.append(agent.fonction)
-    organisme = agent.organisme.sigle or agent.organisme.nom
-    morceaux.append(organisme)
+    morceaux.append(agent.structure)
     return ", ".join(morceau for morceau in morceaux if morceau)
 
 

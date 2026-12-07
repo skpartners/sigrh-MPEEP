@@ -28,12 +28,13 @@ from django.db.models import (
     Max,
     Min,
     OuterRef,
+    Q,
     Subquery,
     Sum,
     Value,
     When,
 )
-from django.db.models.functions import Coalesce, ExtractYear
+from django.db.models.functions import Cast, Coalesce, ExtractYear
 from django.utils import timezone
 
 from .models import (
@@ -53,6 +54,8 @@ from .models import (
     SanctionDisciplinaire,
     SessionFormation,
 )
+from .rattachement import DIRECTION_DETAILLEE, HORS_ORGANIGRAMME
+from .retraite import AGE_LIMITE, AGE_LIMITE_CADRES_SUPERIEURS, GRADES_65_ANS
 
 VIDE = "Non renseigné"
 MAX_CHAMPS = 8
@@ -85,6 +88,11 @@ class Champ:
     groupe: str = ""
     # Champ propre à une source croisée (la nature d'une absence) : le tableau passe au grain de cette source.
     detail: str = ""
+    # Niveaux d'une même hiérarchie (les structures) : en lignes, l'en-tête du tableau ne les nomme qu'une fois, par ce nom.
+    ensemble: str = ""
+    # Champ qui s'ouvre en hiérarchie : le tableau place ces champs à sa place, dans cet ordre (« Structure » : direction
+    # générale, puis direction, le Cabinet étant détaillé par ses directions).
+    niveaux: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -111,6 +119,8 @@ class Source:
     mesures: tuple[Mesure, ...]
     # Les sources rattachées à un agent reçoivent aussi les champs du dossier agent.
     rattachee: bool = True
+    # Mesures renommées : une composition enregistrée sous l'ancien code se lit sous le nouveau.
+    anciennes: tuple[tuple[str, str], ...] = ()
 
     def champ(self, code: str) -> Champ:
         for item in self.champs:
@@ -119,21 +129,21 @@ class Source:
         raise CompositionInvalide(f"Le champ « {code} » n'existe pas dans {self.libelle.lower()}.")
 
     def mesure(self, code: str) -> Mesure:
+        code = dict(self.anciennes).get(code, code)
         for item in self.mesures:
             if item.code == code:
                 return item
         raise CompositionInvalide(f"La mesure « {code} » n'existe pas dans {self.libelle.lower()}.")
 
 
-def _c(code: str, libelle: str, chemin: str, choix=None, calcul: str = "") -> Champ:
-    return Champ(code, libelle, chemin, choix or {}, calcul)
+def _c(code: str, libelle: str, chemin: str, choix=None, calcul: str = "", ensemble: str = "", niveaux: tuple[str, ...] = ()) -> Champ:
+    return Champ(code, libelle, chemin, choix or {}, calcul, ensemble=ensemble, niveaux=niveaux)
 
 
 NOMBRE = Mesure("nombre", "Nombre")
 SEXE = {"H": "Homme", "F": "Femme"}
 
 CHAMPS_AGENT: tuple[Champ, ...] = (
-    _c("organisme", "Organisme", "organisme__nom"),
     _c("sexe", "Sexe", "sexe", SEXE),
     _c("corps", "Type d'agent", "corps"),
     _c("grade", "Grade", "grade"),
@@ -142,11 +152,18 @@ CHAMPS_AGENT: tuple[Champ, ...] = (
     _c("type_agent", "Type d'agent", "type_agent"),
     _c("mode_recrutement", "Mode de recrutement", "mode_recrutement"),
     _c("programme", "Programme", "direction", calcul="programme"),
-    _c("structure", "Structure", "structure"),
+    _c("direction_generale", "Direction générale", "direction", calcul="direction_generale", ensemble="Structure"),
+    _c("direction_centrale", "Direction centrale", "direction", calcul="direction_centrale", ensemble="Structure"),
+    _c("direction_cabinet", "Direction (Cabinet détaillé)", "direction", calcul="direction_cabinet", ensemble="Structure"),
+    # « Structure » se présente comme dans l'état du personnel : une hiérarchie à deux niveaux, la direction générale puis, dans
+    # le Cabinet, ses directions ; rien au-dessous. Le détail (direction, sous-direction, service) reste disponible dans les
+    # champs qui suivent. Calculé seul (sans ouvrir la hiérarchie), il donne une ligne par direction générale ou direction du Cabinet.
+    _c("structure", "Structure", "direction", calcul="structure_presentee", ensemble="Structure", niveaux=("direction_generale", "direction_cabinet")),
     _c("direction", "Direction", "direction"),
     _c("sous_direction", "Sous-direction", "sous_direction"),
     _c("service", "Service", "service"),
     _c("categorie_statutaire", "Catégorie (d'après le grade)", "grade", calcul="categorie_statutaire"),
+    _c("categorie_fonction", "Type d'agent (conception, application, exécution)", "grade", calcul="categorie_fonction"),
     _c("famille_emploi", "Famille d'emploi", "emploi", calcul="famille_emploi"),
     _c("tranche_age_detail", "Tranche d'âge (détaillée)", "date_naissance", calcul="tranche_detail"),
     _c("emploi", "Emploi", "emploi"),
@@ -155,10 +172,11 @@ CHAMPS_AGENT: tuple[Champ, ...] = (
     _c("tranche_age", "Tranche d'âge", "date_naissance", calcul="tranche_age"),
     _c("annee_naissance", "Année de naissance", "date_naissance", calcul="annee"),
     _c("annee_prise_service", "Année de prise de service", "prise_service_ministere", calcul="annee"),
+    _c("annee_depart_retraite", "Année de départ à la retraite", "date_naissance", calcul="annee_depart_retraite"),
 )
 
 
-def _source(code, libelle, modele, champs, mesures=(), rattachee=True) -> Source:
+def _source(code, libelle, modele, champs, mesures=(), rattachee=True, anciennes=()) -> Source:
     propres = tuple(champs)
     if rattachee:
         propres += tuple(
@@ -169,10 +187,12 @@ def _source(code, libelle, modele, champs, mesures=(), rattachee=True) -> Source
                 item.choix,
                 item.calcul,
                 "Agent",
+                ensemble=item.ensemble,
+                niveaux=tuple(f"agent.{niveau}" for niveau in item.niveaux),
             )
             for item in CHAMPS_AGENT
         )
-    return Source(code, libelle, modele, propres, (NOMBRE, *mesures), rattachee)
+    return Source(code, libelle, modele, propres, (NOMBRE, *mesures), rattachee, tuple(anciennes))
 
 
 SOURCES: tuple[Source, ...] = (
@@ -273,7 +293,7 @@ SOURCES: tuple[Source, ...] = (
         (
             _c("priorite", "Priorité", "priorite", _choix(BesoinFormation.Priorite.choices)),
             _c("statut", "Statut", "statut", _choix(BesoinFormation.Statut.choices)),
-            _c("organisme", "Organisme", "organisme__nom"),
+            _c("structure", "Structure", "structure__nom"),
             _c("type", "Type", "type_formation__libelle"),
             _c("annee", "Année", "annee"),
         ),
@@ -297,7 +317,6 @@ SOURCES: tuple[Source, ...] = (
         "Enveloppes sociales",
         EnveloppeSociale,
         (
-            _c("organisme", "Organisme", "organisme__nom"),
             _c("ligne", "Ligne", "ligne"),
         ),
         (
@@ -327,11 +346,11 @@ SOURCES: tuple[Source, ...] = (
             _c("exercice", "Exercice", "campagne__exercice"),
         ),
         (
-            Mesure("volume", "Agents demandés", "volume"),
             Mesure("fonctionnaires", "Fonctionnaires demandés", "fonctionnaires"),
-            Mesure("contractuels", "Contractuels demandés", "contractuels"),
         ),
         rattachee=False,
+        # Le volume ne compte plus que les fonctionnaires : les contractuels ne sont plus programmés.
+        anciennes=(("volume", "fonctionnaires"),),
     ),
     _source(
         "procedures",
@@ -582,7 +601,10 @@ def decrire_catalogue() -> dict:
             {
                 "code": source.code,
                 "libelle": source.libelle,
-                "champs": [{"code": item.code, "libelle": item.libelle, "groupe": item.groupe} for item in source.champs],
+                "champs": [
+                    {"code": item.code, "libelle": item.libelle, "groupe": item.groupe, "ensemble": item.ensemble, "niveaux": list(item.niveaux)}
+                    for item in source.champs
+                ],
                 "mesures": [{"code": item.code, "libelle": item.libelle, "numerique": item.numerique, "groupe": ""} for item in source.mesures],
                 "croisements": [
                     {
@@ -808,14 +830,22 @@ def _expression_champ(champ: Champ, prefixe: str = "", ref: str = "pk", periodes
     chemin = champ.chemin if champ.detail else f"{prefixe}{champ.chemin}"
     if champ.calcul == "annee":
         return ExtractYear(chemin)
+    if champ.calcul == "annee_depart_retraite":
+        return _annee_depart_retraite(chemin, f"{prefixe}grade")
     if champ.calcul == "tranche_age":
         return _tranche(chemin)
     if champ.calcul == "tranche_detail":
         return _tranche_detail(chemin)
     if champ.calcul == "categorie_statutaire":
         return _categorie_statutaire(chemin)
+    if champ.calcul == "categorie_fonction":
+        return _type_d_agent(chemin)
     if champ.calcul == "programme":
         return _programme(chemin)
+    if champ.calcul in ("direction_generale", "direction_centrale"):
+        return _structure_retenue(chemin, 0 if champ.calcul == "direction_generale" else 1)
+    if champ.calcul in ("direction_cabinet", "structure_presentee"):
+        return _structure_retenue(chemin, 1, detaillee=DIRECTION_DETAILLEE)
     if champ.calcul == "famille_emploi":
         return _famille_emploi(chemin)
     return F(chemin)
@@ -838,6 +868,23 @@ def _expression_mesure(mesure: Mesure, ref: str = "pk", periodes: dict | None = 
         annee = timezone.localdate().year
         return ExpressionWrapper(Value(annee) - ExtractYear(mesure.chemin), output_field=IntegerField())
     return F(mesure.chemin)
+
+
+def _annee_depart_retraite(naissance: str, grade: str):
+    """Année du départ statutaire, comme `retraite.annee_depart` : naissance + 60 ans, ou + 65 ans de A4 à A7.
+
+    Les agents d'une même année partent ensemble, le 31 décembre ; l'année suffit donc à les compter et à les lister.
+    """
+    annee = ExtractYear(naissance)
+    cadres_superieurs = Q()
+    for code in sorted(GRADES_65_ANS):
+        cadres_superieurs |= Q(**{f"{grade}__iexact": code})
+    return Case(
+        When(**{f"{naissance}__isnull": True}, then=Value("Date de naissance non renseignée")),
+        When(cadres_superieurs, then=Cast(annee + AGE_LIMITE_CADRES_SUPERIEURS, CharField())),
+        default=Cast(annee + AGE_LIMITE, CharField()),
+        output_field=CharField(),
+    )
 
 
 def _tranche(chemin: str):
@@ -882,6 +929,21 @@ def _categorie_statutaire(chemin: str):
     )
 
 
+TYPES_D_AGENT = {"A": "Conception", "B": "Application", "C": "Exécution", "D": "Exécution"}
+
+
+def _type_d_agent(chemin: str):
+    """Type d'agent d'après la catégorie du grade : A conception, B application, C et D exécution."""
+    cas = [When(**{f"{chemin}__istartswith": lettre}, then=Value(libelle)) for lettre, libelle in TYPES_D_AGENT.items()]
+    return Case(
+        When(**{f"{chemin}__isnull": True}, then=Value("Non renseigné")),
+        When(**{chemin: ""}, then=Value("Non renseigné")),
+        *cas,
+        default=Value("Non classé"),
+        output_field=CharField(),
+    )
+
+
 def _valeurs_distinctes(modele, champ: str) -> list[str]:
     return [valeur for valeur in modele.objects.order_by().values_list(champ, flat=True).distinct() if valeur]
 
@@ -907,6 +969,36 @@ def _programme(chemin: str):
         default=Value("Hors programme"),
         output_field=CharField(),
     )
+
+
+def _structure_retenue(chemin: str, rang: int, detaillee: str | None = None):
+    """Structure de l'agent selon la hiérarchie des paramètres : sa direction générale (rang 0) ou sa direction centrale (rang 1).
+
+    Les sous-directions et les services ne comptent pas : leurs agents sont comptés dans leur direction centrale. Une direction
+    centrale sans direction générale tient les deux rangs. Un rattachement absent des paramètres va dans « Hors organigramme »
+    (au second rang, sous la direction telle qu'elle est saisie).
+
+    `detaillee` (code d'une direction générale) : le second rang ne descend à la direction centrale que sous cette direction
+    générale ; sous les autres il reprend la direction générale, qui tient alors une ligne. Un rattachement absent des
+    paramètres va toujours dans « Hors organigramme » : ce découpage ne montre que l'organigramme.
+    """
+    from .rattachement import index_structures, libelle_presente, structures_retenues
+
+    contexte = index_structures()
+    prefixe = chemin[: -len("direction")] if chemin.endswith("direction") else ""
+    colonnes = ("service", "sous_direction", "direction", "structure")
+    hors = HORS_ORGANIGRAMME if rang == 0 or detaillee else VIDE
+    cas = []
+    for combinaison in Agent.objects.order_by().values_list(*colonnes).distinct():
+        chaine = structures_retenues(combinaison, contexte)
+        if chaine and detaillee:
+            libelle = libelle_presente(chaine, detaillee)
+        elif chaine:
+            libelle = chaine[min(rang, len(chaine) - 1)].nom
+        else:
+            libelle = HORS_ORGANIGRAMME if rang == 0 or detaillee else (combinaison[2] or combinaison[3] or VIDE)
+        cas.append(When(**{f"{prefixe}{colonne}": valeur for colonne, valeur in zip(colonnes, combinaison)}, then=Value(libelle)))
+    return Case(*cas, default=Value(hors), output_field=CharField())
 
 
 def _famille_emploi(chemin: str):

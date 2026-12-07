@@ -26,6 +26,8 @@ _LOGO_PAGE: tuple[tuple[str, int], bytes] | None = None
 
 GABARITS = {
     "lettre": {"pagesize": A4, "marge_x": 16 * mm, "marge_haut": 12 * mm, "marge_bas": 14.5 * mm},
+    # Même mise en page que la lettre, sans les bandes de couleur : une feuille de travail qui s'imprime et se remplit au stylo.
+    "bordereau": {"pagesize": A4, "marge_x": 16 * mm, "marge_haut": 12 * mm, "marge_bas": 14.5 * mm},
     "note": {"pagesize": A4, "marge_x": 20 * mm, "marge_haut": 16 * mm, "marge_bas": 18 * mm},
     "extrait": {"pagesize": A4, "marge_x": 18 * mm, "marge_haut": 16 * mm, "marge_bas": 18 * mm},
     "bulletin": {"pagesize": A4, "marge_x": 16 * mm, "marge_haut": 26 * mm, "marge_bas": 16 * mm},
@@ -239,13 +241,13 @@ def _pied(canvas, doc) -> None:
     bas = max(filet - 1.3 * mm - hauteur, 3.4 * mm)
     gauche.drawOn(canvas, doc.marge_x, bas)
     droite.drawOn(canvas, doc.marge_x + largeur_gauche, bas + hauteur - hauteur_droite)
-    canvas.setStrokeColor(VERT)
+    canvas.setStrokeColor(ENCRE_DOUCE if doc.gabarit == "bordereau" else VERT)
     canvas.setLineWidth(0.5)
     canvas.line(doc.marge_x, filet, largeur_page - doc.marge_x, filet)
 
 
 def _suite(canvas, doc) -> None:
-    if doc.page < 2 or doc.gabarit != "lettre":
+    if doc.page < 2 or doc.gabarit not in ("lettre", "bordereau"):
         return
     colonne = doc.colonne
     suite = Paragraph(f"{xml(doc.suite)} {xml(doc.reference)} — suite", styles()["service"])

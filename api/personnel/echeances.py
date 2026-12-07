@@ -48,10 +48,11 @@ def _envoyer(campagne, cle: str, user, titre: str, message: str, jours: int) -> 
 
 
 def surveiller() -> int:
-    """Prévient les échéances de campagne et les retours du lendemain. Retourne le nombre de rappels créés."""
+    """Prévient les échéances de campagne, les retours du lendemain et les dossiers à relancer. Retourne le nombre de rappels créés."""
+    from .dossiers_en_cours import rappeler
     from .retours import surveiller_retours
 
-    envois = surveiller_retours()
+    envois = surveiller_retours() + rappeler()
     campagne = _campagne()
     if campagne is None or campagne.statut in {CampagnePlanConge.Statut.ACCORD, CampagnePlanConge.Statut.PUBLIEE}:
         return envois

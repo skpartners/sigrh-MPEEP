@@ -80,16 +80,15 @@ async def test_notification_poussee_a_son_destinataire():
 
 
 async def test_retrait_d_habilitation_pousse_aux_comptes_du_role():
-    from personnel.models import Organisme, Profil, RoleMatrice
+    from personnel.models import Profil, RoleMatrice
 
     await _preparer()
 
     def comptes():
-        org = Organisme.objects.get(code="dgpe")
         sous_directeur = User.objects.create_user("SD-TEMPS", password="Sigrh-Dev-2026")
-        Profil.objects.create(user=sous_directeur, role="Sous directeur", fonction="Sous-directeur", organisme=org)
+        Profil.objects.create(user=sous_directeur, role="Sous directeur", fonction="Sous-directeur")
         agent = User.objects.create_user("AG-TEMPS", password="Sigrh-Dev-2026")
-        Profil.objects.create(user=agent, role="Agent", fonction="Agent", organisme=org)
+        Profil.objects.create(user=agent, role="Agent", fonction="Agent")
         return {
             "SD-TEMPS": Token.objects.create(user=sous_directeur).key,
             "AG-TEMPS": Token.objects.create(user=agent).key,

@@ -61,9 +61,7 @@ def test_idempotent(nom, prenoms, njf):
 
 @pytest.mark.django_db
 def test_commande_apercu_puis_application(tmp_path, capsys):
-    from personnel.models import Organisme
-    organisme = Organisme.objects.create(code="mpeep", nom="Ministère", sigle="MPEEP")
-    champs = dict(corps="x", grade="", echelon="", structure="s", organisme=organisme)
+    champs = dict(corps="x", grade="", echelon="", structure="s")
     agent = Agent.objects.create(matricule="1A", nom="X", prenoms="Y", initiales="AG", **champs)
     Agent.objects.filter(pk=agent.pk).update(nom="ACHIEPO NEE GUEDE", prenoms="guededa  flora")  # données antérieures à la mise en forme à l'enregistrement
     agent.refresh_from_db()
@@ -106,11 +104,10 @@ def test_nom_structure(brut, attendu):
 
 @pytest.mark.django_db
 def test_la_saisie_est_formatee_a_l_enregistrement():
-    from personnel.models import EntiteTutelle, Organisme, PoleMinisteriel
-    organisme = Organisme.objects.create(code="mpeep", nom="Ministère", sigle="MPEEP")
+    from personnel.models import EntiteTutelle, PoleMinisteriel
     agent = Agent.objects.create(
         matricule="2B", nom="kone nee traore", prenoms="MARIAM  aminata", initiales="KM", corps="x", grade="", echelon="",
-        structure="DIRECTION DES RESSOURCES HUMAINES", service="service du courrier", organisme=organisme,
+        structure="DIRECTION DES RESSOURCES HUMAINES", service="service du courrier",
     )
     assert (agent.nom, agent.nom_jeune_fille, agent.prenoms) == ("KONE", "TRAORE", "Mariam Aminata")
     assert (agent.structure, agent.service) == ("Direction des Ressources Humaines", "Service du Courrier")

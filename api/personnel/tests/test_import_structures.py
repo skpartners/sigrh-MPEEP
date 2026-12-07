@@ -106,6 +106,89 @@ def test_import_met_a_jour_sans_ecraser_une_cellule_vide(api):
     assert grade.libelle != definition
 
 
+def test_reimporter_une_structure_a_la_faute_de_frappe_ne_la_duplique_pas(api):
+    """Le nom enregistré est corrigé (« Secodaire » devient « Secondaire ») : la ligne d'origine doit toujours retrouver la structure."""
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    feuille = {"Structures": [["Nom", "Pôle"], ["Sous-direction Secodaire", "DGPE"]]}
+    premiere = _poster(api, auth, feuille)
+    assert premiere.status_code == 200, premiere.json()
+    assert EntiteTutelle.objects.filter(nom="Sous-direction Secondaire").count() == 1
+
+    seconde = _poster(api, auth, feuille)
+    assert seconde.status_code == 400 or seconde.json()["crees"] == 0
+    assert EntiteTutelle.objects.filter(nom="Sous-direction Secondaire").count() == 1
+    assert EntiteTutelle.objects.filter(nom__icontains="Secodaire").count() == 0
+
+
+def test_deux_lignes_qui_donnent_le_meme_nom_apres_correction_sont_refusees(api):
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    avant = EntiteTutelle.objects.count()
+    reponse = _poster(
+        api,
+        auth,
+        {"Structures": [["Nom", "Pôle"], ["Service Genrale Tampon", "DGPE"], ["Service Générale Tampon", "DGPE"]]},
+    )
+    assert reponse.status_code == 400
+    assert "déjà présente" in reponse.json()["erreurs"][0]["message"]
+    assert EntiteTutelle.objects.count() == avant
+
+
+LIGNES_PERSONNEL = [
+    ["Nom", "Pôle", "Niveau", "Rattachement"],
+    ["Sous-direction du Personnel", "Administration générale", "Sous-direction", "Direction des Ressources Humaines"],
+    ["Sous-direction du Personnel", "Administration générale", "Sous-direction", "Direction des Affaires Financières"],
+]
+
+
+def test_un_meme_nom_sous_deux_rattachements_donne_deux_structures(api):
+    """Chaque direction peut avoir sa « Sous-direction du Personnel » : le nom seul ne suffit pas à reconnaître la structure."""
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    premiere = _poster(api, auth, {"Structures": LIGNES_PERSONNEL})
+    assert premiere.status_code == 200, premiere.json()
+    assert premiere.json()["crees"] == 2
+    parents = sorted(EntiteTutelle.objects.filter(nom="Sous-direction du Personnel").values_list("parent__code", flat=True))
+    assert parents == ["daf", "drh"]
+
+    # Le même classeur, rejoué, retrouve chacune sous son rattachement : rien n'est recréé ni déplacé.
+    seconde = _poster(api, auth, {"Structures": LIGNES_PERSONNEL})
+    assert seconde.status_code == 400 or seconde.json()["crees"] == 0
+    assert sorted(EntiteTutelle.objects.filter(nom="Sous-direction du Personnel").values_list("parent__code", flat=True)) == ["daf", "drh"]
+
+    # Sans rattachement, la ligne ne dit pas laquelle elle concerne.
+    ambigue = _poster(api, auth, {"Structures": [["Nom", "Pôle"], ["Sous-direction du Personnel", "Administration générale"]]})
+    assert ambigue.status_code == 400
+    assert "Plusieurs structures portent le nom" in ambigue.json()["erreurs"][0]["message"]
+
+
+def test_la_meme_structure_deux_fois_sous_le_meme_rattachement_est_refusee(api):
+    auth = _auth(api)
+    ligne = ["Sous-direction du Personnel", "Administration générale", "Sous-direction", "Direction des Ressources Humaines"]
+    reponse = _poster(api, auth, {"Structures": [["Nom", "Pôle", "Niveau", "Rattachement"], ligne, ligne]})
+    assert reponse.status_code == 400
+    assert "déjà présente dans le classeur sous « Direction des Ressources Humaines »" in reponse.json()["erreurs"][0]["message"]
+
+
+def test_une_structure_unique_change_de_rattachement_par_l_import(api):
+    """Comportement conservé : tant qu'un seul homonyme existe, la ligne désigne cette structure et la rattache ailleurs."""
+    from personnel.models import EntiteTutelle
+
+    auth = _auth(api)
+    reponse = _poster(
+        api,
+        auth,
+        {"Structures": [["Nom", "Rattachement"], ["Sous-direction Formation Continue", "Direction des Affaires Financières"]]},
+    )
+    assert reponse.status_code == 200, reponse.json()
+    assert EntiteTutelle.objects.filter(nom="Sous-direction Formation Continue").count() == 1
+    assert EntiteTutelle.objects.get(nom="Sous-direction Formation Continue").parent.code == "daf"
+
+
 def test_une_ligne_invalide_n_enregistre_rien(api):
     from personnel.models import PoleMinisteriel
 

@@ -51,8 +51,8 @@ class FiltreInconnu(ValueError):
     pass
 
 
-def calculer(organisme: str = "", segment: str = "", exercice: str = "", visibles: set[str] | None = None) -> dict:
-    code = (organisme or "").strip()
+def calculer(structure: str = "", segment: str = "", exercice: str = "", visibles: set[str] | None = None) -> dict:
+    code = (structure or "").strip()
     tranche = (segment or "").strip().upper()
     if code and not EntiteTutelle.objects.filter(code=code).exists():
         raise FiltreInconnu("Cette structure n'est pas connue.")

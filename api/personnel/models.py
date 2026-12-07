@@ -8,24 +8,10 @@ from .hors_ligne_catalogue import capacites_defaut as capacites_hors_ligne_defau
 from .normalisation import nom_structure, normaliser_identite
 
 
-class Organisme(models.Model):
-    code = models.SlugField(max_length=40, unique=True)
-    nom = models.CharField(max_length=220)
-    sigle = models.CharField(max_length=40, blank=True)
-
-    class Meta:
-        ordering = ["nom"]
-        verbose_name = "organisme"
-
-    def __str__(self) -> str:
-        return self.sigle or self.nom
-
-
 class Profil(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profil")
     fonction = models.CharField(max_length=160)
     role = models.CharField(max_length=80, default="Agent")
-    organisme = models.ForeignKey(Organisme, on_delete=models.PROTECT, related_name="profils")
     structure = models.ForeignKey(
         "EntiteTutelle", null=True, blank=True, on_delete=models.PROTECT, related_name="comptes",
     )
@@ -38,6 +24,13 @@ class Profil(models.Model):
     )
     # Le compte qui ouvre la connexion : tous les droits, hors hiérarchie et hors structure.
     administrateur = models.BooleanField(default=False)
+
+    # Étendue des données du personnel : tout le ministère, ou les seuls agents rattachés à la structure du compte (et à ses subordonnés).
+    class AccesPersonnel(models.TextChoices):
+        TOUS = "tous", "Tout le personnel"
+        STRUCTURE = "structure", "Sa structure uniquement"
+
+    acces_personnel = models.CharField(max_length=10, choices=AccesPersonnel.choices, default=AccesPersonnel.STRUCTURE)
     # Null : les droits du rôle s'appliquent. Une liste : délégation propre à ce compte.
     habilitations = models.JSONField(null=True, blank=True)
     # Exceptions par fonction, seulement si les habilitations sont personnalisées.
@@ -65,7 +58,6 @@ class Agent(models.Model):
     type_agent = models.CharField(max_length=80, blank=True)
     mode_recrutement = models.CharField(max_length=120, blank=True)
     fonction = models.CharField(max_length=180, blank=True)
-    organisme = models.ForeignKey(Organisme, on_delete=models.PROTECT, related_name="agents")
     situation = models.CharField(max_length=80, default="En activité")
     anciennete = models.CharField(max_length=80, blank=True)
     prise_service = models.CharField(max_length=40, blank=True)
@@ -913,9 +905,8 @@ class AyantDroit(models.Model):
 
 
 class EnveloppeSociale(models.Model):
-    """Dotation d'action sociale d'un organisme pour un exercice."""
+    """Dotation d'action sociale du ministère pour un exercice."""
 
-    organisme = models.ForeignKey(Organisme, on_delete=models.CASCADE, related_name="enveloppes_sociales")
     exercice = models.PositiveSmallIntegerField()
     ligne = models.CharField(max_length=80)
     allouee = models.PositiveIntegerField()
@@ -925,7 +916,7 @@ class EnveloppeSociale(models.Model):
     contact = models.CharField(max_length=120, blank=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["organisme", "exercice"], name="enveloppe_sociale_unique")]
+        constraints = [models.UniqueConstraint(fields=["exercice"], name="enveloppe_sociale_unique")]
 
     @property
     def reliquat(self) -> int:
@@ -991,7 +982,6 @@ class VisaDossier(models.Model):
 
 class MouvementStrategique(models.Model):
     poste = models.CharField(max_length=180)
-    organisme = models.ForeignKey(Organisme, on_delete=models.PROTECT, related_name="mouvements")
     agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="mouvements")
     nature = models.CharField(max_length=80)
     statut = models.CharField(max_length=80)
@@ -1003,7 +993,6 @@ class MouvementStrategique(models.Model):
 
 class AlerteReleve(models.Model):
     poste = models.CharField(max_length=180)
-    organisme = models.ForeignKey(Organisme, on_delete=models.PROTECT, related_name="alertes")
     titulaire = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="alertes")
     depart = models.DateField()
     vivier = models.PositiveSmallIntegerField(help_text="Candidats internes éligibles")
@@ -1033,6 +1022,36 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["lue", "-creee_le"]
+
+
+class RattachementEquipe(models.Model):
+    """Ajout d'un agent à l'équipe d'un responsable (Mon équipe › Ma team).
+
+    Le responsable (N) peut ajouter qui il veut, mais l'ajout ne prend effet que lorsque son supérieur (N+1) l'a confirmé ;
+    l'ajout de N+1 est confirmé par N+2, et ainsi de suite jusqu'au sommet, qui n'a personne à consulter. Un supérieur qui
+    ajoute d'autorité dans l'équipe d'un de ses collaborateurs n'attend la confirmation de personne.
+    """
+
+    class Statut(models.TextChoices):
+        EN_ATTENTE = "en_attente", "En attente de confirmation"
+        VALIDE = "valide", "Confirmé"
+        REFUSE = "refuse", "Refusé"
+        ANNULE = "annule", "Annulé"
+
+    membre = models.ForeignKey(User, on_delete=models.CASCADE, related_name="rattachements_membre")
+    responsable = models.ForeignKey(User, on_delete=models.CASCADE, related_name="rattachements_equipe")
+    propose_par = models.ForeignKey(User, on_delete=models.CASCADE, related_name="rattachements_proposes")
+    # Le supérieur du responsable au moment de la demande : celui qui confirme (aucun, au sommet de la hiérarchie).
+    valideur = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="rattachements_a_valider")
+    ancien_superieur = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.EN_ATTENTE)
+    d_autorite = models.BooleanField(default=False)
+    motif = models.CharField(max_length=240, blank=True)
+    cree_le = models.DateTimeField(default=timezone.now)
+    decide_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-cree_le", "-id"]
 
 
 # --- Messagerie interne -------------------------------------------------------
@@ -1205,22 +1224,18 @@ class DemandeDotation(models.Model):
 
 
 class MouvementAgent(models.Model):
-    """Affectation d'un nouvel agent ou réaffectation d'un fonctionnaire après concours professionnel.
+    """Affectation d'un nouvel agent, déclinaison de la programmation des effectifs.
 
-    La structure précédente est conservée : c'est la trace de l'agent avant sa réaffectation.
+    La réaffectation après concours professionnel n'est plus saisie (opération courante, hors programmation) ; les anciennes
+    lignes sont conservées pour l'historique, avec leur structure précédente, mais ne figurent ni dans la Dotation ni au Bilan.
     """
 
     class Type(models.TextChoices):
         AFFECTATION = "affectation", "Affectation"
         REAFFECTATION = "reaffectation", "Réaffectation après concours professionnel"
 
-    class Categorie(models.TextChoices):
-        FONCTIONNAIRE = "fonctionnaire", "Fonctionnaire"
-        CONTRACTUEL = "contractuel", "Contractuel"
-
     reference = models.CharField(max_length=32, unique=True)
     type = models.CharField(max_length=14, choices=Type.choices)
-    categorie = models.CharField(max_length=14, choices=Categorie.choices, default=Categorie.FONCTIONNAIRE)
     agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="affectations_dotation")
     structure = models.ForeignKey(EntiteTutelle, on_delete=models.PROTECT, related_name="mouvements_recus")
     structure_precedente = models.ForeignKey(EntiteTutelle, null=True, blank=True, on_delete=models.SET_NULL, related_name="mouvements_quittes")
@@ -1381,7 +1396,7 @@ class CampagneBesoin(models.Model):
 
 
 class FicheBesoin(models.Model):
-    """Besoin exprimé par le responsable d'une structure : fonctionnaires et contractuels demandés pour un profil."""
+    """Besoin exprimé par le responsable d'une structure : fonctionnaires demandés pour un profil."""
 
     reference = models.CharField(max_length=32, unique=True)
     campagne = models.ForeignKey(CampagneBesoin, null=True, on_delete=models.CASCADE, related_name="fiches")
@@ -1392,8 +1407,7 @@ class FicheBesoin(models.Model):
     grade = models.CharField(max_length=40, blank=True)
     motif = models.CharField(max_length=240, blank=True)
     fonctionnaires = models.PositiveSmallIntegerField(default=0)
-    contractuels = models.PositiveSmallIntegerField(default=0)
-    volume = models.PositiveSmallIntegerField(help_text="Fonctionnaires et contractuels demandés")
+    volume = models.PositiveSmallIntegerField(help_text="Fonctionnaires demandés")
     depose_le = models.DateTimeField()
 
     class Meta:
@@ -1504,6 +1518,7 @@ class DossierRetraite(models.Model):
     class Statut(models.TextChoices):
         NOTIFIE = "notifie", "Agent notifié"
         RECEPTION = "reception", "Réception des dossiers"
+        FONCTION_PUBLIQUE = "fonction_publique", "Transmission à la Fonction publique"
         TRANSMIS = "transmis", "Transmission à la CGRAE"
 
     agent = models.OneToOneField(Agent, on_delete=models.CASCADE, related_name="dossier_retraite")
@@ -1574,7 +1589,12 @@ class DistinctionCarriere(models.Model):
         ("ordre_merite", "Distinction dans l'ordre du mérite de la fonction publique"),
         ("autre", "Autre distinction"),
     ]
+    # Le grade dans l'ordre du mérite (Chevalier, Officier, Commandeur) : la colonne garde son ancien nom « rang ».
     rang = models.CharField(max_length=12)
+    # Le bénéficiaire. Vide pour les anciennes lignes saisies sans agent.
+    agent = models.ForeignKey(Agent, null=True, blank=True, on_delete=models.CASCADE, related_name="distinctions")
+    # Année de la distinction.
+    annee = models.PositiveSmallIntegerField(null=True, blank=True)
     titre = models.CharField(max_length=200)
     detail = models.CharField(max_length=240, blank=True)
     etat = models.CharField(max_length=80, blank=True)
@@ -1729,6 +1749,8 @@ class Publication(models.Model):
         DRH = "drh", "Gestionnaires RH des entreprises publiques"
         # Choisie en cascade : programme, puis direction, sous-direction, service (communication.destinataires_de).
         STRUCTURE = "structure", "Une structure du ministère"
+        # Personnalisé : des responsables choisis un à un reçoivent le document et le font suivre dans leur structure.
+        RESPONSABLES = "responsables", "Responsables choisis, qui relaient"
 
     reference = models.CharField(max_length=48, unique=True)
     nature = models.CharField(max_length=20, choices=Nature.choices)
@@ -1763,11 +1785,14 @@ class Publication(models.Model):
 
 
 class LecturePublication(models.Model):
-    """Publication déjà ouverte par un utilisateur."""
+    """Suivi de lecture d'une publication par un utilisateur : « Vu » dès qu'il l'ouvre, « Lu » quand il le confirme lui-même."""
 
     publication = models.ForeignKey(Publication, on_delete=models.CASCADE, related_name="lectures")
     lecteur = models.ForeignKey(User, on_delete=models.CASCADE, related_name="lectures_publications")
-    lue_le = models.DateTimeField(auto_now_add=True)
+    # Vu : l'ouverture suffit, sans rien demander à l'agent.
+    vue_le = models.DateTimeField(auto_now_add=True)
+    # Lu : l'agent déclare avoir lu le document (accusé de lecture). Toujours postérieur ou égal à la vue.
+    lu_le = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -1777,6 +1802,216 @@ class LecturePublication(models.Model):
 
     def __str__(self) -> str:
         return f"{self.lecteur_id} · {self.publication_id}"
+
+
+class RelaiPublication(models.Model):
+    """Maillon d'une communication « personnalisée » : l'émetteur confie le document à un responsable choisi, qui le fait
+    suivre à son tour. Soit à un autre responsable de sa structure (`destinataire`), soit à tout le personnel de sa structure
+    (`destinataire` vide, `structure` renseignée). Tant qu'aucun relais n'a eu lieu, les agents des structures visées ne reçoivent
+    rien : la hiérarchie n'est jamais sautée."""
+
+    publication = models.ForeignKey(Publication, on_delete=models.CASCADE, related_name="relais")
+    expediteur = models.ForeignKey(User, on_delete=models.CASCADE, related_name="relais_envoyes")
+    destinataire = models.ForeignKey(User, null=True, blank=True, on_delete=models.CASCADE, related_name="relais_recus")
+    structure = models.ForeignKey("EntiteTutelle", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    message = models.TextField(blank=True)
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["cree_le", "id"]
+        constraints = [
+            # Un responsable reçoit un document une fois ; le personnel d'une structure n'est prévenu qu'une fois.
+            models.UniqueConstraint(fields=["publication", "destinataire"], condition=models.Q(destinataire__isnull=False), name="relais_destinataire_unique"),
+            models.UniqueConstraint(fields=["publication", "structure"], condition=models.Q(destinataire__isnull=True, structure__isnull=False), name="relais_structure_unique"),
+        ]
+        verbose_name = "relais de publication"
+
+    def __str__(self) -> str:
+        return f"{self.publication_id} · {self.expediteur_id} → {self.destinataire_id or self.structure_id}"
+
+
+class ProjetRH(models.Model):
+    """Projet ou étude de ressources humaines mené par la DRH, avec ses organes (comités, groupes de travail, secrétariat)."""
+
+    class Nature(models.TextChoices):
+        PROJET = "projet", "Projet"
+        ETUDE = "etude", "Étude"
+
+    class Statut(models.TextChoices):
+        EN_COURS = "en_cours", "En cours"
+        SUSPENDU = "suspendu", "Suspendu"
+        TERMINE = "termine", "Terminé"
+
+    intitule = models.CharField(max_length=200)
+    nature = models.CharField(max_length=10, choices=Nature.choices, default=Nature.PROJET)
+    description = models.TextField(blank=True)
+    statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.EN_COURS)
+    debut = models.DateField(null=True, blank=True)
+    echeance = models.DateField(null=True, blank=True)
+    cree_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="projets_crees")
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le", "-id"]
+        verbose_name = "projet ou étude RH"
+
+    def __str__(self) -> str:
+        return self.intitule
+
+
+class OrganeProjet(models.Model):
+    """Groupe de personnes d'un projet : comité technique, groupe de travail, secrétariat technique."""
+
+    projet = models.ForeignKey(ProjetRH, on_delete=models.CASCADE, related_name="organes")
+    nom = models.CharField(max_length=120)
+    description = models.CharField(max_length=240, blank=True)
+    ordre = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["ordre", "id"]
+        constraints = [models.UniqueConstraint(fields=["projet", "nom"], name="organe_projet_nom_unique")]
+        verbose_name = "organe de projet"
+
+    def __str__(self) -> str:
+        return self.nom
+
+
+class MembreProjet(models.Model):
+    """Un agent d'un organe, repéré par son matricule : il peut ne pas avoir de compte (il n'est alors pas prévenu en ligne)."""
+
+    organe = models.ForeignKey(OrganeProjet, on_delete=models.CASCADE, related_name="membres")
+    matricule = models.CharField(max_length=40)
+    fonction = models.CharField(max_length=120, blank=True, help_text="Rôle dans l'organe : président, rapporteur…")
+    ajoute_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["organe", "matricule"], name="membre_projet_unique")]
+        verbose_name = "membre de projet"
+
+    def __str__(self) -> str:
+        return f"{self.matricule} · {self.organe_id}"
+
+
+class CommunicationProjet(models.Model):
+    """Message adressé aux membres d'un projet, à tous ou à certains de ses organes, avec une pièce jointe possible."""
+
+    projet = models.ForeignKey(ProjetRH, on_delete=models.CASCADE, related_name="communications")
+    # Vide : tous les membres du projet.
+    organes = models.ManyToManyField(OrganeProjet, blank=True, related_name="communications")
+    auteur = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="communications_projets")
+    objet = models.CharField(max_length=200)
+    message = models.TextField()
+    piece = models.FileField(upload_to="projets/%Y/%m", blank=True)
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le", "-id"]
+        verbose_name = "communication de projet"
+
+    def __str__(self) -> str:
+        return self.objet
+
+
+class DossierEnCours(models.Model):
+    """Courrier ou dossier reçu par le cabinet de la DRH, imputé à des agents puis suivi jusqu'à son traitement : la boussole du travail."""
+
+    class Statut(models.TextChoices):
+        EN_ATTENTE = "en_attente", "En attente de traitement"
+        EN_COURS = "en_cours", "En cours de traitement"
+        # Traité, mais une suite est attendue : le dossier n'est pas bouclé.
+        TRAITE_PROVISOIRE = "traite_provisoire", "Traité, suite attendue"
+        TRAITE = "traite", "Traité définitivement"
+
+    class Nature(models.TextChoices):
+        # Un courrier reçu (expéditeur, référence, pièce) ou une tâche confiée sans courrier : même suivi, point de départ différent.
+        COURRIER = "courrier", "Courrier"
+        TACHE = "tache", "Tâche"
+
+    reference = models.CharField(max_length=32, unique=True)
+    nature = models.CharField(max_length=10, choices=Nature.choices, default=Nature.COURRIER)
+    objet = models.CharField(max_length=240)
+    provenance = models.CharField(max_length=200, blank=True, help_text="Qui a adressé le courrier.")
+    # Références portées par le courrier lui-même, reprises sur le bordereau d'imputation.
+    reference_courrier = models.CharField(max_length=80, blank=True)
+    date_courrier = models.DateField(null=True, blank=True)
+    recu_le = models.DateField(default=timezone.localdate)
+    traitement = models.TextField(blank=True, help_text="Le traitement à faire.")
+    delai = models.DateField(null=True, blank=True)
+    responsable_suivi = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="dossiers_suivis")
+    responsable_execution = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="dossiers_executes")
+    enregistre_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="dossiers_enregistres")
+    piece = models.FileField(upload_to="dossiers/%Y/%m", blank=True)
+    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.EN_ATTENTE)
+    # Un dossier rouvert après traitement définitif est un nouveau départ : le cycle augmente et le décompte repart de zéro.
+    cycle = models.PositiveSmallIntegerField(default=1)
+    ouvert_le = models.DateTimeField(default=timezone.now)
+    traite_le = models.DateTimeField(null=True, blank=True)
+    prochaine_relance = models.DateField(null=True, blank=True)
+    # Date de relance pour laquelle le rappel automatique est déjà parti : il ne se répète pas, et repart si la date change.
+    rappel_pour = models.DateField(null=True, blank=True)
+    # Le dossier se clôt de lui-même quand chacun a rendu sa part (sauf s'il attend une suite).
+    cloture_auto = models.BooleanField(default=True)
+    # Dossier confidentiel : la mention figure sur le bordereau d'imputation.
+    confidentiel = models.BooleanField(default=False)
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le", "-id"]
+        verbose_name = "dossier en cours"
+
+    def __str__(self) -> str:
+        return self.reference
+
+
+class ImputationDossier(models.Model):
+    """Dossier confié à un agent, avec les instructions de celui qui l'impute. L'agent peut l'imputer à son tour : la chaîne est tracée."""
+
+    dossier = models.ForeignKey(DossierEnCours, on_delete=models.CASCADE, related_name="imputations")
+    de_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="imputations_faites")
+    a_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="imputations_recues")
+    # La secrétaire qui a saisi l'imputation pour le compte de celui qui l'a décidée.
+    saisie_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Le service visé, quand l'imputation est faite à un service et reçue par son responsable.
+    a_structure = models.ForeignKey("EntiteTutelle", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    instruction = models.TextField(blank=True)
+    # Les cases cochées du bordereau (urgence, étude, réponse…) : clés de `dossiers_perimetre.INSTRUCTIONS`.
+    instructions_cochees = models.JSONField(default=list, blank=True)
+    delai = models.DateField(null=True, blank=True)
+    imputee_le = models.DateTimeField(default=timezone.now)
+    vue_le = models.DateTimeField(null=True, blank=True)
+    terminee_le = models.DateTimeField(null=True, blank=True)
+    compte_rendu = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["imputee_le", "id"]
+        verbose_name = "imputation de dossier"
+
+    def __str__(self) -> str:
+        return f"{self.dossier_id} → {self.a_user_id}"
+
+
+class JournalDossier(models.Model):
+    """Trace du dossier : enregistrement, modifications, imputations, avancement, changements de statut, relances et rappels."""
+
+    class Nature(models.TextChoices):
+        ENREGISTREMENT = "enregistrement", "Enregistrement"
+        MODIFICATION = "modification", "Modification"
+        IMPUTATION = "imputation", "Imputation"
+        AVANCEMENT = "avancement", "Avancement"
+        STATUT = "statut", "Statut"
+        RELANCE = "relance", "Relance"
+        RAPPEL = "rappel", "Rappel automatique"
+
+    dossier = models.ForeignKey(DossierEnCours, on_delete=models.CASCADE, related_name="journal")
+    auteur = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    nature = models.CharField(max_length=20, choices=Nature.choices)
+    texte = models.TextField(blank=True)
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["cree_le", "id"]
+        verbose_name = "ligne du journal d'un dossier"
 
 
 class ReponseSondage(models.Model):
@@ -2002,13 +2237,13 @@ class RappelRetour(models.Model):
 class ValidationBesoin(models.Model):
     """Décision prise, par emploi, à une étape de la programmation.
 
-    La Conférence de programmation valide d'abord les besoins exprimés ; le Catalogue des
-    Mesures Nouvelles retient ensuite ceux qui sont financés. Le bilan de satisfaction
+    La Conférence interne (arbitrage du ministère) valide d'abord les besoins exprimés ; après la Conférence de la
+    Fonction publique, le Catalogue des Mesures Nouvelles retient ceux qui sont financés. Le bilan de satisfaction
     compare le volume retenu au catalogue avec la dotation effectivement actée.
     """
 
     class Etape(models.TextChoices):
-        CONFERENCE = "conference", "Conférence de programmation"
+        CONFERENCE = "conference", "Conférence interne"
         CATALOGUE = "catalogue", "Catalogue des mesures nouvelles"
 
     campagne = models.ForeignKey(CampagneBesoin, on_delete=models.CASCADE, related_name="validations")
@@ -2020,8 +2255,7 @@ class ValidationBesoin(models.Model):
 
     decision = models.CharField(max_length=8, choices=Decision.choices, default=Decision.MAINTENU)
     fonctionnaires = models.PositiveSmallIntegerField(default=0, help_text="Fonctionnaires validés à cette étape")
-    contractuels = models.PositiveSmallIntegerField(default=0, help_text="Contractuels validés à cette étape")
-    volume = models.PositiveSmallIntegerField(help_text="Agents validés à cette étape")
+    volume = models.PositiveSmallIntegerField(help_text="Fonctionnaires validés à cette étape")
     reference = models.CharField(max_length=80, blank=True, help_text="Procès-verbal ou référence du catalogue")
     observations = models.CharField(max_length=240, blank=True)
     valide_le = models.DateField()
@@ -2182,3 +2416,45 @@ class CleIdempotence(models.Model):
         constraints = [models.UniqueConstraint(fields=["utilisateur", "cle"], name="idempotence_unique_par_utilisateur")]
         indexes = [models.Index(fields=["creee_le"])]
         verbose_name = "clé d'idempotence"
+
+
+class TicketDsi(models.Model):
+    """Demande d'assistance adressée à la DSI depuis la page d'accueil (connexion, enrôlement, donnée erronée…).
+
+    Elle s'ouvre sans connexion : un agent qui n'arrive pas à se connecter doit pouvoir la déposer. L'administrateur la prend en charge,
+    la résout et laisse une réponse ; si l'auteur était connecté, il en est notifié.
+    """
+
+    class Categorie(models.TextChoices):
+        CONNEXION = "connexion", "Connexion ou mot de passe"
+        ENROLEMENT = "enrolement", "Enrôlement ou synchronisation d'un matricule"
+        DONNEES = "donnees", "Donnée erronée ou manquante"
+        AUTRE = "autre", "Autre difficulté"
+
+    class Statut(models.TextChoices):
+        OUVERT = "ouvert", "Ouvert"
+        EN_COURS = "en_cours", "En cours de traitement"
+        RESOLU = "resolu", "Résolu"
+
+    reference = models.CharField(max_length=20, unique=True)
+    nom = models.CharField(max_length=160)
+    matricule = models.CharField(max_length=150, blank=True)
+    courriel = models.CharField(max_length=160, blank=True)
+    telephone = models.CharField(max_length=40, blank=True)
+    categorie = models.CharField(max_length=20, choices=Categorie.choices, default=Categorie.AUTRE)
+    objet = models.CharField(max_length=160)
+    description = models.TextField(max_length=3000)
+    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.OUVERT)
+    auteur = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="tickets_dsi")
+    traite_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="tickets_dsi_traites")
+    reponse = models.TextField(max_length=2000, blank=True)
+    cree_le = models.DateTimeField(default=timezone.now)
+    modifie_le = models.DateTimeField(auto_now=True)
+    resolu_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-cree_le", "-id"]
+        verbose_name = "ticket DSI"
+
+    def __str__(self) -> str:
+        return f"{self.reference} — {self.objet}"

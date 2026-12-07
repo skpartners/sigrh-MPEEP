@@ -18,7 +18,9 @@ from .roles import ROLES_SIMPLES
 from .fin_carriere import age_statutaire
 from .retraite import date_depart
 from .models import Agent, DossierRetraite, EmploiReferentiel, EntiteTutelle, Profil
-from .rattachement import normaliser, structure_de, structures_par_nom
+from .rattachement import (
+    chaine_retenue, entite_presentee, index_structures, libelle_presente, normaliser, structure_de, structure_presentee, structures_par_nom,
+)
 from .utilisateurs import perimetre_tableau_de_bord, structures_tableau_de_bord
 
 VIDE = "Non renseigné"
@@ -81,8 +83,23 @@ def _contexte(agents: list[Agent]):
 
 
 def _nom_structure(agent: Agent, structures: dict) -> str:
+    """Le rattachement exact de l'agent : sert à le nommer (fiche, liste), pas à compter les effectifs."""
     entite = structures.get(agent.matricule)
     return entite.nom if entite else (agent.service or agent.sous_direction or agent.direction or agent.structure or VIDE)
+
+
+def _presentees(agents: list[Agent]) -> dict[str, str]:
+    """La structure sous laquelle les effectifs de chaque agent sont comptés : sa direction générale sur une ligne, le Cabinet
+    détaillé par ses directions, rien au-dessous (voir `rattachement.structure_presentee`)."""
+    contexte = index_structures()
+    memo: dict[tuple, str] = {}
+    presentees = {}
+    for agent in agents:
+        valeurs = (agent.service, agent.sous_direction, agent.direction, agent.structure)
+        if valeurs not in memo:
+            memo[valeurs] = structure_presentee(valeurs, contexte)
+        presentees[agent.matricule] = memo[valeurs]
+    return presentees
 
 
 def _famille(agent: Agent, familles: dict) -> str:
@@ -90,7 +107,7 @@ def _famille(agent: Agent, familles: dict) -> str:
     return FAMILLES_LIBELLES.get(code, code) if code else "Famille non classée"
 
 
-def _socio_demographie(agents: list[Agent], structures: dict, familles: dict, jour: date) -> dict:
+def _socio_demographie(agents: list[Agent], structures: dict, presentees: dict, familles: dict, jour: date) -> dict:
     def programme_de(agent: Agent) -> str:
         entite = structures.get(agent.matricule)
         return entite.pole.nom if entite else "Hors structures des paramètres"
@@ -107,7 +124,7 @@ def _socio_demographie(agents: list[Agent], structures: dict, familles: dict, jo
         par_programme.append({
             "programme": programme, "hommes": total["hommes"], "femmes": total["femmes"], "total": total["total"],
             "agents": total["agents"],
-            "structures": _ventiler(membres, lambda a: _nom_structure(a, structures), fiche),
+            "structures": _ventiler(membres, lambda a: presentees[a.matricule], fiche),
         })
 
     def tranche(agent: Agent) -> str:
@@ -195,36 +212,47 @@ def _ligne_annee(libelle: str, echeances: list, structures: dict, dossiers: dict
 
 
 def _responsables(visibles: set[str] | None, structures: set[int] | None) -> dict:
-    """Les agents qui occupent un poste de responsabilité, structure par structure ; le total ne compte que les
-    structures du périmètre (`structures`, None pour l'administrateur)."""
-    par_structure: dict[int, dict] = {}
-    for profil in Profil.objects.select_related("user", "structure__pole", "interim__pole").exclude(role__in=ROLES_SIMPLES):
+    """Les agents qui occupent un poste de responsabilité, par structure telle que les effectifs la présentent : direction générale
+    sur une ligne, Cabinet détaillé par ses directions. Le responsable d'une sous-direction ou d'un service figure sur la ligne de sa
+    direction, avec le nom de la structure qu'il dirige. Le total ne compte que les structures du périmètre (`structures`, None pour
+    l'administrateur)."""
+    contexte = index_structures()
+    _par_nom, par_id = contexte
+    poles = dict(EntiteTutelle.objects.values_list("id", "pole__nom"))
+    par_ligne: dict[int, dict] = {}
+    for profil in Profil.objects.select_related("user", "structure", "interim").exclude(role__in=ROLES_SIMPLES):
         if visibles is not None and profil.user.username not in visibles:
             continue
         for structure, interim in ((profil.structure, False), (profil.interim, True)):
             if structure is None or structure.niveau == EntiteTutelle.Niveau.MINISTERE:
                 continue
-            ligne = par_structure.setdefault(structure.id, {
-                "structure": structure.nom, "niveau": structure.get_niveau_display(), "programme": structure.pole.nom, "responsables": [],
+            chaine = chaine_retenue(structure, contexte)
+            presentee, libelle = (entite_presentee(chaine), libelle_presente(chaine)) if chaine else (structure, structure.nom)
+            ligne = par_ligne.setdefault(presentee.id, {
+                "structure": libelle, "niveau": presentee.get_niveau_display(), "programme": poles.get(presentee.id) or "", "responsables": [],
             })
             ligne["responsables"].append({
                 "matricule": profil.user.username, "nom_complet": profil.user.get_full_name() or profil.user.username,
                 "fonction": profil.fonction, "role": profil.role, "interim": interim,
+                # La structure dirigée, quand elle est plus bas que la ligne : sous-direction, service…
+                "structure": "" if structure.id == presentee.id else structure.nom,
             })
-    lignes = sorted(par_structure.values(), key=lambda ligne: (ligne["programme"], ligne["structure"]))
-    avec = len(lignes)
-    entites = EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE)
-    if structures is not None:
-        entites = entites.filter(pk__in=structures)
-    total = entites.count()
-    return {"structures": lignes, "structures_total": total, "structures_pourvues": avec, "agents": sum(len(l["responsables"]) for l in lignes)}
+    for ligne in par_ligne.values():
+        # Le responsable de la structure elle-même d'abord, puis ceux des structures qu'elle contient.
+        ligne["responsables"].sort(key=lambda r: (r["structure"] != "", r["structure"], r["interim"], r["nom_complet"]))
+    lignes = sorted(par_ligne.values(), key=lambda ligne: (ligne["programme"], ligne["structure"]))
+    possibles = set()
+    for identifiant in par_id if structures is None else structures & par_id.keys():
+        chaine = chaine_retenue(par_id[identifiant], contexte)
+        possibles.add(entite_presentee(chaine).id if chaine else identifiant)
+    return {"structures": lignes, "structures_total": len(possibles), "structures_pourvues": len(lignes), "agents": sum(len(ligne["responsables"]) for ligne in lignes)}
 
 
-def _detail(agents: list[Agent], structures: dict, familles: dict) -> list[dict]:
-    """Les agents par famille d'emploi, emploi, grade, genre et structure."""
+def _detail(agents: list[Agent], structures: dict, presentees: dict, familles: dict) -> list[dict]:
+    """Les agents par famille d'emploi, emploi, grade, genre et structure (celle que présentent les effectifs)."""
     cumul: dict[tuple, list] = defaultdict(list)
     for agent in agents:
-        cle = (_famille(agent, familles), agent.emploi or "Emploi non renseigné", agent.grade or VIDE, "Femme" if agent.sexe == "F" else "Homme", _nom_structure(agent, structures))
+        cle = (_famille(agent, familles), agent.emploi or "Emploi non renseigné", agent.grade or VIDE, "Femme" if agent.sexe == "F" else "Homme", presentees[agent.matricule])
         cumul[cle].append(_personne(agent, structures))
     return [
         {"famille": f, "emploi": e, "grade": g, "genre": genre, "structure": s, "effectif": len(personnes), "agents": sorted(personnes, key=lambda p: p["nom_complet"])}
@@ -236,18 +264,19 @@ def synthese(user, debut: int = PERIODE_PAR_DEFAUT[0], fin: int = PERIODE_PAR_DE
     # Même périmètre que le reste du tableau de bord : seul l'administrateur voit tout le ministère,
     # sauf sur le tableau de bord de la GRH (`complet`), qui porte sur tout le personnel.
     visibles = perimetre_tableau_de_bord(user, complet)
-    agents = Agent.objects.select_related("organisme")
+    agents = Agent.objects.all()
     if visibles is not None:
         agents = agents.filter(matricule__in=visibles)
     agents = list(agents)
     jour = timezone.localdate()
     structures, familles = _contexte(agents)
+    presentees = _presentees(agents)
     return {
         "date": jour.isoformat(),
         "perimetre": visibles is not None,
-        "socio_demographie": _socio_demographie(agents, structures, familles, jour),
+        "socio_demographie": _socio_demographie(agents, structures, presentees, familles, jour),
         "sorties": _sorties(agents, structures, jour, debut, fin),
-        "autres": {"responsables": _responsables(visibles, structures_tableau_de_bord(user, complet)), "detail": _detail(agents, structures, familles)},
+        "autres": {"responsables": _responsables(visibles, structures_tableau_de_bord(user, complet)), "detail": _detail(agents, structures, presentees, familles)},
     }
 
 

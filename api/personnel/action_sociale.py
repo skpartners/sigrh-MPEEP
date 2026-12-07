@@ -51,10 +51,10 @@ def tableau(request):
     if request.method == "POST":
         return _deposer(request)
     aujourd_hui = timezone.localdate()
-    enveloppe = EnveloppeSociale.objects.filter(organisme__code="dgpe").order_by("-exercice").first()
+    enveloppe = EnveloppeSociale.objects.order_by("-exercice").first()
     requetes = list(
         agents_visibles(PrestationSociale.objects.exclude(etat=""), request.user, "agent__matricule")
-        .select_related("agent", "agent__organisme").order_by("-urgent", "-date_demande")
+        .select_related("agent").order_by("-urgent", "-date_demande")
     )
     exercice = enveloppe.exercice if enveloppe else aujourd_hui.year
     instruites = agents_visibles(PrestationSociale.objects.filter(date_demande__year=exercice), request.user, "agent__matricule")
@@ -75,8 +75,8 @@ def tableau(request):
             "natures": NATURES,
             "etats": [{"code": code, "libelle": libelle} for code, libelle in ETAT.choices],
             "agents": [
-                {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "organisme_sigle": agent.organisme.sigle}
-                for agent in agents_visibles(Agent.objects.select_related("organisme"), request.user).order_by("nom", "prenoms")
+                {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "structure": agent.structure}
+                for agent in agents_visibles(Agent.objects.all(), request.user).order_by("nom", "prenoms")
             ],
             **{cle: blocs.get(cle) for cle in ("entete", "guichets", "retraites", "activites")},
         }
@@ -130,7 +130,7 @@ def mandater(request, pk: int):
             return refus_hors_perimetre()
         if item.etat != ETAT.CONFORME:
             return Response({"detail": "Seule une requête conforme se mandate."}, status=409)
-        enveloppe = EnveloppeSociale.objects.select_for_update().filter(organisme__code="dgpe").order_by("-exercice").first()
+        enveloppe = EnveloppeSociale.objects.select_for_update().order_by("-exercice").first()
         if enveloppe is not None:
             if enveloppe.reliquat < item.montant:
                 return Response({"detail": "Le solde de l'enveloppe ne couvre pas ce montant."}, status=409)

@@ -3,7 +3,7 @@
 from datetime import date
 
 from django.db import transaction
-from django.db.models import Count, Max, Sum
+from django.db.models import Count, Max, ProtectedError, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from .taches import en_arriere_plan
 from .classeur import habiller
 from .nomenclature import FAMILLES, SOURCE
+from .normalisation import cle_structure
 from .models import (
     Agent,
     AlertePoste,
@@ -678,11 +679,6 @@ def _saisie_structure(data, actuelle=None):
     pole = PoleMinisteriel.objects.filter(code=str(data.get("pole") or "").strip()).first()
     if pole is None:
         return None, "Choisissez un programme."
-    conflit = EntiteTutelle.objects.filter(nom__iexact=nom)
-    if actuelle is not None:
-        conflit = conflit.exclude(pk=actuelle.pk)
-    if conflit.exists():
-        return None, "Cette structure existe déjà."
     niveaux = {code for code, _libelle in NIVEAUX}
     niveau = ALIAS_NIVEAUX.get(str(data.get("niveau") or "").strip(), str(data.get("niveau") or "").strip()) or niveau_depuis_nom(nom)
     if niveau not in niveaux:
@@ -714,6 +710,14 @@ def _saisie_structure(data, actuelle=None):
                 return None, "Un service se rattache à une sous-direction ou, à défaut, à une direction centrale."
         if actuelle is not None and _remonte_a(parent, actuelle.pk):
             return None, "Ce rattachement formerait une boucle."
+    # Un doublon se juge dans la hiérarchie : deux directions peuvent chacune avoir leur « Sous-direction du Personnel ».
+    # Rattachée, la structure se compare à ses sœurs (mêmes parents) ; sans rattachement, elle n'a pas de place dans
+    # l'organigramme et se compare à toutes. Le nom est corrigé à l'enregistrement (accents, casse, fautes) : on compare
+    # donc le nom corrigé, pas la saisie.
+    cle = cle_structure(nom)
+    voisines = EntiteTutelle.objects.filter(parent=parent) if parent is not None else EntiteTutelle.objects.all()
+    if any(cle_structure(autre) == cle for pk, autre in voisines.values_list("pk", "nom") if actuelle is None or pk != actuelle.pk):
+        return None, (f"« {nom} » existe déjà sous « {parent.nom} »." if parent is not None else "Cette structure existe déjà.")
     brut = data.get("quorum_presence_pourcent")
     quorum = None
     if brut not in (None, ""):
@@ -912,10 +916,18 @@ def emploi(request, code: str):
     return Response(_ligne_emploi(item))
 
 
+# Ce que la base protège encore d'une structure supprimée, dit à l'utilisateur.
+USAGES_STRUCTURE = {
+    "BesoinFormation": "des besoins de formation",
+    "MouvementAgent": "des mouvements d'agents",
+    "Mutation": "des demandes de mutation",
+    "Redeploiement": "des redéploiements",
+}
+
+
 def _blocage_structure(item) -> str | None:
+    """Ce qui empêche de supprimer la structure. Ses comptes n'en font pas partie : ils passent à la structure supérieure."""
     usages = []
-    if item.comptes.exists():
-        usages.append("des comptes")
     if item.demandes_dotation.exists():
         usages.append("des demandes de dotation")
     if item.alertes_postes.exists():
@@ -959,18 +971,39 @@ def structure(request, code: str):
         blocage = _blocage_structure(item)
         if blocage:
             return Response({"detail": blocage}, status=400)
-        item.delete()
-        return Response(status=204)
+        # Les comptes rattachés passent à la structure supérieure. Le ministère ne les accueille pas : un compte qui y serait
+        # rattaché verrait tous les agents. Un intérim sur une structure disparue n'a plus d'objet : il est retiré.
+        parent = item.parent
+        if item.comptes.exists() and (parent is None or parent.niveau == EntiteTutelle.Niveau.MINISTERE):
+            return Response({
+                "detail": "Cette structure a des comptes et aucune structure supérieure ne peut les accueillir (au niveau du ministère, "
+                          "ils verraient tous les agents). Changez leur rattachement avant de la supprimer.",
+            }, status=400)
+        try:
+            with transaction.atomic():
+                rattaches = item.comptes.update(structure=parent)
+                interims = item.interimaires.update(interim=None)
+                item.delete()
+        except ProtectedError as exc:
+            noms = sorted({USAGES_STRUCTURE.get(type(objet).__name__, objet._meta.verbose_name_plural) for objet in exc.protected_objects})
+            return Response({"detail": f"Cette structure est encore utilisée par {', '.join(noms)}. Retirez ces rattachements avant de la supprimer."}, status=400)
+        return Response({"comptes": rattaches, "vers": parent.nom if parent else "", "interims": interims})
+    from .rattachement import reporter_le_renommage
+
     saisie, erreur = _saisie_structure(request.data, item)
     if erreur:
         return Response({"detail": erreur}, status=400)
-    item.nom = saisie["nom"]
-    item.pole = saisie["pole"]
-    item.niveau = saisie["niveau"]
-    item.parent = saisie["parent"]
-    item.quorum_presence_pourcent = saisie["quorum_presence_pourcent"]
-    item.save(update_fields=["nom", "pole", "niveau", "parent", "quorum_presence_pourcent"])
-    return Response(_ligne_structure(item))
+    ancien_nom = item.nom
+    with transaction.atomic():
+        item.nom = saisie["nom"]
+        item.pole = saisie["pole"]
+        item.niveau = saisie["niveau"]
+        item.parent = saisie["parent"]
+        item.quorum_presence_pourcent = saisie["quorum_presence_pourcent"]
+        item.save(update_fields=["nom", "pole", "niveau", "parent", "quorum_presence_pourcent"])
+        # Les agents tiennent à leur structure par le nom : le renommage leur est reporté, sinon ils en seraient détachés.
+        bilan = reporter_le_renommage(item, ancien_nom)
+    return Response({**_ligne_structure(item), "renommage": bilan})
 
 
 @api_view(["PATCH"])

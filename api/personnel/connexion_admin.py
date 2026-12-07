@@ -5,9 +5,8 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db.utils import OperationalError, ProgrammingError
-from django.utils.text import slugify
 
-from .models import Organisme, ParametresMinistere, Profil
+from .models import ParametresMinistere, Profil
 
 _erreur = ""
 
@@ -35,11 +34,6 @@ def assurer_administrateur() -> None:
             _erreur = ""
             return
         validate_password(mot_de_passe)
-        code = (slugify(settings.ADMIN_ORGANISME or "") or "dgpe")[:40]
-        organisme, _cree = Organisme.objects.get_or_create(
-            code=code,
-            defaults={"nom": code, "sigle": code.upper()[:40]},
-        )
         user, cree = User.objects.get_or_create(username=matricule[:150])
         if settings.ADMIN_PRENOMS:
             user.first_name = settings.ADMIN_PRENOMS[:150]
@@ -51,11 +45,10 @@ def assurer_administrateur() -> None:
         fonction = (settings.ADMIN_FONCTION or "Administrateur")[:160]
         profil, _cree_profil = Profil.objects.get_or_create(
             user=user,
-            defaults={"fonction": fonction, "role": "Administrateur", "organisme": organisme, "administrateur": True},
+            defaults={"fonction": fonction, "role": "Administrateur", "administrateur": True},
         )
         profil.administrateur = True
         profil.role = "Administrateur"
-        profil.organisme = organisme
         profil.structure = None
         profil.superieur = None
         profil.interim = None

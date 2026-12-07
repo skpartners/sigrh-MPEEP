@@ -1274,31 +1274,27 @@ def _tableau_passerelles(feuille, passerelles):
 
 
 def _corps_besoins(feuille, annee, fiches) -> list:
-    volume = sum(item.volume for item in fiches)
     return [
         metriques(feuille, [
             ("Exercice", str(annee)),
             ("Fiches", str(len(fiches))),
-            ("Fonctionnaires", str(sum(item.fonctionnaires for item in fiches))),
-            ("Contractuels", str(sum(item.contractuels for item in fiches))),
-            ("Agents demandés", str(volume)),
+            ("Fonctionnaires demandés", str(sum(item.fonctionnaires for item in fiches))),
         ]),
         Spacer(1, 4 * mm),
         *section(feuille, "Fiches de besoin"),
         tableau(
             feuille,
-            ["Référence", "Structure", "Profil", "Fonct.", "Contr."],
+            ["Référence", "Structure", "Profil", "Fonctionnaires"],
             [
                 [
                     item.reference,
                     item.entite.nom,
                     f"{item.profil}\n{item.motif}" if item.motif else item.profil,
                     str(item.fonctionnaires),
-                    str(item.contractuels),
                 ]
                 for item in fiches
             ],
-            [1.2, 1.9, 2.6, 0.8, 0.8],
+            [1.2, 1.9, 2.8, 1.2],
             compact=True,
         ),
     ]
@@ -1401,7 +1397,6 @@ def _tableau_compte(feuille, items: list):
 
 def _identite_serree(feuille, agent) -> Table:
     """Identité sur deux colonnes, pour tenir l'extrait sur une page."""
-    organisme = agent.organisme.nom if getattr(agent, "organisme_id", None) else ""
     grade = f"{agent.grade}, échelon {agent.echelon}"
     if agent.indice:
         grade = f"{grade}, indice {agent.indice}"
@@ -1413,7 +1408,6 @@ def _identite_serree(feuille, agent) -> Table:
             ("Type d'agent", agent.corps),
             ("Grade", grade),
             ("Emploi", agent.fonction or agent.emploi),
-            ("Organisme", organisme),
             ("Structure", agent.structure),
             ("Direction", agent.direction),
             ("Service", agent.service or agent.sous_direction),
@@ -1531,7 +1525,6 @@ def _carre(image):
 
 
 def _champs_identite(agent) -> list[tuple[str, str]]:
-    organisme = agent.organisme.nom if getattr(agent, "organisme_id", None) else ""
     grade = f"{agent.grade}, échelon {agent.echelon}"
     if agent.indice:
         grade = f"{grade}, indice {agent.indice}"
@@ -1541,7 +1534,6 @@ def _champs_identite(agent) -> list[tuple[str, str]]:
         ("Type d'agent", agent.corps),
         ("Grade", grade),
         ("Emploi", agent.fonction or agent.emploi),
-        ("Organisme", organisme),
         ("Structure", agent.structure),
         ("Direction", agent.direction),
         ("Service", agent.service or agent.sous_direction),

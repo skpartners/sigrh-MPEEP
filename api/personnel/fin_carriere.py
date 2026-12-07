@@ -22,6 +22,8 @@ from .retraite import age_limite, date_depart
 from .visibilite import agent_visible, agents_visibles, refus_hors_perimetre
 
 HORIZON_ADMISSION = 365
+# La liste des départs couvre l'année en cours et les quatre suivantes.
+ANNEES_LISTE = 5
 
 TRANCHES = [
     ("60+", "60 ans et plus (radiation imminente)", 60, 200),
@@ -85,6 +87,31 @@ def dossier_row(item: DossierRetraite, aujourd_hui: date) -> dict:
     }
 
 
+def prevision_row(agent: Agent, aujourd_hui: date) -> dict:
+    """Départ statutaire à venir d'un agent dont le dossier n'est pas encore ouvert : même forme qu'une ligne de dossier, sans identifiant."""
+    age = age_statutaire(agent)
+    limite = date_depart(agent.date_naissance, age)
+    return {
+        "id": None,
+        "prevu": True,
+        "automatique": True,
+        "motif": None,
+        "agent": {**agent_brief(agent), "fonction": agent.fonction},
+        "anciennete": _anciennete(_date(agent.prise_service), aujourd_hui),
+        "date_limite": limite.isoformat(),
+        "age": _age(agent.date_naissance, aujourd_hui),
+        "age_limite": age,
+        "age_statutaire": age,
+        "decret": "",
+        "date_decret": None,
+        "date_cessation": None,
+        "statut": "prevu",
+        "statut_libelle": "Prévu",
+        "statut_detail": "",
+        "entree_service": None,
+    }
+
+
 def assurer_admissions(aujourd_hui: date) -> None:
     """Ouvre le dossier d'admission à la retraite des agents à douze mois ou moins de leur départ (31 décembre)."""
     motif = TypeFinCarriere.objects.filter(code="retraite", automatique=True).first()
@@ -106,7 +133,7 @@ def tableau(request):
     aujourd_hui = timezone.localdate()
     assurer_admissions(aujourd_hui)
     agents = list(agents_visibles(Agent.objects.exclude(date_naissance=None), request.user))
-    dossiers = list(agents_visibles(DossierRetraite.objects.select_related("agent", "agent__organisme", "motif"), request.user, "agent__matricule"))
+    dossiers = list(agents_visibles(DossierRetraite.objects.select_related("agent", "motif"), request.user, "agent__matricule"))
     lignes = [dossier_row(item, aujourd_hui) for item in dossiers]
     dans_l_annee = [ligne for ligne in lignes if ligne["date_limite"] and (date.fromisoformat(ligne["date_limite"]) - aujourd_hui).days <= 365]
     pyramide = []
@@ -123,6 +150,15 @@ def tableau(request):
                 "cadres": sum(1 for agent in membres if agent.grade.startswith("A")),
             }
         )
+    # Les agents qui partiront dans les prochaines années sans dossier encore ouvert complètent la liste.
+    avec_dossier = {item.agent_id for item in dossiers}
+    derniere = aujourd_hui.year + ANNEES_LISTE - 1
+    previsions = [
+        prevision_row(agent, aujourd_hui)
+        for agent in agents
+        if agent.pk not in avec_dossier and aujourd_hui <= date_depart(agent.date_naissance, age_statutaire(agent)) and date_depart(agent.date_naissance, age_statutaire(agent)).year <= derniere
+    ]
+    previsions.sort(key=lambda ligne: (ligne["date_limite"], ligne["agent"]["nom_complet"]))
     pilotage = _pilotage()
     # Départs de l'année en cours : les dossiers dont la date de départ tombe dans l'exercice.
     departs_annee = [ligne for ligne in lignes if ligne["date_limite"] and date.fromisoformat(ligne["date_limite"]).year == aujourd_hui.year]
@@ -134,20 +170,23 @@ def tableau(request):
             "indicateurs": {
                 "departs_annee": len(departs_annee),
                 "notifies": sum(1 for ligne in lignes if ligne["statut"] == DossierRetraite.Statut.NOTIFIE),
+                "departs_5_ans": sum(1 for ligne in lignes + previsions if ligne["date_limite"] and int(ligne["date_limite"][:4]) <= derniere),
                 "receptions": sum(1 for ligne in lignes if ligne["statut"] == DossierRetraite.Statut.RECEPTION),
+                "fonction_publique": sum(1 for ligne in lignes if ligne["statut"] == DossierRetraite.Statut.FONCTION_PUBLIQUE),
                 "transmis": sum(1 for ligne in lignes if ligne["statut"] == DossierRetraite.Statut.TRANSMIS),
                 "dossiers": len(lignes),
             },
             "pyramide": pyramide,
-            "dossiers": lignes,
+            "dossiers": lignes + previsions,
+            "annees": ANNEES_LISTE,
             "motifs": [
                 {"id": item.id, "code": item.code, "libelle": item.libelle, "automatique": item.automatique}
                 for item in TypeFinCarriere.objects.all()
             ],
             "statuts": [{"code": code, "libelle": libelle} for code, libelle in DossierRetraite.Statut.choices],
             "agents": [
-                {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "organisme_sigle": agent.organisme.sigle}
-                for agent in agents_visibles(Agent.objects.select_related("organisme"), request.user).order_by("nom", "prenoms")
+                {"matricule": agent.matricule, "nom_complet": agent.nom_complet, "structure": agent.structure}
+                for agent in agents_visibles(Agent.objects.all(), request.user).order_by("nom", "prenoms")
             ],
             **pilotage,
         }
@@ -161,7 +200,7 @@ def _pilotage() -> dict:
     ]
     distinctions = [
         _distinction(distinction)
-        for distinction in DistinctionCarriere.objects.all()
+        for distinction in DistinctionCarriere.objects.select_related("agent")
     ]
     return {"renouvellement": {}, "accompagnement": {"actions": actions}, "distinctions": distinctions}
 
@@ -176,7 +215,7 @@ def _renouvellement(agents: list, sortants: int, aujourd_hui: date) -> dict:
 
 
 def _agent(matricule: str) -> Agent | None:
-    return Agent.objects.filter(matricule__iexact=(matricule or "").strip()).select_related("organisme").first()
+    return Agent.objects.filter(matricule__iexact=(matricule or "").strip()).first()
 
 
 def _date(valeur) -> date | None:
@@ -272,7 +311,7 @@ def creer_dossier(request):
 @api_view(["PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def dossier(request, pk: int):
-    item = get_object_or_404(DossierRetraite.objects.select_related("agent", "agent__organisme", "motif"), pk=pk)
+    item = get_object_or_404(DossierRetraite.objects.select_related("agent", "motif"), pk=pk)
     if not agent_visible(request.user, item.agent):
         return refus_hors_perimetre()
     if request.method == "DELETE":
@@ -347,31 +386,60 @@ def motif(request, pk: int):
     return Response({"id": item.id, "code": item.code, "libelle": item.libelle, "automatique": False})
 
 
+# Ordre du mérite : décerné uniquement par le ministère de la Fonction publique, en trois grades.
+GRADES_ORDRE_MERITE = ("Chevalier", "Officier", "Commandeur")
+TITRE_ORDRE_MERITE = "{grade} de l'ordre du mérite de la fonction publique"
+# Prix d'excellence : remis par la Primature, sans grade.
+TITRE_PRIX_EXCELLENCE = "Prix d'excellence"
+
+
 def _distinction(item: DistinctionCarriere) -> dict:
+    agent = item.agent
     return {
-        "id": item.id, "rang": item.rang, "titre": item.titre, "detail": item.detail, "etat": item.etat,
+        "id": item.id, "grade": item.rang, "rang": item.rang, "titre": item.titre, "detail": item.detail, "etat": item.etat,
         "famille": item.famille, "famille_libelle": item.get_famille_display(),
+        "annee": item.annee,
+        "agent": {
+            "matricule": agent.matricule, "nom_complet": agent.nom_complet, "structure": agent.service or agent.structure,
+            "emploi": agent.emploi or agent.fonction, "sexe": agent.sexe,
+        } if agent is not None else None,
     }
 
 
-def _famille(data, defaut: str = "autre") -> str:
-    valeur = str(data.get("famille") or defaut)
-    return valeur if valeur in {code for code, _libelle in DistinctionCarriere.FAMILLES} else defaut
+def _saisie_distinction(request, item: DistinctionCarriere | None = None):
+    """Valide la saisie : un agent de son périmètre et un grade de l'ordre du mérite. Renvoie `(valeurs, erreur)`."""
+    famille = str(request.data.get("famille") or (item.famille if item is not None else "") or "ordre_merite")
+    if famille not in {"ordre_merite", "prix_excellence"}:
+        famille = "ordre_merite"
+    grade = (request.data.get("grade") or "").strip()
+    if famille == "ordre_merite" and grade not in GRADES_ORDRE_MERITE:
+        return None, Response({"detail": "Choisissez le grade : Chevalier, Officier ou Commandeur."}, status=400)
+    matricule = (request.data.get("matricule") or "").strip()
+    agent = _agent(matricule) if matricule else (item.agent if item is not None else None)
+    if agent is None:
+        return None, Response({"detail": "Choisissez l'agent distingué."}, status=400)
+    if not agent_visible(request.user, agent):
+        return None, refus_hors_perimetre()
+    annee = _entier(request.data.get("annee"), 0)
+    if annee is None or (annee and not 1900 <= annee <= 2200):
+        return None, Response({"detail": "L'année de la distinction n'est pas valide."}, status=400)
+    return {
+        "agent": agent, "annee": annee or None,
+        "rang": grade if famille == "ordre_merite" else "Excellence",
+        "titre": TITRE_ORDRE_MERITE.format(grade=grade) if famille == "ordre_merite" else TITRE_PRIX_EXCELLENCE,
+        "detail": (request.data.get("detail") or "").strip()[:240], "etat": (request.data.get("etat") or (item.etat if item is not None else "")).strip()[:80],
+        "famille": famille,
+    }, None
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def creer_distinction(request):
-    titre = (request.data.get("titre") or "").strip()
-    rang = (request.data.get("rang") or "").strip()
-    if not titre or not rang:
-        return Response({"detail": "Le rang et l'intitulé de la distinction sont obligatoires."}, status=400)
+    valeurs, erreur = _saisie_distinction(request)
+    if erreur is not None:
+        return erreur
     ordre = (DistinctionCarriere.objects.order_by("-ordre").values_list("ordre", flat=True).first() or 0) + 1
-    item = DistinctionCarriere.objects.create(
-        rang=rang[:12], titre=titre[:200], detail=(request.data.get("detail") or "").strip()[:240],
-        etat=(request.data.get("etat") or "").strip()[:80], famille=_famille(request.data), ordre=ordre,
-    )
-    return Response(_distinction(item), status=201)
+    return Response(_distinction(DistinctionCarriere.objects.create(ordre=ordre, **valeurs)), status=201)
 
 
 @api_view(["PATCH", "DELETE"])
@@ -381,15 +449,11 @@ def distinction(request, pk: int):
     if request.method == "DELETE":
         item.delete()
         return Response(status=204)
-    titre = (request.data.get("titre") or "").strip()
-    rang = (request.data.get("rang") or "").strip()
-    if not titre or not rang:
-        return Response({"detail": "Le rang et l'intitulé de la distinction sont obligatoires."}, status=400)
-    item.rang = rang[:12]
-    item.titre = titre[:200]
-    item.detail = (request.data.get("detail") or "").strip()[:240]
-    item.etat = (request.data.get("etat") or "").strip()[:80]
-    item.famille = _famille(request.data, item.famille)
+    valeurs, erreur = _saisie_distinction(request, item)
+    if erreur is not None:
+        return erreur
+    for cle, valeur in valeurs.items():
+        setattr(item, cle, valeur)
     item.save()
     return Response(_distinction(item))
 

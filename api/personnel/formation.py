@@ -30,7 +30,6 @@ from .models import (
     InscriptionFormation,
     Notification,
     EntiteTutelle,
-    Organisme,
     PlanFormation,
     Prestataire,
     PublicFormation,
@@ -229,7 +228,7 @@ def _inscription_row(item: InscriptionFormation) -> dict:
             "nom_complet": agent.nom_complet,
             "initiales": agent.initiales,
             "fonction": getattr(agent, "fonction", "") or agent.corps,
-            "organisme": _structure_agent(agent),
+            "structure": _structure_agent(agent),
         },
     }
 
@@ -279,9 +278,7 @@ def _session_row(item: SessionFormation, aujourd_hui: date) -> dict:
 
 
 def _sessions():
-    return SessionFormation.objects.select_related("type_formation", "prestataire").prefetch_related(
-        "inscriptions__demande__agent__organisme"
-    )
+    return SessionFormation.objects.select_related("type_formation", "prestataire").prefetch_related("inscriptions__demande__agent")
 
 
 @api_view(["GET"])
@@ -293,7 +290,7 @@ def tableau(request):
     sessions = [_session_row(s, aujourd_hui) for s in _sessions()]
     inscriptions = [
         _inscription_row(i)
-        for i in InscriptionFormation.objects.select_related("demande__agent__organisme", "session").order_by("-demande__depose_le", "-id")
+        for i in InscriptionFormation.objects.select_related("demande__agent", "session").order_by("-demande__depose_le", "-id")
     ]
     besoins = BesoinFormation.objects.filter(annee=EXERCICE).select_related("structure", "type_formation", "session", "agent")
     types = TypeFormation.objects.prefetch_related("publics", "sessions")
@@ -682,7 +679,7 @@ def refuser_inscription(request, pk: int):
 @permission_classes([IsAuthenticated])
 def emarger(request, pk: int):
     """Présence et satisfaction d'un participant retenu, pendant ou après la session."""
-    inscription = get_object_or_404(InscriptionFormation.objects.select_related("demande__agent__organisme", "session"), pk=pk)
+    inscription = get_object_or_404(InscriptionFormation.objects.select_related("demande__agent", "session"), pk=pk)
     if etat_inscription(inscription) != "retenue":
         return _erreur("Seuls les participants retenus s'émargent.", 409)
     if inscription.session.cloturee_le:

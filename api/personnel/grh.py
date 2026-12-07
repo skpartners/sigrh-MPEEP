@@ -175,7 +175,7 @@ def _ligne_suivi(inscription: InscriptionFormation, session: dict) -> dict:
 def _suivi_agents(user, sessions: dict) -> tuple[list[dict], list[dict]]:
     """Les agents inscrits aux modules du plan, dans le périmètre de la personne connectée."""
     inscriptions = agents_visibles(
-        InscriptionFormation.objects.select_related("demande__agent__organisme", "session"), user, "demande__agent__matricule",
+        InscriptionFormation.objects.select_related("demande__agent", "session"), user, "demande__agent__matricule",
     ).order_by("demande__agent__nom", "demande__agent__prenoms")
     lignes = [_ligne_suivi(i, sessions[i.session.code]) for i in inscriptions if i.session.code in sessions]
     comptes = Counter(ligne["position"] for ligne in lignes)
@@ -278,7 +278,7 @@ def externe(request, pk: int):
 @permission_classes([IsAuthenticated])
 def modifier_suivi(request, pk: int):
     """Corrige le suivi d'un agent : présence, note, issue (abandon, report) et observation."""
-    inscription = get_object_or_404(InscriptionFormation.objects.select_related("demande__agent__organisme", "session"), pk=pk)
+    inscription = get_object_or_404(InscriptionFormation.objects.select_related("demande__agent", "session"), pk=pk)
     if not agent_visible(request.user, inscription.demande.agent):
         return refus_hors_perimetre()
     if request.method == "DELETE":
@@ -412,7 +412,6 @@ def _detail(validation: ValidationBesoin | None):
         "decision": validation.decision,
         "decision_libelle": validation.get_decision_display(),
         "fonctionnaires": validation.fonctionnaires,
-        "contractuels": validation.contractuels,
         "volume": validation.volume,
         "reference": validation.reference,
         "observations": validation.observations,
@@ -427,11 +426,10 @@ def _emplois_demandes(campagne):
         return par_emploi
     for fiche in FicheBesoin.objects.filter(campagne=campagne, emploi__isnull=False).select_related("entite", "emploi__grade"):
         ligne = par_emploi.setdefault(fiche.emploi_id, {
-            "emploi": fiche.emploi, "fonctionnaires": 0, "contractuels": 0, "structures": [],
+            "emploi": fiche.emploi, "fonctionnaires": 0, "structures": [],
         })
         ligne["fonctionnaires"] += fiche.fonctionnaires
-        ligne["contractuels"] += fiche.contractuels
-        ligne["structures"].append({"nom": fiche.entite.nom, "fonctionnaires": fiche.fonctionnaires, "contractuels": fiche.contractuels})
+        ligne["structures"].append({"nom": fiche.entite.nom, "fonctionnaires": fiche.fonctionnaires})
     return par_emploi
 
 
@@ -452,8 +450,7 @@ def _ligne_programmation(demande: dict, validations: dict[str, ValidationBesoin]
         "structures": sorted(demande["structures"], key=lambda s: s["nom"]),
         "nombre_structures": len(demande["structures"]),
         "fonctionnaires": demande["fonctionnaires"],
-        "contractuels": demande["contractuels"],
-        "volume": demande["fonctionnaires"] + demande["contractuels"],
+        "volume": demande["fonctionnaires"],
         "conference": _detail(validations.get(ValidationBesoin.Etape.CONFERENCE)),
         "catalogue": _detail(validations.get(ValidationBesoin.Etape.CATALOGUE)),
     }
@@ -462,7 +459,7 @@ def _ligne_programmation(demande: dict, validations: dict[str, ValidationBesoin]
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def programmation(request, etape: str):
-    """Emplois soumis à une étape (Conférence de programmation, Catalogue des mesures nouvelles).
+    """Emplois soumis à une étape (Conférence interne, Catalogue des mesures nouvelles).
 
     La décision se prend par emploi ; le nombre d'agents n'est qu'un décompte des emplois retenus.
     """
@@ -498,12 +495,9 @@ def programmation(request, etape: str):
             "maintenus": len(maintenues),
             "modifies": len(examinees) - len(maintenues),
             "fonctionnaires_soumis": sum(l["fonctionnaires"] for l in lignes),
-            "contractuels_soumis": sum(l["contractuels"] for l in lignes),
             "fonctionnaires_conference": sum(l["conference"]["fonctionnaires"] for l in lignes if l["conference"]),
-            "contractuels_conference": sum(l["conference"]["contractuels"] for l in lignes if l["conference"]),
             "volume_conference": sum(l["conference"]["volume"] for l in lignes if l["conference"]),
             "fonctionnaires_valides": sum(l[etape]["fonctionnaires"] for l in examinees),
-            "contractuels_valides": sum(l[etape]["contractuels"] for l in examinees),
             "volume_soumis": sum(l["volume"] for l in lignes),
             "volume_valide": sum(l[etape]["volume"] for l in examinees),
         },
@@ -535,26 +529,21 @@ def _valider(request, etape: str):
 
     if etape == ValidationBesoin.Etape.CONFERENCE:
         if campagne.ouverte:
-            return Response({"detail": "La Conférence examine les besoins une fois l'appel clôturé."}, status=409)
-        base_f, base_c = demande["fonctionnaires"], demande["contractuels"]
+            return Response({"detail": "La Conférence interne examine les besoins une fois l'appel clôturé."}, status=409)
+        base = demande["fonctionnaires"]
     else:
         conference = ValidationBesoin.objects.filter(campagne=campagne, emploi=emploi, etape=ValidationBesoin.Etape.CONFERENCE).first()
         if conference is None or conference.volume < 1:
-            return Response({"detail": "Cet emploi doit d'abord être retenu par la Conférence de programmation."}, status=400)
-        base_f, base_c = conference.fonctionnaires, conference.contractuels
+            return Response({"detail": "Cet emploi doit d'abord être retenu par la Conférence interne."}, status=400)
+        base = conference.fonctionnaires
 
     if request.data.get("maintenir"):
-        fonctionnaires, contractuels = base_f, base_c
+        fonctionnaires = base
     else:
         fonctionnaires = _entier_positif(request.data.get("fonctionnaires"))
-        contractuels = _entier_positif(request.data.get("contractuels"))
-        if fonctionnaires is None or contractuels is None or fonctionnaires > 5000 or contractuels > 5000:
-            return Response({"detail": "Indiquez un nombre de fonctionnaires et de contractuels entre 0 et 5000."}, status=400)
-    decision = (
-        ValidationBesoin.Decision.MAINTENU
-        if (fonctionnaires, contractuels) == (base_f, base_c)
-        else ValidationBesoin.Decision.MODIFIE
-    )
+        if fonctionnaires is None or fonctionnaires > 5000:
+            return Response({"detail": "Indiquez un nombre de fonctionnaires entre 0 et 5000."}, status=400)
+    decision = ValidationBesoin.Decision.MAINTENU if fonctionnaires == base else ValidationBesoin.Decision.MODIFIE
     if decision == ValidationBesoin.Decision.MODIFIE and not observations:
         return Response({"detail": "Indiquez dans les observations pourquoi le nombre est modifié."}, status=400)
 
@@ -563,8 +552,8 @@ def _valider(request, etape: str):
         emploi=emploi,
         etape=etape,
         defaults={
-            "decision": decision, "fonctionnaires": fonctionnaires, "contractuels": contractuels,
-            "volume": fonctionnaires + contractuels, "reference": reference, "observations": observations,
+            "decision": decision, "fonctionnaires": fonctionnaires,
+            "volume": fonctionnaires, "reference": reference, "observations": observations,
             "valide_le": timezone.localdate(),
         },
     )
@@ -575,7 +564,7 @@ def _valider(request, etape: str):
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def retirer_validation(request, etape: str, reference: str):
-    """Retire la décision d'un emploi. Retirer la Conférence retire aussi le catalogue qui en découle."""
+    """Retire la décision d'un emploi. Retirer la Conférence interne retire aussi le catalogue qui en découle."""
     from .besoins import _campagne, _est_pilote
 
     if not _est_pilote(request.user):
@@ -592,12 +581,12 @@ def retirer_validation(request, etape: str, reference: str):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def bilan_satisfaction(_request):
-    """Pour chaque emploi : ce qui a été demandé, retenu en Conférence, retenu au Catalogue puis effectivement affecté."""
+    """Pour chaque emploi : ce qui a été demandé, retenu en Conférence interne, retenu au Catalogue puis effectivement affecté."""
     from .besoins import _campagne, _ligne_campagne
 
     campagne = _campagne()
     validations = _validations_par_emploi(campagne)
-    vide = lambda: {"fonctionnaires": 0, "contractuels": 0}  # noqa: E731
+    vide = lambda: {"fonctionnaires": 0}  # noqa: E731
     lignes_par_emploi: dict[str, dict] = {}
 
     def ligne(libelle: str, grade: str = "") -> dict:
@@ -608,23 +597,23 @@ def bilan_satisfaction(_request):
     for emploi_id, demande in _emplois_demandes(campagne).items():
         emploi = demande["emploi"]
         courante = ligne(emploi.libelle, emploi.grade.code)
-        courante["demande"] = {"fonctionnaires": demande["fonctionnaires"], "contractuels": demande["contractuels"]}
+        courante["demande"] = {"fonctionnaires": demande["fonctionnaires"]}
         for etape in ("conference", "catalogue"):
             validation = validations.get(emploi_id, {}).get(etape)
             if validation:
-                courante[etape] = {"fonctionnaires": validation.fonctionnaires, "contractuels": validation.contractuels}
+                courante[etape] = {"fonctionnaires": validation.fonctionnaires}
 
-    # La dotation : les agents affectés ou réaffectés depuis l'ouverture de l'appel, par emploi et par catégorie.
-    mouvements = MouvementAgent.objects.select_related("emploi__grade")
+    # La dotation : les fonctionnaires affectés depuis l'ouverture de l'appel, par emploi. Les affectations seules comptent : les
+    # réaffectations, redéploiements et mises à disposition déplacent des agents déjà en poste, ils ne répondent pas aux besoins exprimés.
+    mouvements = MouvementAgent.objects.select_related("emploi__grade").filter(type=MouvementAgent.Type.AFFECTATION)
     if campagne is not None and campagne.ouverte_le:
         mouvements = mouvements.filter(date_effet__gte=campagne.ouverte_le)
     for mouvement in mouvements:
         courante = ligne(mouvement.emploi.libelle, mouvement.emploi.grade.code) if mouvement.emploi_id else ligne("Emploi non précisé")
-        cle = "fonctionnaires" if mouvement.categorie == MouvementAgent.Categorie.FONCTIONNAIRE else "contractuels"
-        courante["dote"][cle] += 1
+        courante["dote"]["fonctionnaires"] += 1
 
     def total(valeurs: dict) -> int:
-        return valeurs["fonctionnaires"] + valeurs["contractuels"]
+        return valeurs["fonctionnaires"]
 
     lignes = []
     for courante in lignes_par_emploi.values():
@@ -639,8 +628,7 @@ def bilan_satisfaction(_request):
 
     def somme(etape: str) -> dict:
         f = sum(item[etape]["fonctionnaires"] for item in lignes)
-        c = sum(item[etape]["contractuels"] for item in lignes)
-        return {"fonctionnaires": f, "contractuels": c, "total": f + c}
+        return {"fonctionnaires": f, "total": f}
 
     demande, conference, catalogue, dote = somme("demande"), somme("conference"), somme("catalogue"), somme("dote")
     satisfait = sum(min(item["dote"]["total"], item["catalogue"]["total"]) for item in lignes)

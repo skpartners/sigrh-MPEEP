@@ -41,7 +41,6 @@ from personnel.models import (
     ModuleHabilitation,
     MouvementStrategique,
     Notification,
-    Organisme,
     ParcoursEtape,
     Participation,
     AyantDroit,
@@ -92,16 +91,17 @@ class Command(BaseCommand):
                 "Utilisez --forcer uniquement sur une base de développement."
             )
         self.rng = random.Random(2026)
-        organismes = self._organismes()
-        agents = self._agents(organismes)
-        drh = self._user(organismes["dgpe"])
+        # Entité d'origine de chaque agent de démonstration : elle sert au domaine du courriel et au supérieur hiérarchique.
+        self.entites: dict[str, str] = {}
+        agents = self._agents()
+        drh = self._user()
         self._actes(agents)
         self._situation(agents)
         self._dossiers(agents)
         self._visas(agents)
         self._avancements(agents)
         self._circuits(agents)
-        self._carrieres(agents, organismes)
+        self._carrieres(agents)
         self._snapshot()
         self._notifications(drh)
         self._messagerie(drh, self._comptes_agents(agents))
@@ -128,25 +128,7 @@ class Command(BaseCommand):
 
     # --- Référentiels --------------------------------------------------------
 
-    def _organismes(self) -> dict[str, Organisme]:
-        rows = [
-            ("dgpe", "DGPE", "Direction Générale du Portefeuille de l'État"),
-            ("cabinet", "CAB", "Cabinet du Ministre du Portefeuille de l'État"),
-            ("petroci", "PETROCI", "PETROCI Holding"),
-            ("ci-energies", "CI-ENERGIES", "Côte d'Ivoire Énergies"),
-            ("sogepie", "SOGEPIE", "Société de Gestion du Patrimoine Immobilier de l'État"),
-            ("paa", "PAA", "Port Autonome d'Abidjan"),
-            ("ansut", "ANSUT", "Agence Nationale du Service Universel des Télécommunications"),
-            ("bnetd", "BNETD", "Bureau National d'Études Techniques et de Développement"),
-            ("sndi", "SNDI", "Société Nationale de Développement Informatique"),
-        ]
-        found = {}
-        for code, sigle, nom in rows:
-            item, _created = Organisme.objects.update_or_create(code=code, defaults={"sigle": sigle, "nom": nom})
-            found[code] = item
-        return found
-
-    def _user(self, organisme: Organisme) -> User:
+    def _user(self) -> User:
         user, _created = User.objects.get_or_create(username="DRH-2018-044")
         user.first_name = "Kouamé"
         user.last_name = "N'Dri"
@@ -155,12 +137,12 @@ class Command(BaseCommand):
         user.save()
         Profil.objects.update_or_create(
             user=user,
-            defaults={"fonction": "Directeur des Ressources Humaines", "organisme": organisme, "role": "Directeur"},
+            defaults={"fonction": "Directeur des Ressources Humaines", "role": "Directeur", "acces_personnel": "tous"},
         )
         return user
 
-    def _agents(self, organismes: dict[str, Organisme]) -> dict[str, Agent]:
-        # (matricule, nom, prénoms, sexe, naissance, corps, grade, échelon, indice, structure, organisme,
+    def _agents(self) -> dict[str, Agent]:
+        # (matricule, nom, prénoms, sexe, naissance, corps, grade, échelon, indice, structure, entité d'origine,
         #  prise de service, congés consommés 2026, localisation, habilitation)
         rows = [
             ("349812K", "KOFFI", "Yao Christian", "H", date(1978, 6, 14), "Corps des Administrateurs Financiers", "A4", "3", 1845,
@@ -221,7 +203,6 @@ class Command(BaseCommand):
                     "service": service,
                     "emploi": corps,
                     "type_agent": "Fonctionnaire",
-                    "organisme": organismes[org],
                     "situation": "En activité",
                     "categorie": grade,
                     "sexe": sexe,
@@ -239,6 +220,7 @@ class Command(BaseCommand):
                 },
             )
             found[matricule] = agent
+            self.entites[matricule] = org
         # Un agent en disponibilité, pour que la situation varie dans l'annuaire.
         Agent.objects.filter(matricule="509231M").update(situation="Disponibilité demandée")
         found["509231M"].refresh_from_db()
@@ -352,7 +334,7 @@ class Command(BaseCommand):
         ):
             model.objects.all().delete()
         for agent in agents.values():
-            superieur = SUPERIEURS.get(agent.organisme.code, SUPERIEURS["dgpe"])
+            superieur = SUPERIEURS.get(self.entites.get(agent.matricule), SUPERIEURS["dgpe"])
             self._evaluations(agent, superieur)
             self._absences(agent)
             self._prestations(agent)
@@ -456,15 +438,12 @@ class Command(BaseCommand):
         """Barème, ayants droit, enveloppe et plafonds. `remplacer=False` ne complète que les manques."""
         for code, ancre, valeur in self.DISPOSITIFS:
             DispositifSocial.objects.update_or_create(code=code, defaults={"ancre": ancre, "valeur": valeur})
-        vus: dict[int, Organisme] = {}
         for agent in agents.values():
-            vus[agent.organisme_id] = agent.organisme
             if remplacer or not SituationSociale.objects.filter(agent=agent).exists():
                 self._situation_sociale(agent)
                 self._ayants(agent)
-        for organisme in vus.values():
-            if remplacer or not EnveloppeSociale.objects.filter(organisme=organisme, exercice=2026).exists():
-                self._enveloppe(organisme)
+        if remplacer or not EnveloppeSociale.objects.filter(exercice=2026).exists():
+            self._enveloppe()
 
     def _situation_sociale(self, agent: Agent) -> None:
         SituationSociale.objects.update_or_create(
@@ -505,19 +484,10 @@ class Command(BaseCommand):
             f"{self.rng.randint(1000, 9999)}-{self.rng.randint(1, 99):02d}"
         )
 
-    def _enveloppe(self, organisme: Organisme) -> None:
-        if organisme.code == "dgpe":
-            allouee, engagee, ligne, session, jour = 120_000_000, 72_800_000, "7412-Action-Soc", 4, date(2026, 3, 19)
-            contact = "Mme A. Bakayoko (Poste 4410)"
-        else:
-            allouee = self.rng.randrange(40, 160) * 1_000_000
-            engagee = int(round(allouee * self.rng.uniform(0.35, 0.8) / 1_000_000) * 1_000_000)
-            ligne = f"{self.rng.randint(7000, 7999)}-Action-Soc"
-            session = self.rng.randint(1, 6)
-            jour = date(2026, self.rng.randint(1, 12), self.rng.randint(1, 28))
-            contact = "Assistant social de la structure"
+    def _enveloppe(self) -> None:
+        allouee, engagee, ligne, session, jour = 120_000_000, 72_800_000, "7412-Action-Soc", 4, date(2026, 3, 19)
+        contact = "Mme A. Bakayoko (Poste 4410)"
         EnveloppeSociale.objects.update_or_create(
-            organisme=organisme,
             exercice=2026,
             defaults={
                 "ligne": ligne,
@@ -645,25 +615,25 @@ class Command(BaseCommand):
                 proposition=proposition, mode=mode, note=note, avis=avis, statut=statut,
             )
 
-    def _carrieres(self, agents: dict[str, Agent], organismes: dict[str, Organisme]) -> None:
+    def _carrieres(self, agents: dict[str, Agent]) -> None:
         MouvementStrategique.objects.all().delete()
         AlerteReleve.objects.all().delete()
-        for poste, org, matricule, nature, statut, effet in [
-            ("Directeur d'Exploitation Portuaire", "paa", "392104D", "Nomination", "Projet d'arrêté au visa DRH", date(2026, 4, 1)),
-            ("Conseiller technique gouvernance", "cabinet", "349812K", "Détachement", "Avis du Cabinet favorable", date(2026, 5, 1)),
-            ("Directrice Financière", "petroci", "455870T", "Nomination", "Arrêté signé", date(2026, 3, 1)),
-            ("Chef de la cellule numérique", "dgpe", "367215R", "Mutation", "En instruction", date(2026, 4, 1)),
+        for poste, matricule, nature, statut, effet in [
+            ("Directeur d'Exploitation Portuaire", "392104D", "Nomination", "Projet d'arrêté au visa DRH", date(2026, 4, 1)),
+            ("Conseiller technique gouvernance", "349812K", "Détachement", "Avis du Cabinet favorable", date(2026, 5, 1)),
+            ("Directrice Financière", "455870T", "Nomination", "Arrêté signé", date(2026, 3, 1)),
+            ("Chef de la cellule numérique", "367215R", "Mutation", "En instruction", date(2026, 4, 1)),
         ]:
             MouvementStrategique.objects.create(
-                poste=poste, organisme=organismes[org], agent=agents[matricule], nature=nature, statut=statut, date_effet=effet,
+                poste=poste, agent=agents[matricule], nature=nature, statut=statut, date_effet=effet,
             )
-        for poste, org, matricule, depart, vivier, risque in [
-            ("Directeur Technique", "bnetd", "501229K", date(2028, 5, 28), 1, "eleve"),
-            ("Inspecteur général du Trésor", "dgpe", "289043B", date(2031, 9, 14), 2, "modere"),
-            ("Directeur Général du Portefeuille (adjoint)", "dgpe", "318490K", date(2034, 2, 3), 3, "faible"),
+        for poste, matricule, depart, vivier, risque in [
+            ("Directeur Technique", "501229K", date(2028, 5, 28), 1, "eleve"),
+            ("Inspecteur général du Trésor", "289043B", date(2031, 9, 14), 2, "modere"),
+            ("Directeur Général du Portefeuille (adjoint)", "318490K", date(2034, 2, 3), 3, "faible"),
         ]:
             AlerteReleve.objects.create(
-                poste=poste, organisme=organismes[org], titulaire=agents[matricule], depart=depart, vivier=vivier, vivier_cible=3, risque=risque,
+                poste=poste, titulaire=agents[matricule], depart=depart, vivier=vivier, vivier_cible=3, risque=risque,
             )
 
     def _circuits(self, agents: dict[str, Agent]) -> None:
@@ -703,7 +673,7 @@ class Command(BaseCommand):
                 reference=reference, agent=agents[matricule], nature=nature, icone=icone, etape=etape, responsable=responsable,
                 echeance=echeance, depose_le=depose, categorie=categorie,
             )
-        for demande in Demande.objects.select_related("agent", "agent__organisme"):
+        for demande in Demande.objects.select_related("agent"):
             self._visas_demande(demande)
 
         RoleMatrice.objects.all().delete()
@@ -733,7 +703,7 @@ class Command(BaseCommand):
         complement = "complement" in etape
         accord = "accord acquis" in etape or "papier" in etape
         agent = demande.agent
-        superieur = SUPERIEURS.get(agent.organisme.code, ("Chef de service", "Supérieur hiérarchique"))
+        superieur = SUPERIEURS.get(self.entites.get(agent.matricule), ("Chef de service", "Supérieur hiérarchique"))
         sous_direction = {
             "conge": ("SD Carrières et Actes", "Gestion statutaire et mouvements"),
             "social": ("SD Action Sociale", "Fonds de solidarité et santé"),
@@ -930,7 +900,7 @@ class Command(BaseCommand):
             user.last_name = agent.nom
             user.set_password(DEMO_PASSWORD)
             user.save()
-            Profil.objects.update_or_create(user=user, defaults={"fonction": fonction, "role": role, "organisme": agent.organisme})
+            Profil.objects.update_or_create(user=user, defaults={"fonction": fonction, "role": role})
             comptes[matricule] = user
         return comptes
 
@@ -1069,7 +1039,7 @@ class Command(BaseCommand):
         campagne = CampagneBesoin.objects.create(
             exercice=2026,
             ouverte=True,
-            cadrage="Indiquez les fonctionnaires et les contractuels dont votre structure a besoin.",
+            cadrage="Indiquez les fonctionnaires dont votre structure a besoin.",
             ouverte_le=date.today() - timedelta(days=12),
             limite=date.today() + timedelta(days=30),
         )
@@ -1077,19 +1047,19 @@ class Command(BaseCommand):
         def moment(jour, heure, minute):
             return timezone.make_aware(datetime(2026, 2, jour, heure, minute))
 
-        # référence, structure, profil, grade, fonctionnaires, contractuels, motif, dépôt
+        # référence, structure, profil, grade, fonctionnaires, motif, dépôt
         fiches = (
-            ("BES-2026-042", "drh", "Gestionnaire des carrières", "A3", 2, 1, "Départs en retraite et tenue des dossiers", moment(18, 10, 42)),
-            ("BES-2026-039", "dsi", "Administrateur du système d'information", "A4", 3, 2, "Sécurisation du système d'information du ministère", moment(17, 15, 15)),
-            ("BES-2026-031", "daj-dgpe", "Juriste des sociétés d'État", "A4", 2, 0, "Contentieux des participations de l'État", moment(14, 9, 30)),
-            ("BES-2026-027", "smg-dgpe", "Gestionnaire des moyens généraux", "B3", 1, 3, "Renfort du service des moyens généraux", moment(11, 16, 48)),
-            ("BES-2026-022", "dspq", "Chargé du suivi de la performance", "A5", 1, 1, "Suivi des indicateurs des directions", moment(8, 11, 20)),
+            ("BES-2026-042", "drh", "Gestionnaire des carrières", "A3", 2, "Départs en retraite et tenue des dossiers", moment(18, 10, 42)),
+            ("BES-2026-039", "dsi", "Administrateur du système d'information", "A4", 3, "Sécurisation du système d'information du ministère", moment(17, 15, 15)),
+            ("BES-2026-031", "daj-dgpe", "Juriste des sociétés d'État", "A4", 2, "Contentieux des participations de l'État", moment(14, 9, 30)),
+            ("BES-2026-027", "smg-dgpe", "Gestionnaire des moyens généraux", "B3", 4, "Renfort du service des moyens généraux", moment(11, 16, 48)),
+            ("BES-2026-022", "dspq", "Chargé du suivi de la performance", "A5", 2, "Suivi des indicateurs des directions", moment(8, 11, 20)),
         )
         emplois = list(EmploiReferentiel.objects.select_related("grade").order_by("ordre", "id")[:len(fiches)])
-        for index, (reference, code, profil, grade, fonctionnaires, contractuels, motif, depose) in enumerate(fiches):
+        for index, (reference, code, profil, grade, fonctionnaires, motif, depose) in enumerate(fiches):
             emploi = EmploiReferentiel.objects.select_related("grade").filter(libelle__iexact=profil).first() or (emplois[index] if index < len(emplois) else None)
             FicheBesoin.objects.create(
                 reference=reference, campagne=campagne, entite=entites[code], emploi=emploi,
                 profil=emploi.libelle if emploi else profil, grade=emploi.grade.code if emploi else grade, motif=motif,
-                fonctionnaires=fonctionnaires, contractuels=contractuels, volume=fonctionnaires + contractuels, depose_le=depose,
+                fonctionnaires=fonctionnaires, volume=fonctionnaires, depose_le=depose,
             )
