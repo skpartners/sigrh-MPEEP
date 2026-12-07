@@ -235,7 +235,7 @@ function DossierContenu({ agent }: { agent: Dossier }) {
                 </p>
                 <p className="font-body-sm text-body-sm text-on-surface-variant flex items-start gap-1.5 min-w-0">
                   <Icone nom="apartment" className="text-base shrink-0" />
-                  <span className="min-w-0">{agent.organisme} — {agent.structure}</span>
+                  <span className="min-w-0">{agent.structure}</span>
                 </p>
                 <button
                   type="button"

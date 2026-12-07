@@ -100,10 +100,7 @@ export function HabilitationsScreen() {
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6 mx-auto flex-1">
         <div className="flex flex-col w-full space-y-8">
           <div className={`${CARD} p-6 motion-rise space-y-4`}>
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-1.5">
-                <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Habilitations</h1>
-              </div>
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-end gap-6">
               <button
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-surface-container-high text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors shrink-0"
                 type="button"

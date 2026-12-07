@@ -77,7 +77,7 @@ export function SituationModal({ agent, onClose }: { agent: Dossier; onClose: ()
           </label>
           {annuaire.isError ? (
             <>
-              <Saisie libelle="Structure" valeur={agent.organisme} onChange={() => undefined} />
+              <Saisie libelle="Structure" valeur={agent.structure} onChange={() => undefined} />
               <Saisie libelle="Direction" valeur={formulaire.direction} onChange={(valeur) => champ("direction", valeur)} />
               <Saisie libelle="Sous-Direction" valeur={formulaire.sous_direction} onChange={(valeur) => champ("sous_direction", valeur)} />
               <Saisie libelle="Service" valeur={formulaire.service} onChange={(valeur) => champ("service", valeur)} />

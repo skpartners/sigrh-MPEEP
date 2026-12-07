@@ -37,18 +37,32 @@ export function useMonEquipe(): { pret: boolean; visible: boolean } {
   return { pret: true, visible: (catalogue.data?.a_traiter.length ?? 0) > 0 };
 }
 
-/** Accueil de Mon espace : deux cartes, Profil agent et Mon équipe. Sans équipe, l'agent arrive sur son profil. */
+/** Accueil de Mon espace : Profil agent, Dossiers en cours et Mon équipe. Sans équipe ni dossier, l'agent arrive sur son profil. */
 export function MonEspaceScreen() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
   const equipe = useMonEquipe();
   const acces = me.data?.acces;
   const espace = NAV.flatMap((section) => section.liens).find((lien) => lien.to === "/app/mon-espace");
 
-  if (equipe.pret && !equipe.visible) return <Navigate to="/app/agents" replace />;
+  // Sans équipe ni dossier à traiter, l'agent arrive directement sur son profil.
+  const dossiers = useQuery({ queryKey: ["dossiers-compteur"], queryFn: () => api<{ ouverts: number; a_traiter: number; en_retard: number }>("/api/v1/dossiers/compteur/") });
+  if (equipe.pret && !equipe.visible && !dossiers.isPending && !dossiers.data?.ouverts) return <Navigate to="/app/agents" replace />;
 
   const profil = espace?.enfants?.find((enfant) => enfant.to === "/app/agents");
+  const boussole = espace?.enfants?.find((enfant) => enfant.to === "/app/mon-espace/dossiers");
   const cartes: LienNav[] = [
     ...(profil ? [{ to: profil.to, icone: profil.icone, libelle: profil.libelle, resume: "", acces: profil.acces }] : []),
+    ...(boussole
+      ? [{
+          to: boussole.to,
+          icone: boussole.icone,
+          libelle: boussole.libelle,
+          resume: dossiers.data?.ouverts
+            ? `${dossiers.data.ouverts} dossier${dossiers.data.ouverts > 1 ? "s" : ""} en cours, dont ${dossiers.data.a_traiter} à traiter par vous${dossiers.data.en_retard ? ` et ${dossiers.data.en_retard} en retard` : ""}.`
+            : "Le courrier reçu, imputé et suivi : à qui il est confié, où il en est, depuis combien de temps.",
+          acces: boussole.acces,
+        }]
+      : []),
     ...(espace ? domainesDuMenu(espace, RESUMES) : []),
   ];
 
@@ -66,6 +80,7 @@ export function MonEspaceScreen() {
                 accent={ACCENTS[index % ACCENTS.length]}
                 autorise={Boolean(acces) && moduleAutorise(acces, carte)}
                 vers={destinationModule(acces, carte)}
+                acces={acces}
               />
             ))}
           </div>

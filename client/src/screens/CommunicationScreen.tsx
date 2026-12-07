@@ -8,6 +8,7 @@ import { dateLongue, nombre } from "../ui/format";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../ui/Modale";
 import { Pagination, usePagination } from "../ui/Pagination";
 import { ActionsImport } from "./ImportAgents";
+import { ChoixResponsables, type ResponsableChoix } from "./communication/ChoixResponsables";
 import { AppChrome } from "./AppChrome";
 import { CLE_COMMUNICATION } from "./CommunicationBouton";
 import { Icone } from "../ui/Icone";
@@ -34,10 +35,17 @@ type Publication = {
   taux: number;
   cible: number;
   emargements: number;
+  lus: number;
+  taux_lu: number;
   en_attente: number;
   publiee_le: string;
   piece_nom: string;
   publique: boolean;
+  /** Communication personnalisée : à qui le document a été confié, qui l'a ouvert, qui l'a fait suivre. */
+  relais: {
+    responsables: { nom: string; fonction: string; structure: string; par: string; vu: boolean; relaye: boolean }[];
+    diffusions: { structure: string; par: string }[];
+  } | null;
 };
 type Tableau = {
   reference_suivante: string;
@@ -53,6 +61,8 @@ type Tableau = {
     taux_lecture: number;
     objectif: number;
     signes: number;
+    lus: number;
+    taux_lu: number;
     agents: number;
     en_attente: number;
     urgences: number;
@@ -79,10 +89,18 @@ const VIDE = {
   nature: "note", urgence: "urgent", perimetre: "tous", intitule: "", corps: "", accuse: true, echeance: "",
   // Périmètre « structure » : le programme, puis le chemin des structures choisies, de la plus large à la plus précise.
   programme: "", chemin: [] as number[], responsables: false,
+  // Communication personnalisée : les responsables cochés, qui relaient, et le message qui accompagne le document.
+  choisis: [] as string[], message_relais: "",
+  // Document officiel public (décret, arrêté) : sans restriction, il touche tout le monde à la fois.
+  publique: false,
 };
 
 /** Libellés de la liste des destinataires ; « tous » se lit « Tout le personnel ». */
-const LIBELLE_PERIMETRE: Record<string, string> = { tous: "Tout le personnel", structure: "Une structure (programme, direction, sous-direction, service)" };
+const LIBELLE_PERIMETRE: Record<string, string> = {
+  tous: "Tout le personnel du ministère",
+  responsables: "Personnaliser : des responsables qui relaient",
+  structure: "Une structure (programme, direction, sous-direction, service)",
+};
 
 /**
  * Les listes en cascade sous le programme : d'abord ses structures de tête (direction générale, direction centrale…),
@@ -106,7 +124,7 @@ function niveauxCascade(structures: StructureCible[], programme: string, chemin:
 }
 
 function ordrePerimetre(code: string): number {
-  return ["tous", "structure", "cadres", "drh"].indexOf(code) >>> 0;
+  return ["tous", "responsables", "structure", "cadres", "drh"].indexOf(code) >>> 0;
 }
 
 function libelleNiveau(options: StructureCible[]): string {
@@ -131,7 +149,13 @@ export function CommunicationScreen() {
   const [choix, setChoix] = useState(["", ""]);
   const data = page.data;
   // Une structure destinataire se choisit au moins jusqu'au programme.
-  const cibleIncomplete = saisie.perimetre === "structure" && !saisie.programme;
+  const cibleIncomplete = (saisie.perimetre === "structure" && !saisie.programme) || (saisie.perimetre === "responsables" && saisie.choisis.length === 0);
+  // Les responsables à cocher ne se chargent que lorsque la rédaction personnalisée est choisie.
+  const responsablesPossibles = useQuery({
+    queryKey: ["communication-responsables"],
+    queryFn: () => api<{ responsables: ResponsableChoix[] }>("/api/v1/communication/responsables/"),
+    enabled: compose && saisie.perimetre === "responsables",
+  });
 
   const liste = useMemo(() => {
     const terme = recherche.trim().toLowerCase();
@@ -162,6 +186,11 @@ export function CommunicationScreen() {
       if (saisie.chemin.length) form.set("cible_structure", String(saisie.chemin[saisie.chemin.length - 1]));
       form.set("responsables_seulement", saisie.responsables ? "true" : "false");
     }
+    if (saisie.perimetre === "responsables") {
+      for (const matricule of saisie.choisis) form.append("responsables", matricule);
+      if (saisie.message_relais.trim()) form.set("message_relais", saisie.message_relais.trim());
+    }
+    if (saisie.publique && saisie.perimetre === "tous") form.set("publique", "true");
     form.set("intitule", saisie.intitule);
     form.set("corps", saisie.corps);
     form.set("accuse", saisie.accuse ? "true" : "false");
@@ -264,8 +293,8 @@ export function CommunicationScreen() {
         {indicateurs && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <Carte index={0} libelle="Publications actives" valeur={nombre(indicateurs.actives)} detail={`${indicateurs.notes} notes · ${indicateurs.circulaires} circulaires · ${indicateurs.evenements} événements · ${indicateurs.communiques + indicateurs.decisions + indicateurs.flashs} autres`} droite={`+${indicateurs.ce_mois} ce mois`} icone="library_books" />
-            <Carte index={1} libelle="Taux de lecture" valeur={`${nombre(indicateurs.taux_lecture, 1)} %`} detail={`Objectif ${indicateurs.objectif} %`} droite={indicateurs.taux_lecture >= indicateurs.objectif ? "Atteint" : "Sous l'objectif"} icone="done_all" barre={indicateurs.taux_lecture} />
-            <Carte index={2} libelle="Lectures" valeur={nombre(indicateurs.signes)} detail={`Sur ${nombre(indicateurs.agents)} destinataires visés`} droite={`${nombre(indicateurs.en_attente)} pas encore ouvertes`} icone="visibility" />
+            <Carte index={1} libelle="Taux de vues" valeur={`${nombre(indicateurs.taux_lecture, 1)} %`} detail={`Objectif ${indicateurs.objectif} % · ${nombre(indicateurs.taux_lu, 1)} % ont confirmé leur lecture`} droite={indicateurs.taux_lecture >= indicateurs.objectif ? "Atteint" : "Sous l'objectif"} icone="done_all" barre={indicateurs.taux_lecture} />
+            <Carte index={2} libelle="Vues et lectures" valeur={`${nombre(indicateurs.signes)} vues`} detail={`${nombre(indicateurs.lus)} lues, sur ${nombre(indicateurs.agents)} destinataires visés`} droite={`${nombre(indicateurs.en_attente)} vues en attente`} icone="visibility" />
             <Carte index={3} libelle="Urgences actives" valeur={nombre(indicateurs.urgences)} detail={indicateurs.urgence_detail || "Aucune alerte en cours"} droite={indicateurs.echeance ? `Échéance ${dateLongue(indicateurs.echeance)}` : ""} icone="priority_high" accent />
           </div>
         )}
@@ -300,14 +329,41 @@ export function CommunicationScreen() {
                   {item.signataire}{item.visa ? ` · ${item.visa}` : ""} · {item.perimetre_libelle}
                   {item.echeance ? ` · Échéance ${dateLongue(item.echeance)}` : ""}
                 </p>
+                {item.relais ? (
+                  <div className="mt-3 rounded-lg border border-hairline bg-surface-container-low p-3">
+                    <p className="font-label-md text-label-md font-bold text-on-surface">Confiée à {item.relais.responsables.length} responsable{item.relais.responsables.length > 1 ? "s" : ""}, qui relaient</p>
+                    <ul className="mt-1 space-y-0.5 font-body-sm text-body-sm text-on-surface-variant">
+                      {item.relais.responsables.map((responsable) => (
+                        <li key={`${responsable.nom}-${responsable.structure}`}>
+                          <span className="text-on-surface">{responsable.nom}</span>
+                          {responsable.structure ? ` · ${responsable.structure}` : ""} ·{" "}
+                          {responsable.relaye ? "a relayé" : responsable.vu ? "a ouvert, n'a pas encore relayé" : "pas encore ouvert"}
+                          {responsable.par ? ` (confiée par ${responsable.par})` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                    {item.relais.diffusions.length > 0 ? (
+                      <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
+                        Diffusée au personnel de : {item.relais.diffusions.map((diffusion) => diffusion.structure).join(", ")}.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {item.accuse && (
                   <div className="mt-3">
                     <div className="flex justify-between font-label-sm text-label-sm">
-                      <span>Lectures</span>
+                      <span>Vues</span>
                       <span className="font-code-num text-primary">{nombre(item.emargements)} / {nombre(item.cible)} ({nombre(item.taux)} %)</span>
                     </div>
                     <div className="mt-1 h-2 rounded-full bg-surface-container-high overflow-hidden">
                       <div className="h-2 bg-primary" style={{ width: `${Math.min(item.taux, 100)}%` }} />
+                    </div>
+                    <div className="mt-2 flex justify-between font-label-sm text-label-sm">
+                      <span>Lues (lecture confirmée)</span>
+                      <span className="font-code-num text-primary">{nombre(item.lus)} / {nombre(item.cible)} ({nombre(item.taux_lu)} %)</span>
+                    </div>
+                    <div className="mt-1 h-2 rounded-full bg-surface-container-high overflow-hidden">
+                      <div className="h-2 bg-secondary" style={{ width: `${Math.min(item.taux_lu, 100)}%` }} />
                     </div>
                   </div>
                 )}
@@ -464,6 +520,28 @@ export function CommunicationScreen() {
               </Select>
             </Champ>
           </div>
+          {saisie.perimetre === "responsables" ? (
+            <div className="mt-4 space-y-4 rounded-lg border border-hairline bg-surface-container-low p-4">
+              <p className="font-body-sm text-body-sm text-on-surface-variant">
+                Le document ne va qu'aux responsables que vous cochez, avec son message. Ils le font suivre à leur personnel depuis leur propre interface : la hiérarchie n'est pas sautée.
+              </p>
+              {responsablesPossibles.isPending ? <Chargement libelle="Chargement des responsables…" enLigne /> : null}
+              {responsablesPossibles.isError ? <p className="font-body-sm text-body-sm text-error" role="alert">La liste des responsables n'a pas pu être chargée.</p> : null}
+              {responsablesPossibles.data ? (
+                <ChoixResponsables libelle="Responsables destinataires" responsables={responsablesPossibles.data.responsables} choisis={saisie.choisis} onChange={(choisis) => setSaisie({ ...saisie, choisis })} />
+              ) : null}
+              <label className="flex flex-col gap-1 font-label-md text-label-md text-on-surface">
+                Message aux responsables
+                <textarea
+                  className={`${CHAMP} h-20 py-2`}
+                  maxLength={2000}
+                  value={saisie.message_relais}
+                  placeholder="Par exemple : veuillez relayer à votre personnel ; vous avez trois semaines pour recenser les admis."
+                  onChange={(event) => setSaisie({ ...saisie, message_relais: event.target.value })}
+                />
+              </label>
+            </div>
+          ) : null}
           {saisie.perimetre === "structure" ? (
             <fieldset className="mt-4 rounded-lg border border-hairline bg-surface-container-low p-4">
               <legend className="px-1 font-label-md text-label-md text-on-surface">Structure destinataire</legend>
@@ -511,8 +589,14 @@ export function CommunicationScreen() {
           <div className="mt-4 flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 font-body-sm text-body-sm text-on-surface">
               <input type="checkbox" checked={saisie.accuse} onChange={(event) => setSaisie({ ...saisie, accuse: event.target.checked })} />
-              Compter l'ouverture par chaque destinataire
+              Compter les vues et les lectures des destinataires
             </label>
+            {saisie.perimetre === "tous" ? (
+              <label className="flex items-center gap-2 font-body-sm text-body-sm text-on-surface">
+                <input type="checkbox" checked={saisie.publique} onChange={(event) => setSaisie({ ...saisie, publique: event.target.checked })} />
+                Document officiel public, accessible à tous sans restriction
+              </label>
+            ) : null}
             <label className="flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
               Échéance
               <input className={CHAMP} type="date" value={saisie.echeance} onChange={(event) => setSaisie({ ...saisie, echeance: event.target.value })} />

@@ -8,6 +8,7 @@ import { CATEGORIE, CLE as CLE_NOTIFICATIONS, ilYA } from "../NotificationBell";
 import { Chargement } from "../../ui/Chargement";
 import { Icone } from "../../ui/Icone";
 import { Pagination, usePagination } from "../../ui/Pagination";
+import { RelayerCommunication } from "./RelayerCommunication";
 
 export type Evenement = {
   id: number;
@@ -23,7 +24,16 @@ export type Evenement = {
   publiee_le: string | null;
   publiee_libelle: string;
   piece_nom: string;
+  accuse: boolean;
+  /** Vu : le détail a été ouvert. */
+  vue: boolean;
+  /** Lu : l'agent a confirmé sa lecture. */
   lue: boolean;
+  /** Communication personnalisée confiée à ce responsable, qui la fait suivre dans sa structure. */
+  a_relayer: boolean;
+  relais_de: string;
+  relais_message: string;
+  deja_relaye: boolean;
 };
 
 export const CLE_EVENEMENTS = ["evenements"];
@@ -51,15 +61,16 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
   const [vue, setVue] = useState<Vue>("evenements");
   const [nature, setNature] = useState("");
   const [ouverte, setOuverte] = useState<number | null>(selection ? Number(selection) || null : null);
+  const [relayee, setRelayee] = useState<Evenement | null>(null);
   const evenements = useQuery({ queryKey: CLE_EVENEMENTS, queryFn: () => api<{ evenements: Evenement[] }>("/api/v1/evenements/") });
   const notifications = useQuery({ queryKey: CLE_NOTIFICATIONS, queryFn: () => api<Notifications>("/api/v1/notifications/") });
-  const lire = useMutation({
-    mutationFn: (id: number) => api(`/api/v1/evenements/${id}/lu/`, { method: "POST" }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: CLE_EVENEMENTS });
-      void client.invalidateQueries({ queryKey: CLE_NOTIFICATIONS });
-    },
-  });
+  const apresLecture = () => {
+    void client.invalidateQueries({ queryKey: CLE_EVENEMENTS });
+    void client.invalidateQueries({ queryKey: CLE_NOTIFICATIONS });
+  };
+  // Vu : l'ouverture du détail suffit. Lu : l'agent confirme, une fois, qu'il a lu le document.
+  const voir = useMutation({ mutationFn: (id: number) => api(`/api/v1/evenements/${id}/vu/`, { method: "POST" }), onSuccess: apresLecture });
+  const confirmer = useMutation({ mutationFn: (id: number) => api(`/api/v1/evenements/${id}/lu/`, { method: "POST" }), onSuccess: apresLecture });
   const notificationLue = useMutation({
     mutationFn: (id: number | "toutes") => apiHorsLigne(id === "toutes" ? "/api/v1/notifications/tout-lu/" : `/api/v1/notifications/${id}/lue/`, { capacite: "notification", libelle: id === "toutes" ? "Toutes les notifications marquées comme lues" : "Notification marquée comme lue" }),
     onSettled: () => void client.invalidateQueries({ queryKey: CLE_NOTIFICATIONS }),
@@ -71,7 +82,7 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
   const visibles = deLaVue.filter((item) => !nature || item.nature === nature);
   const page = usePagination(visibles, `${vue}|${nature}`, 6);
   const dansVue = (cible: Vue) => liste.filter((item) => vueDe(item) === cible);
-  const nonLuesPar = (cible: Vue) => dansVue(cible).filter((item) => !item.lue).length;
+  const nonVuesPar = (cible: Vue) => dansVue(cible).filter((item) => !item.vue).length;
   const listeNotifications = notifications.data?.notifications ?? [];
   const notificationsNonLues = notifications.data?.non_lues ?? 0;
 
@@ -108,7 +119,7 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
   function basculer(item: Evenement) {
     const ouvrir = ouverte !== item.id;
     setOuverte(ouvrir ? item.id : null);
-    if (ouvrir && !item.lue) lire.mutate(item.id);
+    if (ouvrir && !item.vue) voir.mutate(item.id);
   }
 
   function ouvrirNotification(item: NotificationItem) {
@@ -125,10 +136,10 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
     }
   }
 
-  // La publication visée par la notification est lue dès qu'elle s'ouvre.
+  // La publication visée par la notification est vue dès qu'elle s'ouvre.
   useEffect(() => {
     const item = liste.find((element) => element.id === vers);
-    if (item && !item.lue && ouverte === item.id) lire.mutate(item.id);
+    if (item && !item.vue && ouverte === item.id) voir.mutate(item.id);
   }, [vers, liste.length, relance]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (evenements.isPending) return <Chargement libelle="Chargement des événements…" />;
@@ -167,8 +178,8 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
       <div className="px-6 pt-5">
         <div className="inline-flex flex-wrap p-1 bg-surface-container-low rounded-lg gap-1" role="group" aria-label="Rubrique">
           {([
-            ["evenements", "event", "Événements", nonLuesPar("evenements")],
-            ["communiques", "campaign", "Communiqués", nonLuesPar("communiques")],
+            ["evenements", "event", "Événements", nonVuesPar("evenements")],
+            ["communiques", "campaign", "Communiqués", nonVuesPar("communiques")],
             ["notifications", "notifications", "Notifications", notificationsNonLues],
           ] as [Vue, string, string, number][]).map(([code, icone, libelle, nonLues]) => (
             <button
@@ -250,10 +261,15 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="rounded bg-surface-container px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant">{item.nature_libelle}</span>
                         {item.urgence !== "normal" ? <span className={`rounded px-2 py-0.5 font-label-sm text-label-sm font-bold ${TON_URGENCE[item.urgence]}`}>{item.urgence_libelle}</span> : null}
-                        {item.lue ? null : <span className="rounded bg-primary px-2 py-0.5 font-label-sm text-label-sm font-bold text-on-primary">Nouveau</span>}
+                        {item.vue ? null : <span className="rounded bg-primary px-2 py-0.5 font-label-sm text-label-sm font-bold text-on-primary">Nouveau</span>}
+                        {item.lue ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 font-label-sm text-label-sm font-bold text-primary"><Icone nom="done_all" className="text-sm" />Lu</span>
+                        ) : item.vue ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-surface-container px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant"><Icone nom="visibility" className="text-sm" />Vu</span>
+                        ) : null}
                         <time className="font-label-sm text-label-sm text-on-surface-variant" dateTime={item.publiee_le ?? undefined}>{item.publiee_libelle}</time>
                       </span>
-                      <span className={`mt-1 block font-label-lg text-label-lg text-on-surface ${item.lue ? "font-semibold" : "font-bold"}`}>{item.intitule}</span>
+                      <span className={`mt-1 block font-label-lg text-label-lg text-on-surface ${item.vue ? "font-semibold" : "font-bold"}`}>{item.intitule}</span>
                       {detail ? null : <span className="mt-0.5 block font-body-sm text-body-sm text-on-surface-variant line-clamp-2">{item.corps}</span>}
                     </span>
                     <Icone nom={detail ? "expand_less" : "expand_more"} className="text-xl text-on-surface-variant shrink-0" />
@@ -271,6 +287,32 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
                           </button>
                         ) : null}
                       </div>
+                      {item.a_relayer ? (
+                        <div className="rounded-lg border border-primary/40 bg-primary-fixed/20 p-3 space-y-2">
+                          <p className="flex items-center gap-1.5 font-label-lg text-label-lg font-bold text-on-surface"><Icone nom="forward_to_inbox" className="text-lg text-primary" />Communication à relayer</p>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant">Confiée par {item.relais_de} : à vous de la faire suivre à votre personnel, ou aux responsables de votre structure.</p>
+                          {item.relais_message ? <p className="whitespace-pre-line rounded bg-surface-container-lowest px-3 py-2 font-body-md text-body-md text-on-surface">{item.relais_message}</p> : null}
+                          <button type="button" className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-label-md text-label-md font-semibold text-on-primary hover:opacity-90" onClick={() => setRelayee(item)}>
+                            <Icone nom="send" className="text-lg" />{item.deja_relaye ? "Relayer encore" : "Relayer"}
+                          </button>
+                          {item.deja_relaye ? <span className="ml-2 font-label-sm text-label-sm text-on-surface-variant">Déjà relayée au moins une fois.</span> : null}
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-3">
+                        {item.lue ? (
+                          <span className="inline-flex items-center gap-1 font-label-md text-label-md font-bold text-primary"><Icone nom="done_all" className="text-lg" />Lecture confirmée</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={confirmer.isPending}
+                            onClick={() => confirmer.mutate(item.id)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-primary px-3 py-1.5 font-label-md text-label-md font-semibold text-primary hover:bg-primary-fixed/40 disabled:opacity-60"
+                          >
+                            <Icone nom="done_all" className="text-lg" />J'ai lu ce document
+                          </button>
+                        )}
+                        {item.lue ? null : <span className="font-label-sm text-label-sm text-on-surface-variant">{item.accuse ? "Un accusé de lecture est demandé." : "Facultatif : l'ouverture compte déjà comme « vu »."}</span>}
+                      </div>
                     </div>
                   ) : null}
                 </li>
@@ -281,6 +323,7 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
       </div>
       )}
       {vue === "notifications" ? null : <Pagination page={page.page} pages={page.pages} total={page.total} aller={page.aller} libelle="publication" />}
+      {relayee ? <RelayerCommunication id={relayee.id} intitule={relayee.intitule} onClose={() => setRelayee(null)} onFait={() => void client.invalidateQueries({ queryKey: CLE_EVENEMENTS })} /> : null}
     </section>
   );
 }

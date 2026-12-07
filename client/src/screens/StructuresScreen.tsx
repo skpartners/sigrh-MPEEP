@@ -5,7 +5,7 @@ import { ApiError, api } from "../api/client";
 import type { EntiteTutelle } from "../api/types";
 import { rangerStructures } from "../ui/Entites";
 import { useNomenclature, type EmploiNomenclature, type GradeNomenclature, type Nomenclature } from "../ui/Nomenclature";
-import { Modale } from "../ui/Modale";
+import { BOUTON_SECONDAIRE, Modale } from "../ui/Modale";
 import { useAction } from "../ui/useAction";
 import { useFeedback } from "../ui/Feedback";
 import { Pagination, usePagination } from "../ui/Pagination";
@@ -58,8 +58,50 @@ export function StructuresScreen() {
     const filtre = (data?.structures ?? []).filter((item) => !pole || item.pole === pole);
     return rangerStructures(filtre);
   }, [data, pole]);
+
+  // Branches repliées (code de la structure) : leurs structures filles ne sont pas affichées.
+  const [repliees, setRepliees] = useState<ReadonlySet<string>>(new Set());
+  const lignes = useMemo(() => {
+    const resultat: { item: EntiteTutelle; profondeur: number; filles: number; repliee: boolean }[] = [];
+    let masquees: number | null = null; // profondeur de la branche repliée en cours
+    visibles.forEach(({ item, profondeur }, rang) => {
+      if (masquees !== null) {
+        if (profondeur > masquees) return;
+        masquees = null;
+      }
+      let filles = 0;
+      while ((visibles[rang + 1 + filles]?.profondeur ?? 0) > profondeur) filles += 1;
+      const repliee = filles > 0 && repliees.has(item.code);
+      resultat.push({ item, profondeur, filles, repliee });
+      if (repliee) masquees = profondeur;
+    });
+    return resultat;
+  }, [visibles, repliees]);
+  const avecFilles = useMemo(() => visibles.filter((ligne, rang) => (visibles[rang + 1]?.profondeur ?? 0) > ligne.profondeur), [visibles]);
+
+  function basculer(code: string) {
+    setRepliees((actuelles) => {
+      const suite = new Set(actuelles);
+      if (!suite.delete(code)) suite.add(code);
+      return suite;
+    });
+  }
+
+  /** Ne garde affichés que le sommet et son premier niveau : chaque branche au-dessous est repliée. */
+  function toutReduire() {
+    setRepliees(new Set(avecFilles.filter((ligne) => ligne.profondeur >= 1).map((ligne) => ligne.item.code)));
+  }
+
+  /** Dévoile une structure : déplie les branches qui la contiennent (après un ajout, ou une modification). */
+  function devoiler(structure: EntiteTutelle) {
+    const parCode = new Map((data?.structures ?? []).map((item) => [item.code, item]));
+    const ancetres = new Set<string>();
+    for (let parent = parCode.get(structure.parent ?? ""); parent && !ancetres.has(parent.code); parent = parCode.get(parent.parent ?? "")) {
+      ancetres.add(parent.code);
+    }
+    setRepliees((actuelles) => new Set([...actuelles].filter((code) => !ancetres.has(code))));
+  }
   const pagePoles = usePagination(data?.poles ?? [], String(data?.poles.length ?? 0));
-  const pageStructures = usePagination(visibles, pole);
 
   const enregistrer = useMutation({
     mutationFn: () => {
@@ -81,7 +123,16 @@ export function StructuresScreen() {
       await client.invalidateQueries({ queryKey: ["utilisateurs"] });
       await client.invalidateQueries({ queryKey: ["dotation"] });
       await client.invalidateQueries({ queryKey: ["besoins"] });
-      feedback.toast(edition ? "Structure mise à jour" : "Structure ajoutée", structure.nom);
+      const renommage = structure.renommage;
+      const agents = (n: number) => `${n} agent${n > 1 ? "s" : ""}`;
+      const detail = [
+        structure.nom,
+        renommage?.agents ? `${agents(renommage.agents)} rattaché${renommage.agents > 1 ? "s" : ""} mis à jour` : "",
+        renommage?.agents_laisses ? `${agents(renommage.agents_laisses)} laissé${renommage.agents_laisses > 1 ? "s" : ""} à l'ancien nom (une autre structure le porte)` : "",
+        renommage?.agents_a_verifier ? `${agents(renommage.agents_a_verifier)} à vérifier (une autre structure porte le nouveau nom)` : "",
+      ].filter(Boolean).join(" · ");
+      feedback.toast(edition ? "Structure mise à jour" : "Structure ajoutée", detail);
+      devoiler(structure);
       setFormulaire(null);
       setEdition(null);
     },
@@ -148,13 +199,17 @@ export function StructuresScreen() {
   }
 
   function supprimer(item: EntiteTutelle) {
-    void agir({
-      confirmation: `Supprimer la structure « ${item.nom} » ?`,
+    void agir<{ comptes: number; vers: string; interims: number }>({
+      confirmation: `Supprimer la structure « ${item.nom} » ?${item.parent_nom ? ` Les comptes qui lui sont rattachés passeront à « ${item.parent_nom} ».` : ""}`,
       confirmLabel: "Supprimer",
       attente: "Suppression de la structure…",
       route: `/api/v1/structures/${encodeURIComponent(item.code)}/`,
       methode: "DELETE",
       succes: "Structure supprimée",
+      detail: (reponse) => [
+        reponse?.comptes ? `${reponse.comptes} compte${reponse.comptes > 1 ? "s" : ""} rattaché${reponse.comptes > 1 ? "s" : ""} à « ${reponse.vers} »` : "",
+        reponse?.interims ? `${reponse.interims} intérim${reponse.interims > 1 ? "s" : ""} retiré${reponse.interims > 1 ? "s" : ""}` : "",
+      ].filter(Boolean).join(" · "),
     });
   }
 
@@ -176,8 +231,7 @@ export function StructuresScreen() {
           </p>
           <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <h1 className="font-headline-lg text-headline-lg text-on-surface">Structures du ministère</h1>
-              <p className="mt-2 max-w-3xl font-body-md text-body-md text-on-surface-variant">
+              <p className="max-w-3xl font-body-md text-body-md text-on-surface-variant">
                 {data.poles.length} programme{data.poles.length > 1 ? "s" : ""}, {data.structures.length} structure{data.structures.length > 1 ? "s" : ""}. Les grades et les emplois de cette page alimentent les dossiers et les besoins.
               </p>
             </div>
@@ -262,11 +316,21 @@ export function StructuresScreen() {
         </section>
 
         <section className={`${CARTE} overflow-hidden motion-rise`} style={{ "--delay": "160ms" } as CSSProperties}>
-          <div className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <Select className={`${CHAMP} max-w-sm`} value={pole} aria-label="Filtrer par programme" onChange={(event) => setPole(event.target.value)}>
               <option value="">Tous les programmes</option>
               {data.poles.map((item) => <option key={item.code} value={item.code}>{item.libelle}</option>)}
             </Select>
+            <div className="flex items-center gap-2">
+              <button type="button" className={`${BOUTON_SECONDAIRE} inline-flex items-center gap-2`} onClick={toutReduire} disabled={avecFilles.length === 0}>
+                <Icone nom="unfold_less" className="text-lg" />
+                Tout réduire
+              </button>
+              <button type="button" className={`${BOUTON_SECONDAIRE} inline-flex items-center gap-2`} onClick={() => setRepliees(new Set())} disabled={repliees.size === 0}>
+                <Icone nom="unfold_more" className="text-lg" />
+                Tout développer
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[55rem] text-left">
@@ -285,14 +349,33 @@ export function StructuresScreen() {
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center font-body-sm text-body-sm text-on-surface-variant">Aucune structure ne correspond à ce programme.</td>
                   </tr>
-                ) : pageStructures.visibles.map(({ item, profondeur }) => {
+                ) : lignes.map(({ item, profondeur, filles, repliee }) => {
                   const teinte = teinteNiveau(item.niveau);
                   return (
                   <tr key={item.code} className="cursor-pointer border-t border-hairline hover:bg-surface-container-low/70" title={`Modifier ${item.nom}`} onClick={ouvreAuClic(() => ouvrirEdition(item))}>
                     <td className="px-4 py-3 font-body-md text-body-md text-on-surface" style={{ paddingLeft: `${16 + profondeur * 20}px` }}>
                       <span className="inline-flex items-center gap-2">
+                        {filles > 0 ? (
+                          <button
+                            type="button"
+                            className="-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                            aria-expanded={!repliee}
+                            aria-label={`${repliee ? "Développer" : "Réduire"} ${item.nom}`}
+                            title={repliee ? "Développer cette branche" : "Réduire cette branche"}
+                            onClick={() => basculer(item.code)}
+                          >
+                            <Icone nom={repliee ? "chevron_right" : "expand_more"} className="text-base" />
+                          </button>
+                        ) : (
+                          <span className="-ml-1 inline-block size-6 shrink-0" aria-hidden="true" />
+                        )}
                         <span className={`h-2 w-2 shrink-0 rounded-full ${teinte.puce}`} aria-hidden="true" />
                         {item.nom}
+                        {repliee ? (
+                          <span className="rounded-full bg-surface-container px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant">
+                            {filles} masquée{filles > 1 ? "s" : ""}
+                          </span>
+                        ) : null}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -317,7 +400,12 @@ export function StructuresScreen() {
               </tbody>
             </table>
           </div>
-          <Pagination page={pageStructures.page} pages={pageStructures.pages} total={pageStructures.total} aller={pageStructures.aller} libelle="structure" />
+          {/* Pas de pagination : la hiérarchie se lit d'un seul tenant, le retrait de chaque ligne en montre le niveau. */}
+          <p className="border-t border-hairline px-4 py-3 font-label-sm text-label-sm text-on-surface-variant">
+            {lignes.length < visibles.length
+              ? `${lignes.length} structure${lignes.length > 1 ? "s" : ""} affichée${lignes.length > 1 ? "s" : ""} sur ${visibles.length}`
+              : `${visibles.length} structure${visibles.length > 1 ? "s" : ""}`}
+          </p>
         </section>
         </>
         )}

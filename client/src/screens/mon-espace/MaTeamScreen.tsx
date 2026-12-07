@@ -6,6 +6,7 @@ import { AppChrome } from "../AppChrome";
 import { EquipeAgent } from "../dossier-onglets/EquipeAgent";
 import { MutationsEquipe } from "../dotation/MobiliteAgent";
 import { PAGE } from "../grh/ui";
+import { RattachementsEquipe } from "./RattachementsEquipe";
 
 /** Mon espace › Mon équipe › Ma team : présence des structures, collaborateurs, et mutations de l'équipe. */
 export function MaTeamScreen() {
@@ -16,6 +17,7 @@ export function MaTeamScreen() {
       <div className={PAGE}>
         {me.data ? (
           <>
+            <RattachementsEquipe matricule={me.data.matricule} />
             <EquipeAgent matricule={me.data.matricule} />
             <MutationsEquipe />
           </>

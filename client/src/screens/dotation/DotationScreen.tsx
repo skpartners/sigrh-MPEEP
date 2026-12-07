@@ -15,23 +15,21 @@ import { correspond } from "../../ui/recherche";
 
 type Donnees = {
   affectations: Mouvement[];
-  reaffectations: Mouvement[];
   redeploiements: Redeploiement[];
   dispositions: Disposition[];
   structures: Structure[];
   agents: { matricule: string; nom_complet: string; structure: string; affecte: boolean }[];
 };
 
-type Onglet = "affectations" | "reaffectations" | "redeploiements" | "dispositions";
+type Onglet = "affectations" | "redeploiements" | "dispositions";
 const ONGLETS: { id: Onglet; libelle: string; icone: string }[] = [
   { id: "affectations", libelle: "Suivi des affectations", icone: "person_add" },
-  { id: "reaffectations", libelle: "Suivi des réaffectations", icone: "school" },
   { id: "dispositions", libelle: "Suivi des mises à disposition", icone: "handshake" },
   { id: "redeploiements", libelle: "Suivi des redéploiements", icone: "swap_horiz" },
 ];
 const CLE = ["dotation-agents"];
 
-/** Dotation : la répartition des agents et contractuels mis à la disposition du ministère, suivie par la DRH. */
+/** Dotation : la répartition des agents mis à la disposition du ministère, suivie par la DRH. */
 export function DotationScreen() {
   const requete = useQuery({ queryKey: CLE, queryFn: () => api<Donnees>("/api/v1/dotation-agents/"), retry: false });
   const [onglet, setOnglet] = useState<Onglet>("affectations");
@@ -41,15 +39,14 @@ export function DotationScreen() {
     <PageGrh
       rubrique="Programmation des effectifs"
       titre="Dotation"
-      resume="Répartition des agents et contractuels mis à la disposition du ministère : affectations, réaffectations, mises à disposition et redéploiements."
+      resume="Répartition des agents mis à la disposition du ministère : affectations, mises à disposition et redéploiements."
       chargement={requete.isLoading}
       erreur={requete.isError ? "La dotation est réservée à la direction des ressources humaines et à son équipe." : undefined}
     >
       {d ? (
         <>
-          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <section className="grid gap-4 md:grid-cols-3">
             <Kpi icone="person_add" libelle="Affectations" valeur={nombre(d.affectations.length)} detail="Nouveaux agents répartis" />
-            <Kpi icone="school" libelle="Réaffectations" valeur={nombre(d.reaffectations.length)} detail="Après concours professionnel" />
             <Kpi icone="handshake" libelle="Mises à disposition" valeur={nombre(d.dispositions.filter((x) => x.statut === "constatee").length)} detail={`${nombre(d.dispositions.filter((x) => x.statut === "acceptee").length)} à constater`} />
             <Kpi icone="swap_horiz" libelle="Redéploiements" valeur={nombre(d.redeploiements.filter((x) => x.statut === "effectue").length)} detail={`${nombre(d.redeploiements.filter((x) => x.statut === "connu").length)} à suivre`} />
           </section>
@@ -63,8 +60,7 @@ export function DotationScreen() {
             ))}
           </div>
           <section className="rounded-xl bg-surface-container-lowest border border-hairline p-6">
-            {onglet === "affectations" ? <Mouvements type="affectation" lignes={d.affectations} donnees={d} /> : null}
-            {onglet === "reaffectations" ? <Mouvements type="reaffectation" lignes={d.reaffectations} donnees={d} /> : null}
+            {onglet === "affectations" ? <Affectations lignes={d.affectations} donnees={d} /> : null}
             {onglet === "dispositions" ? <Dispositions lignes={d.dispositions} /> : null}
             {onglet === "redeploiements" ? <Redeploiements lignes={d.redeploiements} /> : null}
           </section>
@@ -74,106 +70,86 @@ export function DotationScreen() {
   );
 }
 
-// --- Affectations et réaffectations ---------------------------------------------------------------
+// --- Affectations ---------------------------------------------------------------
 
-function Mouvements({ type, lignes, donnees }: { type: "affectation" | "reaffectation"; lignes: Mouvement[]; donnees: Donnees }) {
+function Affectations({ lignes, donnees }: { lignes: Mouvement[]; donnees: Donnees }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const [recherche, setRecherche] = useState("");
   const [edition, setEdition] = useState<Mouvement | "nouveau" | null>(null);
-  const reaffectation = type === "reaffectation";
   const terme = recherche.trim().toLowerCase();
-  const filtrees = useMemo(() => lignes.filter((l) => !terme || [l.agent.nom_complet, l.agent.matricule, l.structure.nom, l.precedente, l.emploi?.libelle ?? "", l.concours].some((v) => correspond(v, terme))), [lignes, terme]);
-  const page = usePagination(filtrees, terme + type);
+  const filtrees = useMemo(() => lignes.filter((l) => !terme || [l.agent.nom_complet, l.agent.matricule, l.structure.nom, l.emploi?.libelle ?? ""].some((v) => correspond(v, terme))), [lignes, terme]);
+  const page = usePagination(filtrees, terme);
 
   async function retirer(l: Mouvement) {
-    const message = reaffectation ? `Retirer la réaffectation de ${l.agent.nom_complet} ? Il retrouve sa structure précédente.` : `Retirer l'affectation de ${l.agent.nom_complet} ?`;
-    if (!(await feedback.confirm(message, { confirmLabel: "Supprimer" }))) return;
+    if (!(await feedback.confirm(`Retirer l'affectation de ${l.agent.nom_complet} ?`, { confirmLabel: "Supprimer" }))) return;
     await feedback.run("Suppression…", async () => {
       await api(`/api/v1/dotation-agents/mouvements/${l.id}/`, { method: "DELETE" });
       await client.invalidateQueries({ queryKey: CLE });
     }, { success: { title: "Mouvement retiré" }, error: "La suppression n'a pas abouti." });
   }
 
-  const colonnes = reaffectation
-    ? ["Agent", "Structure précédente", "Nouvelle structure", "Concours", "Date d'effet", "Acte", "Actions"]
-    : ["Agent", "Catégorie", "Structure d'affectation", "Emploi", "Date d'effet", "Acte", "Actions"];
+  const colonnes = ["Agent", "Structure d'affectation", "Emploi", "Date d'effet", "Acte", "Actions"];
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <Recherche valeur={recherche} onChange={setRecherche} libelle="Rechercher un mouvement" placeholder="Agent, structure, emploi…" />
+        <Recherche valeur={recherche} onChange={setRecherche} libelle="Rechercher une affectation" placeholder="Agent, structure, emploi…" />
         <button type="button" className={BOUTON} onClick={() => setEdition("nouveau")}>
-          <Icone nom="add" className="text-lg" />{reaffectation ? "Réaffecter un agent" : "Affecter un agent"}
+          <Icone nom="add" className="text-lg" />Affecter un agent
         </button>
       </div>
-      <TableauListe colonnes={colonnes} vide={filtrees.length ? null : lignes.length ? "Aucun mouvement ne correspond à cette recherche." : reaffectation ? "Aucune réaffectation enregistrée." : "Aucune affectation enregistrée."} page={{ ...page, libelle: "mouvement" }}>
+      <TableauListe colonnes={colonnes} vide={filtrees.length ? null : lignes.length ? "Aucune affectation ne correspond à cette recherche." : "Aucune affectation enregistrée."} page={{ ...page, libelle: "affectation" }}>
         {page.visibles.map((l) => (
-          <tr key={l.id} title={`Modifier le mouvement de ${l.agent.nom_complet}`} onClick={ouvreAuClic(() => setEdition(l))} className="cursor-pointer border-b border-hairline text-on-surface align-top hover:bg-surface-container-low/70">
+          <tr key={l.id} title={`Modifier l'affectation de ${l.agent.nom_complet}`} onClick={ouvreAuClic(() => setEdition(l))} className="cursor-pointer border-b border-hairline text-on-surface align-top hover:bg-surface-container-low/70">
             <td className="py-3 pr-4"><span className="font-semibold block">{l.agent.nom_complet}</span><span className="text-on-surface-variant">{l.agent.matricule}{l.agent.grade ? ` · ${l.agent.grade}` : ""}</span></td>
-            {reaffectation ? (
-              <>
-                <td className="py-3 pr-4">{l.precedente || "—"}</td>
-                <td className="py-3 pr-4 font-semibold">{l.structure.nom}{l.emploi ? <span className="block font-normal text-on-surface-variant">{l.emploi.libelle}</span> : null}</td>
-                <td className="py-3 pr-4">{l.concours}</td>
-              </>
-            ) : (
-              <>
-                <td className="py-3 pr-4">{l.categorie_libelle}</td>
-                <td className="py-3 pr-4 font-semibold">{l.structure.nom}</td>
-                <td className="py-3 pr-4">{l.emploi?.libelle ?? "—"}</td>
-              </>
-            )}
+            <td className="py-3 pr-4 font-semibold">{l.structure.nom}</td>
+            <td className="py-3 pr-4">{l.emploi?.libelle ?? "—"}</td>
             <td className="py-3 pr-4 whitespace-nowrap">{dateCourte(l.date_effet)}</td>
             <td className="py-3 pr-4">{l.reference_acte ? <span className="block">{l.reference_acte}</span> : null}<LienDocument url={l.document_url} nom={l.document_nom} /></td>
             <td className="py-3 text-right whitespace-nowrap">
-              <button type="button" className={ICONE} aria-label={`Modifier le mouvement de ${l.agent.nom_complet}`} onClick={() => setEdition(l)}><Icone nom="edit" className="text-lg" /></button>
-              <button type="button" className={ICONE} aria-label={`Supprimer le mouvement de ${l.agent.nom_complet}`} onClick={() => void retirer(l)}><Icone nom="delete" className="text-lg" /></button>
+              <button type="button" className={ICONE} aria-label={`Modifier l'affectation de ${l.agent.nom_complet}`} onClick={() => setEdition(l)}><Icone nom="edit" className="text-lg" /></button>
+              <button type="button" className={ICONE} aria-label={`Supprimer l'affectation de ${l.agent.nom_complet}`} onClick={() => void retirer(l)}><Icone nom="delete" className="text-lg" /></button>
             </td>
           </tr>
         ))}
       </TableauListe>
-      {edition ? <FormulaireMouvement type={type} mouvement={edition === "nouveau" ? null : edition} donnees={donnees} onClose={() => setEdition(null)} /> : null}
+      {edition ? <FormulaireAffectation mouvement={edition === "nouveau" ? null : edition} donnees={donnees} onClose={() => setEdition(null)} /> : null}
     </>
   );
 }
 
-function FormulaireMouvement({ type, mouvement, donnees, onClose }: { type: "affectation" | "reaffectation"; mouvement: Mouvement | null; donnees: Donnees; onClose: () => void }) {
+function FormulaireAffectation({ mouvement, donnees, onClose }: { mouvement: Mouvement | null; donnees: Donnees; onClose: () => void }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const nomenclature = useNomenclature();
-  const reaffectation = type === "reaffectation";
   const [saisie, setSaisie] = useState({
     matricule: mouvement?.agent.matricule ?? "",
-    categorie: mouvement?.categorie ?? "fonctionnaire",
     structure: String(mouvement?.structure.id ?? ""),
     emploi: mouvement?.emploi?.code ?? "",
-    concours: mouvement?.concours ?? "",
     date_effet: mouvement?.date_effet ?? "",
     reference_acte: mouvement?.reference_acte ?? "",
     observation: mouvement?.observation ?? "",
-    precedente: "",
   });
   const [fichier, setFichier] = useState<File | null>(null);
-  const agent = donnees.agents.find((a) => a.matricule === saisie.matricule);
   const emplois = nomenclature.data?.emplois ?? [];
-  const choisis = donnees.agents.filter((a) => (reaffectation ? a.affecte : !a.affecte) || a.matricule === saisie.matricule);
+  const choisis = donnees.agents.filter((a) => !a.affecte || a.matricule === saisie.matricule);
   const envoi = useMutation({
     mutationFn: () => {
       const corps = new FormData();
-      corps.set("type", type);
+      corps.set("type", "affectation");
       Object.entries(saisie).forEach(([cle, valeur]) => { if (valeur !== "") corps.set(cle, valeur); });
       if (fichier) corps.set("document", fichier);
       return api(mouvement ? `/api/v1/dotation-agents/mouvements/${mouvement.id}/` : "/api/v1/dotation-agents/mouvements/", { method: mouvement ? "PATCH" : "POST", body: corps });
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: CLE });
-      feedback.toast(mouvement ? "Mouvement mis à jour" : reaffectation ? "Réaffectation enregistrée" : "Affectation enregistrée");
+      feedback.toast(mouvement ? "Affectation mise à jour" : "Affectation enregistrée");
       onClose();
     },
   });
   const champ = (cle: keyof typeof saisie) => (e: { target: { value: string } }) => setSaisie({ ...saisie, [cle]: e.target.value });
   return (
-    <Modale titre={mouvement ? "Modifier le mouvement" : reaffectation ? "Réaffecter un agent" : "Affecter un agent"} sousTitre={reaffectation ? "Fonctionnaire ayant réussi un concours professionnel : sa structure précédente est conservée." : "Nouvel agent ou contractuel mis à la disposition du ministère."} icone={reaffectation ? "school" : "person_add"} taille="lg" onClose={onClose} onSubmit={() => envoi.mutate()} enCours={envoi.isPending} erreur={erreurDe(envoi.error, "Le mouvement n'a pas été enregistré.")}>
+    <Modale titre={mouvement ? "Modifier l'affectation" : "Affecter un agent"} sousTitre="Nouvel agent mis à la disposition du ministère." icone="person_add" taille="lg" onClose={onClose} onSubmit={() => envoi.mutate()} enCours={envoi.isPending} erreur={erreurDe(envoi.error, "L'affectation n'a pas été enregistrée.")}>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <label className="block md:col-span-2">
           <span className={LIBELLE}>Agent <span className="text-error">*</span></span>
@@ -182,14 +158,8 @@ function FormulaireMouvement({ type, mouvement, donnees, onClose }: { type: "aff
             {choisis.map((a) => <option key={a.matricule} value={a.matricule}>{a.nom_complet} · {a.matricule}{a.affecte ? ` · ${a.structure}` : " · sans structure"}</option>)}
           </Select>
         </label>
-        {reaffectation && !mouvement ? (
-          <div className="md:col-span-2 rounded bg-surface-container-low px-3 py-2 font-body-sm text-body-sm">
-            <span className="font-semibold">Structure précédente (conservée) : </span>{agent?.affecte ? agent.structure : agent ? "non reconnue dans les paramètres" : "—"}
-            {agent && !agent.affecte ? <input className={`${CHAMP} mt-2`} placeholder="Indiquez-la" value={saisie.precedente} onChange={champ("precedente")} aria-label="Structure précédente" /> : null}
-          </div>
-        ) : null}
         <label className="block">
-          <span className={LIBELLE}>{reaffectation ? "Nouvelle structure" : "Structure d'affectation"} <span className="text-error">*</span></span>
+          <span className={LIBELLE}>Structure d'affectation <span className="text-error">*</span></span>
           <Select className={CHAMP} required value={saisie.structure} onChange={champ("structure")}>
             <option value="">Choisir une structure…</option>
             {donnees.structures.map((s) => <option key={s.id} value={s.id}>{s.nom} ({s.niveau_libelle})</option>)}
@@ -199,17 +169,6 @@ function FormulaireMouvement({ type, mouvement, donnees, onClose }: { type: "aff
           <span className={LIBELLE}>Emploi</span>
           <SelectEmploi className={CHAMP} valeur={emplois.find((e) => e.code === saisie.emploi)?.libelle ?? ""} emplois={emplois} onChange={(libelle) => setSaisie({ ...saisie, emploi: emplois.find((e) => e.libelle === libelle)?.code ?? "" })} />
         </label>
-        {reaffectation ? (
-          <label className="block md:col-span-2"><span className={LIBELLE}>Concours professionnel réussi <span className="text-error">*</span></span><input className={CHAMP} required maxLength={200} value={saisie.concours} onChange={champ("concours")} /></label>
-        ) : (
-          <label className="block">
-            <span className={LIBELLE}>Catégorie</span>
-            <Select className={CHAMP} value={saisie.categorie} onChange={champ("categorie")}>
-              <option value="fonctionnaire">Fonctionnaire</option>
-              <option value="contractuel">Contractuel</option>
-            </Select>
-          </label>
-        )}
         <label className="block"><span className={LIBELLE}>Date d'effet <span className="text-error">*</span></span><input className={CHAMP} required type="date" value={saisie.date_effet} onChange={champ("date_effet")} /></label>
         <label className="block"><span className={LIBELLE}>Référence de l'acte</span><input className={CHAMP} maxLength={120} value={saisie.reference_acte} onChange={champ("reference_acte")} /></label>
         <label className="block md:col-span-2"><span className={LIBELLE}>Acte (PDF ou image, 5 Mo)</span><input className={CHAMP_GRH} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(e) => setFichier(e.target.files?.[0] ?? null)} /></label>

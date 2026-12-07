@@ -138,7 +138,7 @@ function FicheCirculation({ acte, onClose }: { acte: Acte; onClose: () => void }
           <dt className="text-[#0b1c30]/70">Emploi</dt>
           <dd>{agent.corps} · grade {agent.grade}, échelon {agent.echelon}</dd>
           <dt className="text-[#0b1c30]/70">Affectation</dt>
-          <dd>{acte.organisme} · {acte.structure}</dd>
+          <dd>{acte.structure}</dd>
           <dt className="text-[#0b1c30]/70">Date d'effet</dt>
           <dd>{acte.date_effet ? dateFr(acte.date_effet) : "À fixer"}</dd>
         </dl>

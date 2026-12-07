@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Icone } from "../../ui/Icone";
-import { libelleValeur, type ConfigTcd, type SourceCatalogue, type Zone } from "./moteur";
+import { libelleValeur, type ChampCatalogue, type ConfigTcd, type SourceCatalogue, type Zone } from "./moteur";
 
 const CHAMP = "h-9 w-full px-3 rounded border border-outline-variant bg-surface-container-lowest font-body-sm text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
 const TYPE_GLISSE = "application/x-sigrh-tcd";
@@ -38,6 +38,8 @@ export function VoletChamps({ config, source, actions, onFermer }: {
   const [recherche, setRecherche] = useState("");
   const [survol, setSurvol] = useState<Zone | null>(null);
   const utilises = new Set([...config.filtres, ...config.colonnes, ...config.lignes]);
+  // Un champ hiérarchique (« Structure ») est coché quand tous ses niveaux sont placés.
+  const place = (champ: ChampCatalogue) => utilises.has(champ.code) || Boolean(champ.niveaux?.length && champ.niveaux.every((niveau) => utilises.has(niveau)));
   const mesuresUtilisees = new Set(config.valeurs.map((valeur) => valeur.mesure));
   const cherche = normaliser(recherche);
   const champs = (source?.champs ?? []).filter((champ) => !cherche || normaliser(`${champ.groupe} ${champ.libelle}`).includes(cherche));
@@ -79,7 +81,7 @@ export function VoletChamps({ config, source, actions, onFermer }: {
             <ElementListe
               key={champ.code}
               libelle={champ.libelle}
-              coche={utilises.has(champ.code)}
+              coche={place(champ)}
               glisse={{ genre: "champ", code: champ.code, de: "liste" }}
               onCocher={(coche) => (coche ? actions.placerChamp(champ.code, "lignes") : actions.retirerChamp(champ.code))}
             />
@@ -91,7 +93,7 @@ export function VoletChamps({ config, source, actions, onFermer }: {
               <ElementListe
                 key={champ.code}
                 libelle={champ.libelle}
-                coche={utilises.has(champ.code)}
+                coche={place(champ)}
                 glisse={{ genre: "champ", code: champ.code, de: "liste" }}
                 onCocher={(coche) => (coche ? actions.placerChamp(champ.code, "lignes") : actions.retirerChamp(champ.code))}
               />

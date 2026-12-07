@@ -51,8 +51,7 @@ export function FormationScreen() {
         <div className={`${CARTE} p-6 motion-rise`}>
           <div className="space-y-4">
             <div>
-              <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Élaboration du plan de formation</h1>
-              <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">Exercice {data?.exercice ?? ""}</p>
+              <p className="font-body-sm text-body-sm text-on-surface-variant">Exercice {data?.exercice ?? ""}</p>
             </div>
             <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
               <button type="button" className={`${BOUTON_SECONDAIRE} shrink-0`} onClick={exporter} disabled={!data}>

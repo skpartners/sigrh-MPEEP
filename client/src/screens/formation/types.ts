@@ -59,7 +59,7 @@ export type Candidature = {
   note_satisfaction: number | null;
   piece: boolean;
   session: { code: string; libelle: string };
-  agent: { matricule: string; nom_complet: string; initiales: string; fonction: string; organisme: string };
+  agent: { matricule: string; nom_complet: string; initiales: string; fonction: string; structure: string };
 };
 
 export type Prestataire = {

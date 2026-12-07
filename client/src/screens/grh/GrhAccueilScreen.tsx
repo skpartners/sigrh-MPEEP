@@ -25,7 +25,7 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
   },
   "IV. Programmation des effectifs": {
     icone: "groups",
-    resume: "Besoins exprimés, validés en Conférence puis au Catalogue, dotation et bilan de satisfaction.",
+    resume: "Besoins exprimés, retenus en Conférence interne puis au Catalogue, dotation et bilan de satisfaction.",
   },
   "V. Documents publics & communication": {
     icone: "campaign",
@@ -59,6 +59,7 @@ export function GrhAccueilScreen() {
               accent={ACCENTS[index % ACCENTS.length]}
               autorise={moduleAutorise(acces, domaine)}
               vers={destinationModule(acces, domaine)}
+              acces={acces}
             />
           ))}
         </div>

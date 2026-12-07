@@ -13,7 +13,7 @@ export type Structure = { id: number; nom: string; niveau_libelle: string };
 export type AgentRef = { matricule: string; nom_complet: string; grade?: string };
 
 export type Mouvement = {
-  id: number; reference: string; type: "affectation" | "reaffectation"; categorie: string; categorie_libelle: string;
+  id: number; reference: string; type: "affectation";
   agent: AgentRef; structure: { id: number; nom: string }; precedente: string; emploi: { code: string; libelle: string } | null;
   concours: string; date_effet: string; reference_acte: string; document_url: string; document_nom: string; observation: string;
 };

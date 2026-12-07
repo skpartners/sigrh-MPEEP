@@ -5,6 +5,7 @@ import { init, use, type EChartsCoreOption, type EChartsType } from "echarts/cor
 import { CanvasRenderer } from "echarts/renderers";
 import { telechargerClasseurGraphique } from "./classeurGraphique";
 import { paletteGraphique, useCouleurs } from "./Couleurs";
+import { nomCourt } from "./sigle";
 
 use([
   BarChart,
@@ -31,13 +32,16 @@ const FOND_ETIQUETTE = {
   borderWidth: 1,
   borderRadius: 4,
   padding: [2, 5],
-  color: "#1C1C1C",
-  fontWeight: 600 as const,
+  color: "#000000",
+  fontWeight: "bold" as const,
 };
+
+/** Axes, légendes et étiquettes : texte noir et gras, lisible sur le fond clair des blocs comme à l'impression. */
+const TEXTE_NOIR = { color: "#000000", fontWeight: "bold" as const };
 
 function styleTexte() {
   const racine = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return { fontFamily: "Hanken Grotesk Variable, sans-serif", fontSize: Math.round((12 * racine) / 16) };
+  return { fontFamily: "Hanken Grotesk Variable, sans-serif", fontSize: Math.round((12 * racine) / 16), ...TEXTE_NOIR };
 }
 
 export const FORMES = [
@@ -181,23 +185,28 @@ export function ChoixForme({ forme, onChange }: { forme: FormeGraphique; onChang
 }
 
 /** Graphique piloté de l'extérieur : la forme et les réglages viennent de l'appelant (tableau croisé). */
-export function Toile({ forme, series, etiquettes, legende, hauteur, titre = "Graphique", couleurs: imposees, onSelection }: {
+export function Toile({ forme, series, etiquettes, legende, hauteur, titre = "Graphique", couleurs: imposees, abreger = false, onSelection, miseEnAvant }: {
   forme: FormeGraphique;
   series: SerieGraphique[];
   etiquettes: boolean;
   legende: boolean;
   hauteur: number;
   titre?: string;
+  /** Noms de structures : l'axe des catégories les écrit en sigles (DGPE, DSE…) ; l'infobulle et le forage gardent le nom entier. */
+  abreger?: boolean;
   /** Couleurs choisies par l'utilisateur ; elles passent avant la palette de l'application. */
   couleurs?: string[];
   /** Clic sur une barre, un point ou une part : reçoit le libellé de la catégorie (forage). */
   onSelection?: (libelle: string) => void;
+  /** Catégorie choisie par l'utilisateur : les autres s'estompent. */
+  miseEnAvant?: string;
 }) {
   const noeud = useRef<HTMLDivElement>(null);
   const graphique = useRef<EChartsType | null>(null);
   const couleurs = useCouleurs();
   const selection = useRef(onSelection);
   selection.current = onSelection;
+  const clicable = Boolean(onSelection);
 
   useEffect(() => {
     const element = noeud.current;
@@ -222,9 +231,9 @@ export function Toile({ forme, series, etiquettes, legende, hauteur, titre = "Gr
     const palette = paletteGraphique(couleurs);
     const personnalisees = JSON.parse(choisies) as string[];
     // Les couleurs choisies passent devant ; la palette de l'application complète les séries qui n'en ont pas.
-    graphique.current?.setOption(option(forme, JSON.parse(signature) as SerieGraphique[], etiquettes, legende, [...personnalisees, ...palette]), true);
-    if (element_clicable(noeud.current)) noeud.current.style.cursor = onSelection ? "pointer" : "default";
-  }, [forme, signature, etiquettes, legende, couleurs, choisies, onSelection]);
+    graphique.current?.setOption(option(forme, JSON.parse(signature) as SerieGraphique[], etiquettes, legende, [...personnalisees, ...palette], abreger, miseEnAvant), true);
+    if (element_clicable(noeud.current)) noeud.current.style.cursor = clicable ? "pointer" : "default";
+  }, [forme, signature, etiquettes, legende, couleurs, choisies, abreger, clicable, miseEnAvant]);
 
   // hauteur est donnée en px à la police par défaut ; en rem, le graphique grandit avec la police du navigateur.
   return <div ref={noeud} style={{ height: `${hauteur / 16}rem` }} role="img" aria-label={titre} />;
@@ -234,16 +243,17 @@ function element_clicable(noeud: HTMLDivElement | null): noeud is HTMLDivElement
   return noeud !== null;
 }
 
-function option(forme: FormeGraphique, series: SerieGraphique[], etiquettes: boolean, legende: boolean, palette: string[]): EChartsCoreOption {
+function option(forme: FormeGraphique, series: SerieGraphique[], etiquettes: boolean, legende: boolean, palette: string[], abreger = false, miseEnAvant?: string): EChartsCoreOption {
+  const attenue = (libelle: string) => (miseEnAvant !== undefined && libelle !== miseEnAvant ? { opacity: 0.3 } : undefined);
   const source = series.length > 1 ? series[series.length - 1] : series[0];
   const categories = (series[0]?.points ?? []).map((point) => point.libelle);
   if (forme === "secteur" || forme === "anneau" || forme === "entonnoir") {
-    const donnees = (source?.points ?? []).map((point) => ({ name: point.libelle, value: point.total }));
+    const donnees = (source?.points ?? []).map((point) => ({ name: point.libelle, value: point.total, itemStyle: attenue(point.libelle) }));
     return {
       color: palette,
       textStyle: styleTexte(),
       tooltip: { trigger: "item" },
-      legend: legende ? { type: "scroll", bottom: 0 } : undefined,
+      legend: legende ? { type: "scroll", bottom: 0, textStyle: TEXTE_NOIR } : undefined,
       series: [{
         type: forme === "entonnoir" ? "funnel" : "pie",
         radius: forme === "anneau" ? ["42%", "68%"] : "68%",
@@ -269,10 +279,10 @@ function option(forme: FormeGraphique, series: SerieGraphique[], etiquettes: boo
   const valeurs = forme === "pourcentage" ? enPourcentage(series) : pyramide ? series.map((serie, rang) => (rang === 0 ? { ...serie, points: serie.points.map((point) => ({ ...point, total: -point.total })) } : serie)) : series;
   const beaucoup = categories.length > 8;
   // En barres horizontales, la première catégorie se lit en haut, comme dans le tableau.
-  const axeCategorie = { type: "category" as const, data: categories, ...(pyramide ? { axisTick: { show: false } } : {}), inverse: horizontale && !pyramide, axisLabel: { hideOverlap: true, width: horizontale ? 140 : 110, overflow: "truncate" as const } };
+  const axeCategorie = { type: "category" as const, data: categories, ...(pyramide ? { axisTick: { show: false } } : {}), inverse: horizontale && !pyramide, axisLabel: { ...TEXTE_NOIR, hideOverlap: true, width: horizontale ? 140 : 110, overflow: "truncate" as const, ...(abreger ? { formatter: (nom: string) => nomCourt(nom) } : {}) } };
   // Des comptages n'ont pas de graduation à 0,2 : l'axe reste en entiers quand toutes les valeurs le sont.
   const entiers = valeurs.every((serie) => serie.points.every((point) => Number.isInteger(point.total)));
-  const axeValeur = { type: "value" as const, max: forme === "pourcentage" ? 100 : undefined, minInterval: entiers && forme !== "pourcentage" ? 1 : undefined, axisLabel: pyramide ? { formatter: (valeur: number) => Math.abs(valeur).toLocaleString("fr-FR") } : undefined };
+  const axeValeur = { type: "value" as const, max: forme === "pourcentage" ? 100 : undefined, minInterval: entiers && forme !== "pourcentage" ? 1 : undefined, axisLabel: { ...TEXTE_NOIR, ...(pyramide ? { formatter: (valeur: number) => Math.abs(valeur).toLocaleString("fr-FR") } : {}) } };
   return {
     color: palette,
     textStyle: styleTexte(),
@@ -284,7 +294,7 @@ function option(forme: FormeGraphique, series: SerieGraphique[], etiquettes: boo
         return forme === "pourcentage" ? `${valeur.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %` : valeur.toLocaleString("fr-FR");
       },
     },
-    legend: legende && series.length > 1 ? { type: "scroll", bottom: 0 } : undefined,
+    legend: legende && series.length > 1 ? { type: "scroll", bottom: 0, textStyle: TEXTE_NOIR } : undefined,
     grid: { left: 8, right: etiquettes && horizontale ? 36 : 12, top: etiquettes && !horizontale ? 28 : 16, bottom: (legende && series.length > 1) || beaucoup ? 56 : 8, containLabel: true },
     dataZoom: beaucoup
       ? [{ type: "slider", start: 0, end: Math.round((8 / categories.length) * 100), ...(horizontale ? { yAxisIndex: 0 } : { xAxisIndex: 0 }) }]
@@ -306,7 +316,7 @@ function option(forme: FormeGraphique, series: SerieGraphique[], etiquettes: boo
         formatter: (point: { value?: number }) => formater(pyramide && typeof point.value === "number" ? Math.abs(point.value) : point.value, forme === "pourcentage"),
       },
       labelLayout: { hideOverlap: true },
-      data: serie.points.map((point) => point.total),
+      data: serie.points.map((point) => ({ value: point.total, itemStyle: attenue(point.libelle) })),
     })),
   };
 }

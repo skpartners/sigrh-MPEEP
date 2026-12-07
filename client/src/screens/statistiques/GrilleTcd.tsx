@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Icone } from "../../ui/Icone";
 import { nombre } from "../../ui/format";
-import { CLE_TOTAL, formaterValeur, libelleChamp, libelleValeur, type ConfigTcd, type ResultatTcd, type SourceCatalogue } from "./moteur";
+import { CLE_TOTAL, enteteLignes, formaterValeur, libelleValeur, type ConfigTcd, type ResultatTcd, type SourceCatalogue } from "./moteur";
 
 const PAS_LIGNES = 400;
 const MAX_COLONNES = 150;
@@ -27,7 +27,7 @@ export function GrilleTcd({ resultat, config, source, onBasculer }: {
   const hauteur = (avecColonnes ? config.colonnes.length : 0) + (rangValeurs ? 1 : 0);
   const visibles = resultat.lignes.filter((ligne) => !ligne.cachee);
   const affichees = visibles.slice(0, limite);
-  const coin = config.lignes.map((code) => libelleChamp(code, source)).join(" / ") || "Étiquettes de lignes";
+  const coin = enteteLignes(config.lignes, source) || "Étiquettes de lignes";
 
   const rangs: ReactNode[][] = Array.from({ length: hauteur }, () => []);
   rangs.forEach((rang, niveau) => {

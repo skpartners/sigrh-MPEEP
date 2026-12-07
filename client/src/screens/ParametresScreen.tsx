@@ -227,11 +227,6 @@ export function ParametresScreen() {
   return (
     <AppChrome>
       <div className={PAGE}>
-        <div className="motion-rise bg-surface-container-lowest p-6 rounded-lg border border-hairline space-y-1.5">
-          <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Gouvernance · Paramètres</p>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface">Paramètres du ministère</h1>
-        </div>
-
         {page.isError ? (
           <p className="font-body-md text-body-md text-error" role="alert">
             {page.error instanceof ApiError ? page.error.message : "Les paramètres n'ont pas pu être chargés."}

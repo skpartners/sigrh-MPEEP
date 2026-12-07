@@ -133,6 +133,7 @@ export function LoginScreen() {
       </Link>
 
       <section ref={carteRef} className="login-carte motion-overlay-card relative z-10 w-full max-w-lg rounded-2xl border border-white/40 bg-white/20 px-6 py-8 court:py-5 tres-court:py-4 shadow-[0_20px_60px_color-mix(in_oklab,var(--color-primary)_32%,transparent)] backdrop-blur-2xl sm:px-8">
+        <div className="bande-drapeau absolute inset-x-0 top-0 rounded-t-2xl" aria-hidden="true" />
         <header className="mb-8 court:mb-5 tres-court:mb-3 text-center">
           <LogoAvecArmoiries />
           <p className="mt-4 court:mt-2 tres-court:hidden font-label-lg text-label-lg font-bold tracking-widest text-primary uppercase">

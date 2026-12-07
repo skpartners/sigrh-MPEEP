@@ -210,9 +210,9 @@ export function Modale({
   const contenu = (
     <>
       <div className="flex h-1 w-full shrink-0" aria-hidden="true">
-        <span className="w-1/3 bg-secondary-container" />
-        <span className="w-1/3 bg-surface-container" />
         <span className="w-1/3 bg-primary-container" />
+        <span className="w-1/3 bg-surface-container-lowest" />
+        <span className="w-1/3 bg-secondary" />
       </div>
       <span className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-outline-variant sm:hidden" aria-hidden="true" />
       <header className={`flex shrink-0 gap-3 px-5 pt-4 pb-3 sm:px-6 sm:pt-5 ${centre ? "flex-col items-center text-center" : "items-start"}`}>

@@ -71,7 +71,7 @@ export function DashboardScreen({ portee = "equipe" }: { portee?: PorteeTableau 
                   ) : null}
                   <span>Exercice {data?.exercice ?? new Date().getFullYear()}</span>
                   <span className="w-1 h-1 rounded-full bg-on-primary/50" aria-hidden="true"></span>
-                  <span>{portee === "grh" ? "Tout le personnel du ministère" : "Mon équipe"}</span>
+                  <span>{portee === "grh" ? (data?.etats?.perimetre ? "Personnel de mon périmètre" : "Tout le personnel du ministère") : "Mon équipe"}</span>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -328,7 +328,6 @@ function VisaLigne({ visa, signatureUrl, onTraite }: { visa: Visa; signatureUrl:
               {visa.agent.nom_complet}
             </Link>
             <span className="font-code-num text-code-num text-on-surface-variant font-medium">Mat. {visa.agent.matricule}</span>
-            <span className="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-primary font-bold">{visa.agent.organisme_sigle}</span>
           </div>
           <p className="font-body-sm text-body-sm text-on-surface font-medium flex items-start gap-1.5">
             <Icone nom={CATEGORIE_ICONE[visa.categorie] ?? "description"} className="text-base text-primary" />

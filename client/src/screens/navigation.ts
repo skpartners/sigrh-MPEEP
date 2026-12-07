@@ -8,6 +8,8 @@ export type LienNav = {
   icone: string;
   libelle: string;
   resume: string;
+  /** Une phrase pour la carte de l'accueil, quand le résumé est trop long pour tenir dessus. */
+  accroche?: string;
   acces: AccesMenu;
   enfants?: EnfantNav[];
   /** Visible au menu mais non ouvrant : le module n'est pas encore livré. */
@@ -37,6 +39,7 @@ export const NAV: SectionNav[] = [
         icone: "hub",
         libelle: "GRH",
         resume: "Gestion des ressources humaines : carrières, action sociale, formation continue, programmation des effectifs, documents publics et communication, projets et études RH, statistiques.",
+        accroche: "Carrières, formation, programmation des effectifs, projets RH et statistiques du personnel.",
         acces: { module: "Carrières & Actes", fonction: "Accueil" },
         enfants: [
           { to: "/app/grh", end: true, icone: "hub", libelle: "Accueil GRH", acces: { module: "Carrières & Actes", fonction: "Accueil" } },
@@ -53,7 +56,7 @@ export const NAV: SectionNav[] = [
           { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Suivi du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "III. Formation continue" },
           { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "III. Formation continue" },
           { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins exprimés", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "IV. Programmation des effectifs" },
-          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins validés en Conférence de programmation", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "IV. Programmation des effectifs" },
+          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "IV. Programmation des effectifs" },
           { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "IV. Programmation des effectifs" },
           { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "IV. Programmation des effectifs" },
           { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "IV. Programmation des effectifs" },
@@ -98,11 +101,14 @@ export const NAV: SectionNav[] = [
         end: true,
         icone: "person",
         libelle: "Mon espace",
-        resume: "Le profil agent (informations personnelles, familiales et professionnelles, demandes de congé, de permission, d’actes et de mutation, documents administratifs) et, pour qui encadre, Mon équipe : tableau de bord, demandes en attente de validation et Ma team.",
+        resume: "Le profil agent (informations personnelles, familiales et professionnelles, demandes de congé, de permission, d’actes et de mutation, documents administratifs), les dossiers en cours qui vous sont imputés et, pour qui encadre, Mon équipe : tableau de bord, demandes en attente de validation et Ma team.",
+        accroche: "Votre dossier, vos demandes, le travail qui vous est confié et votre équipe.",
         acces: ACCES_PROFIL,
         enfants: [
           { to: "/app/mon-espace", end: true, icone: "person", libelle: "Accueil", acces: ACCES_PROFIL },
           { to: "/app/agents", icone: "badge", libelle: "Profil agent", acces: ACCES_PROFIL },
+          // La boussole du travail : le courrier reçu, imputé, suivi. Ouverte à tout agent à qui un dossier est imputé.
+          { to: "/app/mon-espace/dossiers", icone: "folder_open", libelle: "Dossiers en cours", acces: ACCES_PROFIL },
           { to: "/app/tableau-de-bord", end: true, icone: "dashboard", libelle: "Tableau de bord", acces: { module: "Statistiques & RBAC", fonction: "Tableau de bord" }, groupe: MON_EQUIPE },
           { to: "/app/mon-equipe/validations", icone: "rule", libelle: "Demandes en attente de validation", acces: ACCES_PROFIL, groupe: MON_EQUIPE },
           { to: "/app/mon-equipe/ma-team", icone: "groups", libelle: "Ma team", acces: ACCES_PROFIL, groupe: MON_EQUIPE },

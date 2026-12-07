@@ -1,6 +1,7 @@
 import type { SerieGraphique } from "../../ui/Graphique";
 import {
   calculerTcd,
+  champsUtilises,
   configComplete,
   configVide,
   seriesGraphique,
@@ -16,12 +17,13 @@ import {
  * dont la première feuille porte les blocs et la seconde la synthèse.
  */
 
-export type Redaction = "programme" | "grade" | "age" | "famille" | "statut" | "libre";
+/** « programme » est la rédaction historique du bloc des structures ; « programmes » rédige l'effectif par programme. */
+export type Redaction = "programme" | "programmes" | "types_agents" | "grade" | "age" | "famille" | "emploi" | "retraite" | "statut" | "libre";
 
 export type BlocEtat = {
   id: string;
   redaction: Redaction;
-  /** Surtitre du bloc, par exemple « GRAPHIQUE 1 · STRUCTURES ET PROGRAMMES ». */
+  /** Surtitre du bloc, par exemple « GRAPHIQUE 1 · STRUCTURES ». */
   kicker: string;
   titre: string;
   /** Tant qu'il est vrai, le titre est rédigé à partir des données. */
@@ -65,8 +67,11 @@ function config(partiel: Partial<ConfigTcd>, graphique: Partial<ConfigTcd["graph
   });
 }
 
-/** L'état du personnel de la maquette STAT_graphiques : cinq blocs, du plus général au plus fin. */
+/** L'état du personnel de la maquette STAT_graphiques : neuf blocs, du plus général au plus fin. */
 export function etatDuPersonnel(): ConfigEtat {
+  // Les départs à la retraite se lisent sur les dix années qui viennent, à compter de l'année en cours.
+  const annee = new Date().getFullYear();
+  const prochaines = Array.from({ length: 10 }, (_, rang) => String(annee + rang));
   return {
     titre: "État du personnel — analyse graphique",
     sous_titre: "Hommes / femmes : orange = hommes, vert = femmes. Les titres et les points à retenir se recalculent à partir des données.",
@@ -76,21 +81,49 @@ export function etatDuPersonnel(): ConfigEtat {
       {
         id: "structures",
         redaction: "programme",
-        kicker: "GRAPHIQUE 1  ·  STRUCTURES ET PROGRAMMES",
+        kicker: "GRAPHIQUE 1  ·  STRUCTURES",
         titre: "",
         titre_auto: true,
-        sous_titre: "Effectif par programme et par structure, selon le genre (nombre d'agents ; part dans l'effectif total)",
+        sous_titre: "Effectif par structure, selon le genre (nombre d'agents ; part dans l'effectif total) — directions générales, le Cabinet étant détaillé par ses directions, d'après la hiérarchie des paramètres",
         commentaires: null,
         anneau: false,
         config: config(
-          { lignes: ["programme", "direction"], colonnes: ["sexe"], tri: { par: "valeur", sens: "desc" } },
+          { lignes: ["direction_generale", "direction_cabinet"], colonnes: ["sexe"], tri: { par: "valeur", sens: "desc" } },
           { forme: "empilee-horizontale", niveau: 1 },
+        ),
+      },
+      {
+        id: "programmes",
+        redaction: "programmes",
+        kicker: "GRAPHIQUE 2  ·  PROGRAMMES",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "Effectif par programme, selon le genre, trié par effectif décroissant (nombre d'agents ; part dans l'effectif total) — programme de la direction de rattachement, d'après la hiérarchie des paramètres",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["programme"], colonnes: ["sexe"], tri: { par: "valeur", sens: "desc" } },
+          { forme: "empilee-horizontale" },
+        ),
+      },
+      {
+        id: "types-agents",
+        redaction: "types_agents",
+        kicker: "GRAPHIQUE 3  ·  TYPES D'AGENTS",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "À gauche : répartition par type d'agent (% de l'effectif) — à droite : effectif selon le genre. Conception : catégorie A ; application : B ; exécution : C et D",
+        commentaires: null,
+        anneau: true,
+        config: config(
+          { lignes: ["categorie_fonction"], colonnes: ["sexe"] },
+          { forme: "empilee-horizontale" },
         ),
       },
       {
         id: "grades",
         redaction: "grade",
-        kicker: "GRAPHIQUE 2  ·  CATÉGORIES ET GRADES",
+        kicker: "GRAPHIQUE 4  ·  CATÉGORIES ET GRADES",
         titre: "",
         titre_auto: true,
         sous_titre: "Effectif par catégorie et par grade, selon le genre (nombre d'agents ; part dans l'effectif total)",
@@ -104,7 +137,7 @@ export function etatDuPersonnel(): ConfigEtat {
       {
         id: "ages",
         redaction: "age",
-        kicker: "GRAPHIQUE 3  ·  PYRAMIDE DES ÂGES",
+        kicker: "GRAPHIQUE 5  ·  PYRAMIDE DES ÂGES",
         titre: "",
         titre_auto: true,
         sous_titre: "Effectif par tranche d'âge — hommes à gauche, femmes à droite (nombre d'agents ; part dans l'effectif total)",
@@ -113,9 +146,23 @@ export function etatDuPersonnel(): ConfigEtat {
         config: config({ lignes: ["tranche_age_detail"], colonnes: ["sexe"] }, { forme: "pyramide" }),
       },
       {
+        id: "retraites",
+        redaction: "retraite",
+        kicker: "GRAPHIQUE 6  ·  DÉPARTS À LA RETRAITE",
+        titre: "",
+        titre_auto: true,
+        sous_titre: `Agents qui atteignent l'âge limite de ${annee} à ${annee + 9}, par année de départ et selon le genre — 60 ans de D1 à A3 et sans grade, 65 ans de A4 à A7 ; tous partent le 31 décembre de l'année`,
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee_depart_retraite"], colonnes: ["sexe"], selections: { annee_depart_retraite: { inclus: prochaines } } },
+          { forme: "empilee" },
+        ),
+      },
+      {
         id: "familles",
         redaction: "famille",
-        kicker: "GRAPHIQUE 4  ·  FAMILLES D'EMPLOI",
+        kicker: "GRAPHIQUE 7  ·  FAMILLES D'EMPLOI",
         titre: "",
         titre_auto: true,
         sous_titre: "Effectif par famille d'emploi, selon le genre, trié par effectif décroissant (nombre d'agents ; part)",
@@ -127,9 +174,23 @@ export function etatDuPersonnel(): ConfigEtat {
         ),
       },
       {
+        id: "emplois",
+        redaction: "emploi",
+        kicker: "GRAPHIQUE 8  ·  EMPLOIS",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "Effectif par emploi, selon le genre, trié par effectif décroissant (nombre d'agents ; part dans l'effectif total)",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["emploi"], colonnes: ["sexe"], tri: { par: "valeur", sens: "desc" } },
+          { forme: "empilee-horizontale" },
+        ),
+      },
+      {
         id: "statuts",
         redaction: "statut",
-        kicker: "GRAPHIQUE 5  ·  STATUT",
+        kicker: "GRAPHIQUE 9  ·  STATUT",
         titre: "",
         titre_auto: true,
         sous_titre: "À gauche : répartition par statut (% de l'effectif) — à droite : effectif par statut selon le genre",
@@ -203,6 +264,8 @@ export type VueBloc = {
   /** Répartition des totaux, pour l'anneau. */
   repartition: SerieGraphique[];
   forage: boolean;
+  /** Ce que filtre le clic sur chaque catégorie du graphique (ou ligne du tableau), par libellé : un champ et sa valeur par niveau. */
+  cibles: Record<string, Cible[]>;
 };
 
 const nombre = (valeur: number | null) => valeur ?? 0;
@@ -232,8 +295,16 @@ export function vueDepuisResultat(resultat: ResultatTcd, cfg: ConfigTcd, source:
         part: total ? ligneTotal / total : null,
       };
     });
-  const { categories, series } = seriesGraphique(resultat, cfg, source);
+  const { categories, series, cles } = seriesGraphique(resultat, cfg, source);
   const feuilles = lignes.filter((ligne) => !ligne.groupe);
+  const noeuds = new Map(resultat.lignes.map((ligne) => [ligne.noeud.cle, ligne.noeud]));
+  const cibleDe = (chemin: string[]): Cible[] => chemin.map((valeur, rang) => ({ champ: cfg.lignes[rang], valeur })).filter((cible) => cible.champ);
+  const cibles: Record<string, Cible[]> = {};
+  for (const ligne of feuilles) cibles[ligne.libelle] = cibleDe(ligne.chemin);
+  categories.forEach((nom, rang) => {
+    const noeud = noeuds.get(cles[rang] ?? "\u0000");
+    if (noeud) cibles[nom] = cibleDe(noeud.chemin);
+  });
   return {
     vide: resultat.vide || total === 0,
     colonnes: colonnes.map((colonne) => colonne.chemin.join(" · ")),
@@ -245,7 +316,66 @@ export function vueDepuisResultat(resultat: ResultatTcd, cfg: ConfigTcd, source:
     series,
     repartition: [{ nom: "Part de l'effectif", points: feuilles.map((ligne) => ({ libelle: ligne.libelle, total: ligne.part === null ? 0 : Math.round(ligne.part * 1000) / 10 })) }],
     forage: false,
+    cibles,
   };
+}
+
+// --- Filtrage croisé -----------------------------------------------------------------------------------------------
+
+/** Un champ et la valeur retenue : « programme = Programme 1 ». */
+export type Cible = { champ: string; valeur: string };
+
+/** Filtre posé par un clic sur une barre ou une part d'un bloc ; il s'applique à tous les autres blocs. */
+export type FiltreCroise = {
+  /** Bloc où l'on a cliqué : il garde toutes ses barres. */
+  origine: string;
+  /** Source des données du bloc d'origine : seuls les blocs de la même source sont filtrés. */
+  source: string;
+  libelle: string;
+  /** Texte de la pastille : « Structure : Direction du budget ». */
+  intitule: string;
+  cibles: Cible[];
+};
+
+/** Limite du serveur pour un tableau croisé (statistiques_dynamiques.MAX_CHAMPS). */
+const CHAMPS_MAX = 8;
+/** Champs distincts que peuvent porter ensemble les filtres croisés : un bloc garde ainsi de la place pour ses propres champs. */
+const CHAMPS_FILTRES_MAX = 4;
+
+/** Ajoute (ou remplace) un filtre croisé ; un second clic sur la même catégorie le retire. */
+export function basculerFiltre(actuels: FiltreCroise[], nouveau: FiltreCroise): FiltreCroise[] {
+  const meme = actuels.find((filtre) => filtre.origine === nouveau.origine);
+  if (meme && meme.libelle === nouveau.libelle) return actuels.filter((filtre) => filtre !== meme);
+  const champs = new Set(nouveau.cibles.map((cible) => cible.champ));
+  let suite = [...actuels.filter((filtre) => filtre.origine !== nouveau.origine && !filtre.cibles.some((cible) => champs.has(cible.champ))), nouveau];
+  const distincts = (liste: FiltreCroise[]) => new Set(liste.flatMap((filtre) => filtre.cibles.map((cible) => cible.champ))).size;
+  while (suite.length > 1 && distincts(suite) > CHAMPS_FILTRES_MAX) suite = suite.slice(1);
+  return suite;
+}
+
+/**
+ * Le bloc lu à travers les filtres croisés des autres blocs : chaque filtre devient une sélection du tableau, et son champ
+ * s'ajoute au calcul s'il n'y était pas. Renvoie null quand le bloc n'est pas concerné (autre source, champ absent de la source,
+ * ou trop de champs pour le serveur) : il garde alors ses chiffres.
+ */
+export function restreindre(cfg: ConfigTcd, filtres: FiltreCroise[], source: SourceCatalogue | undefined): ConfigTcd | null {
+  const cibles = filtres.flatMap((filtre) => filtre.cibles);
+  if (!cibles.length) return cfg;
+  if (filtres.some((filtre) => filtre.source !== cfg.source)) return null;
+  if (source && !cibles.every((cible) => source.champs.some((champ) => champ.code === cible.champ))) return null;
+  const selections = { ...cfg.selections };
+  const ajoutes: string[] = [];
+  const presents = new Set(champsUtilises(cfg));
+  for (const { champ, valeur } of cibles) {
+    const actuel = selections[champ];
+    const gardees = !actuel ? [valeur] : actuel.inclus ? actuel.inclus.filter((item) => item === valeur) : actuel.exclus?.includes(valeur) ? [] : [valeur];
+    selections[champ] = { inclus: gardees };
+    if (!presents.has(champ)) {
+      presents.add(champ);
+      ajoutes.push(champ);
+    }
+  }
+  return presents.size > CHAMPS_MAX ? null : { ...cfg, filtres: [...cfg.filtres, ...ajoutes], selections };
 }
 
 // --- Rédaction automatique ----------------------------------------------------------------
@@ -254,6 +384,7 @@ const fr = (valeur: number, decimales = 0) => valeur.toLocaleString("fr-FR", { m
 const pct = (valeur: number, decimales = 1) => `${fr(valeur * 100, decimales)} %`;
 const agents = (valeur: number) => `${fr(valeur)} agent${valeur > 1 ? "s" : ""}`;
 const ABSENT = /^non renseign/i;
+const HORS_PROGRAMME = /^hors programme/i;
 
 type Redigee = { titre: string; commentaires: string[] };
 
@@ -277,9 +408,9 @@ function nonRenseigne(vue: VueBloc, quoi: string): string | null {
 }
 
 /** Féminisation : le groupe le plus féminin et le moins féminin parmi ceux qui comptent au moins dix agents. */
-function ecartsGenre(vue: VueBloc): string | null {
+function ecartsGenre(vue: VueBloc, parmi: LigneVue[] = vue.feuilles): string | null {
   if (colonneFemmes(vue) < 0) return null;
-  const candidats = vue.feuilles
+  const candidats = parmi
     .filter((ligne) => ligne.total >= 10 && !ABSENT.test(ligne.libelle))
     .map((ligne) => ({ ligne, femmes: partFemmes(vue, ligne) ?? 0 }));
   if (candidats.length < 2) return null;
@@ -298,15 +429,53 @@ export function rediger(bloc: BlocEtat, vue: VueBloc): Redigee {
   const femmes = colonneFemmes(vue) >= 0 ? global[colonneFemmes(vue)] : null;
 
   if (bloc.redaction === "programme") {
-    const programmes = vue.lignes.filter((ligne) => ligne.niveau === 0);
-    const tete = [...programmes].sort((a, b) => b.total - a.total);
+    const ensembles = vue.lignes.filter((ligne) => ligne.niveau === 0 && !ABSENT.test(ligne.libelle));
+    const tete = [...ensembles].sort((a, b) => b.total - a.total);
     const titre = premier
       ? `La structure « ${premier.libelle} » concentre ${pct(premier.part ?? 0)} des effectifs${haut.length >= 3 ? ` ; avec « ${haut[1].libelle} » et « ${haut[2].libelle} », trois structures regroupent ${pct(trois)} du personnel` : ""}`
       : "Répartition des effectifs";
     const commentaires = [
-      ...(tete.length ? [`Programme « ${tete[0].libelle} » : ${agents(tete[0].total)} (${pct(tete[0].part ?? 0)})${tete[1] ? ` ; « ${tete[1].libelle} » : ${agents(tete[1].total)} (${pct(tete[1].part ?? 0)})` : ""}.`] : []),
+      ...(tete.length ? [`Structure « ${tete[0].libelle} » : ${agents(tete[0].total)} (${pct(tete[0].part ?? 0)})${tete[1] ? ` ; « ${tete[1].libelle} » : ${agents(tete[1].total)} (${pct(tete[1].part ?? 0)})` : ""}.`] : []),
       ...(femmes !== null ? [`Les femmes représentent ${pct(femmes)} de l'effectif de ces structures (${agents(vue.totaux[colonneFemmes(vue)])} sur ${fr(vue.total)}).`] : []),
       ...(ecartsGenre(vue) ? [ecartsGenre(vue) as string] : []),
+    ];
+    return { titre, commentaires };
+  }
+
+  if (bloc.redaction === "programmes") {
+    const hors = vue.feuilles.find((ligne) => HORS_PROGRAMME.test(ligne.libelle));
+    const reels = vue.feuilles.filter((ligne) => !ABSENT.test(ligne.libelle) && !HORS_PROGRAMME.test(ligne.libelle)).sort((a, b) => b.total - a.total);
+    const [grand, suivant] = reels;
+    const titre = grand
+      ? `Le programme « ${grand.libelle} » regroupe ${pct(grand.part ?? 0)} des effectifs${suivant ? ` ; avec « ${suivant.libelle} », deux programmes réunissent ${pct((grand.part ?? 0) + (suivant.part ?? 0))} du personnel` : ""}`
+      : "Répartition des effectifs par programme";
+    const commentaires = [
+      ...(grand ? [`Programme « ${grand.libelle} » : ${agents(grand.total)} (${pct(grand.part ?? 0)})${suivant ? ` ; « ${suivant.libelle} » : ${agents(suivant.total)} (${pct(suivant.part ?? 0)})` : ""}.`] : []),
+      ...(femmes !== null ? [`Les femmes représentent ${pct(femmes)} de l'effectif (${agents(vue.totaux[colonneFemmes(vue)])} sur ${fr(vue.total)}).`] : []),
+      ...(ecartsGenre(vue, reels) ? [ecartsGenre(vue, reels) as string] : []),
+      ...(hors && hors.total ? [`${agents(hors.total)} (${pct(hors.part ?? 0)}) ne relèvent d'aucun programme de l'organigramme : une donnée à fiabiliser.`] : []),
+    ];
+    return { titre, commentaires };
+  }
+
+  if (bloc.redaction === "types_agents") {
+    const ligneDe = (motif: RegExp) => vue.feuilles.find((ligne) => motif.test(ligne.libelle));
+    const conception = ligneDe(/^conception/i);
+    const application = ligneDe(/^application/i);
+    const execution = ligneDe(/^ex[ée]cution/i);
+    const nonClasse = ligneDe(/non class/i);
+    const titre = conception && application && execution
+      ? `${pct(conception.part ?? 0)} des agents occupent des emplois de conception, ${pct(application.part ?? 0)} d'application et ${pct(execution.part ?? 0)} d'exécution`
+      : premier ? `Les agents de type « ${premier.libelle} » sont les plus nombreux (${pct(premier.part ?? 0)} des effectifs)` : "Répartition par type d'agent";
+    const classes = [conception, application, execution].filter((ligne): ligne is LigneVue => ligne !== undefined);
+    const commentaires = [
+      ...classes.map((ligne) => {
+        const part = partFemmes(vue, ligne);
+        return `${ligne.libelle} : ${agents(ligne.total)} (${pct(ligne.part ?? 0)})${part !== null ? `, dont ${pct(part, 0)} de femmes` : ""}.`;
+      }),
+      ...(ecartsGenre(vue, classes) ? [ecartsGenre(vue, classes) as string] : []),
+      ...(nonClasse && nonClasse.total ? [`${agents(nonClasse.total)} ont un grade hors des catégories A à D : une donnée à fiabiliser.`] : []),
+      ...(nonRenseigne(vue, "grade") ? [nonRenseigne(vue, "grade") as string] : []),
     ];
     return { titre, commentaires };
   }
@@ -353,6 +522,35 @@ export function rediger(bloc: BlocEtat, vue: VueBloc): Redigee {
       ...(majoritaires[0] ? [`${majoritaires[0].libelle} : famille majoritairement féminine (${pct(famille(majoritaires[0]) ?? 0, 0)} de femmes).`] : []),
       ...(ecartsGenre(vue) ? [ecartsGenre(vue) as string] : []),
       ...(vue.feuilles.find((ligne) => /non class/i.test(ligne.libelle)) ? [`${agents(vue.feuilles.find((ligne) => /non class/i.test(ligne.libelle))?.total ?? 0)} sans famille d'emploi classée : une donnée à fiabiliser.`] : []),
+    ];
+    return { titre, commentaires };
+  }
+
+  if (bloc.redaction === "emploi") {
+    const titre = haut.length >= 3
+      ? `${premier.libelle} est l'emploi le plus répandu (${pct(premier.part ?? 0)}) ; trois emplois réunissent ${pct(trois)} des effectifs`
+      : premier ? `${premier.libelle} : emploi le plus répandu (${pct(premier.part ?? 0)})` : "Répartition par emploi";
+    const commentaires = [
+      ...(premier ? [`${premier.libelle} : ${agents(premier.total)} (${pct(premier.part ?? 0)} de l'effectif).`] : []),
+      ...(ecartsGenre(vue) ? [ecartsGenre(vue) as string] : []),
+      ...(nonRenseigne(vue, "emploi") ? [nonRenseigne(vue, "emploi") as string] : []),
+    ];
+    return { titre, commentaires };
+  }
+
+  if (bloc.redaction === "retraite") {
+    const annees = vue.feuilles.filter((ligne) => /^\d{4}$/.test(ligne.libelle));
+    const sortants = annees.reduce((somme, ligne) => somme + ligne.total, 0);
+    const pic = [...annees].sort((a, b) => b.total - a.total)[0];
+    const prochaine = annees.find((ligne) => ligne.total > 0);
+    const titre = pic
+      ? `${agents(sortants)} atteignent l'âge de la retraite entre ${annees[0].libelle} et ${annees[annees.length - 1].libelle}, avec un pic en ${pic.libelle} (${agents(pic.total)})`
+      : "Départs à la retraite à venir";
+    const commentaires = [
+      ...(prochaine ? [`Prochaine échéance : ${agents(prochaine.total)} au 31 décembre ${prochaine.libelle}.`] : []),
+      ...(pic && annees.length > 1 ? [`Année la plus chargée : ${pic.libelle}, avec ${agents(pic.total)} (${pct(sortants ? pic.total / sortants : 0, 0)} des départs de la période).`] : []),
+      ...(ecartsGenre(vue, annees) ? [ecartsGenre(vue, annees) as string] : []),
+      "Règle : 60 ans de D1 à A3, 65 ans de A4 à A7 ; un âge repoussé par décret n'est pas pris en compte ici.",
     ];
     return { titre, commentaires };
   }

@@ -54,7 +54,6 @@ export function SecretariatScreen() {
       <div className={PAGE}>
         <div className="motion-rise bg-surface-container-lowest p-6 rounded-lg border border-hairline space-y-1.5">
           <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Courrier · Secrétariat</p>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface">Secrétariat</h1>
           <p className="font-body-md text-body-md text-on-surface-variant">
             Suivez les demandes dans leur circuit. Une fois visées par toute la chaîne, imprimez le document, faites-le signer, puis joignez la version signée : l'intéressé est prévenu.
           </p>

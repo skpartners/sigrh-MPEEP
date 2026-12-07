@@ -18,6 +18,7 @@ import { AideScreen } from "./screens/AideScreen";
 import { AdhesionScreen } from "./screens/AdhesionScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { DossierScreen } from "./screens/DossierScreen";
+import { DossiersEnCoursScreen } from "./screens/mon-espace/DossiersEnCoursScreen";
 import { MaTeamScreen } from "./screens/mon-espace/MaTeamScreen";
 import { MonEspaceScreen } from "./screens/mon-espace/MonEspaceScreen";
 import { ValidationsScreen } from "./screens/mon-espace/ValidationsScreen";
@@ -47,6 +48,7 @@ import { FormationBilanScreen, FormationSuiviScreen } from "./screens/grh/Format
 import { GrhAccueilScreen } from "./screens/grh/GrhAccueilScreen";
 import { ProgrammationScreen } from "./screens/grh/ProgrammationScreen";
 import { ProjetsEtudesScreen } from "./screens/ProjetsEtudesScreen";
+import { TicketsDsiScreen } from "./screens/TicketsDsiScreen";
 
 export function App() {
   return (
@@ -70,6 +72,7 @@ export function App() {
               <Route path="/app/vue-densemble" element={<Navigate to="/app/tableau-de-bord" replace />} />
               <Route path="/app/tableau-de-bord" element={<RequireAuth><DashboardScreen /></RequireAuth>} />
               <Route path="/app/mon-espace" element={<RequireAuth><MonEspaceScreen /></RequireAuth>} />
+              <Route path="/app/mon-espace/dossiers" element={<RequireAuth><DossiersEnCoursScreen /></RequireAuth>} />
               <Route path="/app/mon-equipe" element={<Navigate to="/app/mon-equipe/validations" replace />} />
               <Route path="/app/mon-equipe/validations" element={<RequireAuth><ValidationsScreen /></RequireAuth>} />
               <Route path="/app/mon-equipe/ma-team" element={<RequireAuth><MaTeamScreen /></RequireAuth>} />
@@ -108,6 +111,7 @@ export function App() {
               <Route path="/app/secretariat/imprimer/:reference" element={<RequireAuth><ImpressionScreen /></RequireAuth>} />
               <Route path="/app/communication" element={<RequireAuth><CommunicationScreen /></RequireAuth>} />
               <Route path="/app/projets-etudes-rh" element={<RequireAuth><ProjetsEtudesScreen /></RequireAuth>} />
+              <Route path="/app/tickets-dsi" element={<RequireAuth><TicketsDsiScreen /></RequireAuth>} />
               <Route path="/app/sondage" element={<RequireAuth><SondageScreen /></RequireAuth>} />
               <Route path="/app/aide" element={<RequireAuth><AideScreen /></RequireAuth>} />
             </Routes>

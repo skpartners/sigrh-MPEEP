@@ -109,7 +109,6 @@ export function exporterVisas(visas: Dashboard["visas"]) {
     colonnes: [
       { titre: "Agent", largeur: 30 },
       { titre: "Matricule", largeur: 14 },
-      { titre: "Organisme", largeur: 14 },
       { titre: "Structure", largeur: 32 },
       { titre: "Objet", largeur: 60 },
       { titre: "Catégorie", largeur: 16 },
@@ -120,7 +119,6 @@ export function exporterVisas(visas: Dashboard["visas"]) {
     lignes: visas.map((visa) => [
       visa.agent.nom_complet,
       visa.agent.matricule,
-      visa.agent.organisme_sigle,
       visa.agent.structure,
       visa.objet,
       categories[visa.categorie] ?? visa.categorie,

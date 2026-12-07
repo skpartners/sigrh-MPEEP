@@ -237,7 +237,7 @@ const MODULES: ModuleAide[] = [
       "L'emploi, le grade et la position doivent correspondre au référentiel et à la situation réelle de l'agent.",
     ],
     fonctionnement: [
-      "Vous ouvrez l'agent, vous corrigez organisme, direction, service, lieu, emploi, type d'agent, mode de recrutement, catégorie, grade, échelon, fonction et position.",
+      "Vous ouvrez l'agent, vous corrigez direction, service, lieu, emploi, type d'agent, mode de recrutement, catégorie, grade, échelon, fonction et position.",
       "Les trois prises de service (Fonction publique, ministère, emploi) et la prise de fonction sont distinctes.",
       "L'enregistrement met à jour le dossier numérique immédiatement.",
     ],
@@ -472,7 +472,7 @@ const MODULES: ModuleAide[] = [
     chemin: "/app/gpec/expression-des-besoins",
     resume: "L'appel lancé aux responsables de structure, leurs réponses et leur centralisation.",
     fait: [
-      "Il lance un appel à tous les responsables de structure : chacun indique les fonctionnaires et les contractuels dont sa structure a besoin.",
+      "Il lance un appel à tous les responsables de structure : chacun indique les fonctionnaires dont sa structure a besoin.",
       "Il regroupe les réponses par structure : le service remonte à la sous-direction, qui remonte à la direction.",
     ],
     cas: [
@@ -490,14 +490,15 @@ const MODULES: ModuleAide[] = [
       "Un responsable ne saisit que pour sa propre structure.",
     ],
     fonctionnement: [
-      "Un besoin nomme la structure, le profil demandé, le grade, le nombre de fonctionnaires, le nombre de contractuels et le motif.",
-      "Le tableau de centralisation donne, pour chaque structure, ce qu'elle exprime et le total avec les structures qui lui sont rattachées.",
+      "Un besoin nomme la structure, le profil demandé, le grade, le nombre de fonctionnaires et le motif.",
+      "Le tableau de centralisation croise les structures (en lignes) et les emplois demandés (en colonnes) : pour chaque structure, ce qu'elle exprime par emploi et le total avec les structures qui lui sont rattachées. La ligne Total général donne le total par emploi.",
+      "Le DRH clique sur un nombre pour modifier ou supprimer le besoin correspondant ; survoler un nombre affiche son motif.",
       "Chacun voit son périmètre : le DRH tout le ministère, un responsable sa structure et celles qu'elle contient.",
     ],
     fonctionnalites: [
       "Lancer et clôturer l'appel.",
       "Exprimer, modifier et retirer un besoin depuis son profil.",
-      "Suivre la centralisation par structure et exporter le plan.",
+      "Suivre la centralisation par structure et par emploi, et exporter le plan.",
     ],
     exports: [
       "Le bouton Exporter le plan télécharge plan-besoins-{date}.pdf.",
@@ -505,7 +506,7 @@ const MODULES: ModuleAide[] = [
     ],
     marche: [
       "Ouvrez l'onglet Expression des besoins de votre profil.",
-      "Ajoutez un besoin par profil demandé, avec fonctionnaires et contractuels.",
+      "Ajoutez un besoin par profil demandé, avec le nombre de fonctionnaires.",
       "Suivez la remontée de vos structures rattachées.",
     ],
   },
@@ -516,7 +517,7 @@ const MODULES: ModuleAide[] = [
     chemin: "/app/gpec/recrutement",
     resume: "Les plafonds d'emplois et les mouvements de postes.",
     fait: [
-      "Il applique les plafonds d'emplois et suit les mouvements : affectation, mise à disposition, redéploiement et réaffectation.",
+      "Il applique les plafonds d'emplois et suit les mouvements : affectation, mise à disposition et redéploiement.",
       "Il sert à accorder un poste dans la marge du plafond.",
     ],
     cas: [
@@ -534,7 +535,7 @@ const MODULES: ModuleAide[] = [
     ],
     fonctionnement: [
       "Le plafond de chaque branche s'ajuste tout seul : effectif en poste plus les besoins exprimés par ses structures.",
-      "Les mouvements sont l'affectation, la mise à disposition, le redéploiement et la réaffectation après concours.",
+      "Les mouvements sont l'affectation, la mise à disposition et le redéploiement. La réaffectation après concours professionnel n'en fait plus partie : c'est une opération courante, hors programmation.",
     ],
     fonctionnalites: [
       "Instruire une demande de dotation.",
@@ -558,11 +559,11 @@ const MODULES: ModuleAide[] = [
     chemin: "/app/communication",
     resume: "Les notes, circulaires et annonces, du brouillon jusqu'à la publication.",
     fait: [
-      "Il fait circuler les notes, circulaires et annonces, du brouillon jusqu'à la lecture par les agents.",
+      "Il fait circuler les notes, circulaires et annonces, du brouillon jusqu'à leur vue par les agents.",
       "Il sert à rédiger, à faire viser par le DRH, à diffuser aux destinataires et à publier sur l'accueil ce qui doit être vu de tous.",
     ],
     cas: [
-      "Une note de service doit être lue par tous les gestionnaires. Vous la rédigez, le DRH la vise, elle est diffusée, et les émargements suivent les lectures.",
+      "Une note de service doit être vue par tous les gestionnaires. Vous la rédigez, le DRH la vise, elle est diffusée, et le nombre de vues suit qui l'a ouverte.",
       "Une annonce de campagne doit apparaître sans connexion. Après le visa, le DRH la rend publique : elle seule s'affiche sur l'accueil.",
     ],
     circuit: [
@@ -577,12 +578,12 @@ const MODULES: ModuleAide[] = [
     ],
     fonctionnement: [
       "Le circuit va du brouillon au visa, puis à la diffusion.",
-      "Les annonces publiques sont lues par les agents, avec émargement.",
+      "Chaque destinataire qui ouvre une publication compte une vue : le taux de vues se mesure à l'objectif.",
     ],
     fonctionnalites: [
       "Rédiger une note et joindre une pièce.",
       "Viser, diffuser et publier sur l'accueil.",
-      "Suivre les émargements.",
+      "Suivre le nombre de vues et le taux de vues.",
       "Télécharger l'acte d'une publication et la pièce jointe.",
     ],
     exports: [
@@ -1189,7 +1190,6 @@ const VOLETS: Record<string, Volet[]> = {
     { id: "recrutement-affectation", titre: "Affectation", texte: "L'arrivée d'un fonctionnaire déjà dans le ministère sur un emploi, dans le plafond de la branche.", cas: "Un lauréat déjà matriculé rejoint la DGPE. Vous saisissez l'affectation dans cet onglet, pas une création de poste extérieur." },
     { id: "recrutement-disposition", titre: "Mise à disposition", texte: "Un agent du ministère est mis à disposition d'une autre structure, sans sortir des effectifs.", cas: "Un cadre part six mois à la présidence tout en restant payé par le ministère. Vous enregistrez la mise à disposition." },
     { id: "recrutement-redeploiement", titre: "Redéploiement", texte: "Un emploi se déplace d'une structure à une autre, dans le même plafond.", cas: "Un poste vacant de la SNDI est repris par la DGPE. Le redéploiement déplace l'emploi sans augmenter le plafond." },
-    { id: "recrutement-reaffectation", titre: "Réaffectation après concours", texte: "L'agent change d'emploi après un concours professionnel.", cas: "Le concours est publié. Vous réaffectez l'agent sur le nouvel emploi, toujours choisi parmi les intitulés déjà tenus." },
   ],
   structures: [
     { id: "structures-organigramme", titre: "Organigramme", texte: "Les programmes, puis les directions, sous-directions et services, chacun avec son parent.", cas: "Une sous-direction est créée. Vous l'ajoutez sous sa direction avant d'y rattacher des comptes." },

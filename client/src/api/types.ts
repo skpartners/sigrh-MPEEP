@@ -36,8 +36,6 @@ export type AgentBrief = {
   echelon: string;
   indice: number;
   structure: string;
-  organisme: string;
-  organisme_sigle: string;
   situation: string;
   /** Pour un agent en activité : présence au poste, formation, congé ou absence en cours. */
   situation_detail?: string;
@@ -63,7 +61,6 @@ export type Acte = {
   signataire: string;
   agent: AgentBrief;
   structure: string;
-  organisme: string;
   scan_url: string;
   signatures: { objet: string; signataire: string; date: string | null; signature_url: string }[];
 };
@@ -86,8 +83,6 @@ export type SessionUser = {
   prenoms: string;
   nom_complet: string;
   fonction: string;
-  organisme: string;
-  organisme_sigle: string;
   signature_url: string;
   /** Éléments du numéro de courrier : hiérarchie de la structure de l'utilisateur et ses initiales. */
   reference_courrier?: { structures: string[]; initiales: string };
@@ -104,8 +99,6 @@ export type SessionUser = {
   adhesion_complete?: boolean;
   acces?: { modules: Record<string, string>; fonctions: Record<string, string> };
 };
-
-export type Organisme = { code: string; nom: string; sigle: string };
 
 export type Ton = "primary" | "secondary" | "tertiary";
 
@@ -284,7 +277,6 @@ export type Dossier = AgentBrief & {
   parcours: EtapeParcours[];
   discipline: SuiviDisciplinaire[];
   situation_saisie: {
-    organisme: string;
     direction: string;
     sous_direction: string;
     service: string;
@@ -459,7 +451,6 @@ export type Carrieres = {
   mouvements: {
     id: number;
     poste: string;
-    organisme: string;
     nature: string;
     statut: string;
     date_effet: string;
@@ -468,7 +459,6 @@ export type Carrieres = {
   alertes: {
     id: number;
     poste: string;
-    organisme: string;
     depart: string;
     vivier: number;
     vivier_cible: number;
@@ -586,7 +576,6 @@ export type Personne = {
   nom_complet: string;
   initiales: string;
   fonction: string;
-  organisme: string;
 };
 
 export type PieceMessage = {
@@ -644,6 +633,14 @@ export type EntiteTutelle = {
   quorum_presence_pourcent?: number | null;
   quorum_effectif?: number;
   quorum_herite?: boolean;
+  /** Réponse d'une modification : ce que le renommage a fait aux libellés de rattachement des agents. */
+  renommage?: {
+    agents: number;
+    /** Libellé conservé : l'ancien nom est aussi celui d'une autre structure et rien ne tranche. */
+    agents_laisses: number;
+    /** Réécrits, mais le nouveau nom est aussi celui d'une autre structure et rien ne tranche entre elles. */
+    agents_a_verifier: number;
+  };
 };
 
 export type BranchePlafond = {
@@ -731,9 +728,6 @@ export type CompteUtilisateur = {
   courriel: string;
   fonction: string;
   role: string;
-  organisme: string;
-  organisme_nom: string;
-  organisme_sigle: string;
   structure: string;
   structure_nom: string;
   pole: string;
@@ -748,6 +742,7 @@ export type CompteUtilisateur = {
   actif: boolean;
   moi: boolean;
   personnalisees: boolean;
+  acces_personnel: "tous" | "structure";
   habilitations: string[];
   precisions: Record<string, string>;
 };
@@ -759,7 +754,6 @@ export type AnnuaireUtilisateurs = {
   mes_precisions: Record<string, string>;
   roles: { role: string; description: string; superieurs: string[]; droits: string[]; precisions: Record<string, string> }[];
   structures: EntiteTutelle[];
-  organismes: Organisme[];
   administrateur?: boolean;
 };
 

@@ -456,7 +456,7 @@ function GestionParticipants({ data, session, onClose }: { data: TableauFormatio
                     <Link to={`/app/dossiers/${encodeURIComponent(c.agent.matricule)}?onglet=formation`} className="font-label-lg text-label-lg text-on-surface hover:text-primary hover:underline rounded">
                       {c.agent.nom_complet}
                     </Link>
-                    <span className="block text-on-surface-variant">{c.agent.matricule} · {c.agent.organisme}</span>
+                    <span className="block text-on-surface-variant">{c.agent.matricule} · {c.agent.structure}</span>
                     <span className="block text-on-surface-variant">Candidature {c.reference} du {dateCourte(c.deposee_le)}</span>
                   </td>
                   <td className="py-3 px-2"><BadgeCandidature etat={c.etat} libelle={c.etat_libelle} /></td>
@@ -537,7 +537,7 @@ function AjoutAgents({ session, dejaInscrits, onClose }: { session: Session; dej
   const enregistrer = useEnregistrement<{ resultats: typeof resultats; inscrits: number }>((r) => setResultats(r.resultats), "Inscriptions transmises");
   const q = recherche.trim().toLowerCase();
   const proposes = useMemo(
-    () => (agents.data ?? []).filter((a) => !dejaInscrits.has(a.matricule) && (!q || correspond(`${a.nom_complet} ${a.matricule} ${a.organisme_sigle}`, q))).slice(0, 40),
+    () => (agents.data ?? []).filter((a) => !dejaInscrits.has(a.matricule) && (!q || correspond(`${a.nom_complet} ${a.matricule} ${a.structure}`, q))).slice(0, 40),
     [agents.data, dejaInscrits, q],
   );
 
@@ -597,7 +597,7 @@ function AjoutAgents({ session, dejaInscrits, onClose }: { session: Session; dej
               />
               <span className="min-w-0">
                 <span className="block font-label-lg text-label-lg text-on-surface">{a.nom_complet}</span>
-                <span className="block font-body-sm text-body-sm text-on-surface-variant">{a.matricule} · {a.organisme_sigle} · {a.corps}</span>
+                <span className="block font-body-sm text-body-sm text-on-surface-variant">{a.matricule} · {a.structure} · {a.corps}</span>
               </span>
             </label>
           </li>

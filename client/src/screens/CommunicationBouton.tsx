@@ -113,7 +113,7 @@ export function CommunicationBouton() {
             ) : null}
             {nonLues.length > 0 ? (
               <section>
-                <h3 className="px-4 pt-3 pb-1 font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Non lues</h3>
+                <h3 className="px-4 pt-3 pb-1 font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Pas encore ouvertes</h3>
                 <ul>
                   {nonLues.map((item) => (
                     <li key={item.id} className="border-b border-hairline last:border-0">

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../../api/client";
 import { useFeedback } from "../../ui/Feedback";
 import { Toile } from "../../ui/Graphique";
@@ -7,6 +7,7 @@ import { Icone } from "../../ui/Icone";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../../ui/Modale";
 import { Select } from "../../ui/Select";
 import {
+  basculerFiltre,
   BLEU_MARINE,
   blocVierge,
   COULEURS_ANNEAU,
@@ -15,14 +16,16 @@ import {
   indicateurs,
   MAX_BLOCS,
   MODELE_PERSONNEL,
+  restreindre,
   textesBloc,
   vueBloc,
   type BlocEtat,
   type ConfigEtat,
+  type FiltreCroise,
   type VueBloc,
 } from "./etat";
 import { exporterEtat } from "./exportEtat";
-import { champsUtilises, libelleChamp, sourceEffective, type Catalogue, type SourceCatalogue } from "./moteur";
+import { champsUtilises, enteteLignes, lignesDeStructure, sourceEffective, type Catalogue, type SourceCatalogue } from "./moteur";
 import { chargerCube, cleCube, TableauCroise } from "./TableauCroise";
 
 const CLE_LISTE = ["etats-statistiques"] as const;
@@ -30,6 +33,8 @@ const CHAMP = "h-9 px-3 rounded border border-outline-variant bg-surface-contain
 const ZONE = "w-full px-3 py-2 rounded border border-outline-variant bg-surface-container-lowest font-body-sm text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
 const BOUTON_ICONE = "inline-flex size-8 items-center justify-center rounded border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low disabled:opacity-40";
 const nombre = (valeur: number) => valeur.toLocaleString("fr-FR");
+/** Barres horizontales au-delà desquelles le graphique ne garde que les premières (triées) ; le tableau donne toutes les lignes. */
+const PLAFOND_BARRES = 20;
 
 type Enregistre = {
   id: number;
@@ -67,9 +72,22 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   const [courant, setCourant] = useState<Courant>(modeleInitial);
   const [edition, setEdition] = useState<string | null>(null);
   const blocs = courant.config.blocs;
+  const [croise, setCroise] = useState<FiltreCroise[]>([]);
+  // Un filtre dont le bloc d'origine a disparu (bloc retiré, autre état ouvert) ne compte plus.
+  const actifs = useMemo(() => croise.filter((filtre) => blocs.some((bloc) => bloc.id === filtre.origine)), [croise, blocs]);
+  // Chaque bloc se lit à travers les filtres des autres blocs ; celui qui en a posé un garde toutes ses barres, pour qu'on puisse en choisir une autre.
+  const lectures = useMemo(
+    () => blocs.map((bloc): { bloc: BlocEtat; filtres: FiltreCroise[]; independant: boolean } => {
+      const autres = actifs.filter((filtre) => filtre.origine !== bloc.id);
+      if (!autres.length) return { bloc, filtres: [], independant: false };
+      const restreint = restreindre(bloc.config, autres, sourceEffective(catalogue, bloc.config));
+      return restreint ? { bloc: { ...bloc, config: restreint }, filtres: autres, independant: false } : { bloc, filtres: [], independant: true };
+    }),
+    [blocs, actifs, catalogue],
+  );
 
   const requetes = useQueries({
-    queries: blocs.map((bloc) => {
+    queries: lectures.map(({ bloc }) => {
       const champs = champsUtilises(bloc.config);
       return {
         queryKey: cleCube(bloc.config, champs),
@@ -79,16 +97,33 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
       };
     }),
   });
+  const dernieres = useRef(new Map<string, VueBloc>());
   const donnees = useMemo(
-    () => blocs.map((bloc, rang) => {
+    () => lectures.map(({ bloc }, rang) => {
       const source = sourceEffective(catalogue, bloc.config);
       const cube = requetes[rang]?.data;
-      return { bloc, source, vue: vueBloc(cube?.source.code === bloc.config.source ? cube : undefined, bloc, source), chargee: Boolean(cube) };
+      // Entre deux clics, le cube d'avant (sans le champ du nouveau filtre) ne suffit plus : le bloc garde sa dernière lecture jusqu'à l'arrivée du nouveau.
+      const complet = cube !== undefined && cube.source.code === bloc.config.source && champsUtilises(bloc.config).every((code) => cube.champs.some((champ) => champ.code === code));
+      const vue = complet ? vueBloc(cube, bloc, source) : (dernieres.current.get(bloc.id) ?? vueBloc(undefined, bloc, source));
+      if (complet) dernieres.current.set(bloc.id, vue);
+      return { bloc, source, vue, chargee: Boolean(cube) };
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blocs, catalogue, requetes.map((requete) => requete.dataUpdatedAt).join(",")],
+    [lectures, catalogue, requetes.map((requete) => requete.dataUpdatedAt).join(",")],
   );
   const attente = requetes.some((requete) => requete.isLoading);
+  const actualisation = actifs.length > 0 && requetes.some((requete) => requete.isFetching);
+
+  /** Clic sur une barre, une part ou une ligne d'un bloc : filtre tous les autres blocs ; un second clic retire le filtre. */
+  function selectionner(rang: number, libelle: string) {
+    const lecture = donnees[rang];
+    const cibles = lecture?.vue.cibles[libelle];
+    if (!lecture || !cibles?.length) return;
+    const dernier = cibles[cibles.length - 1].champ;
+    const champ = lecture.source?.champs.find((item) => item.code === dernier);
+    const intitule = `${champ?.ensemble || champ?.libelle || dernier} : ${libelle}`;
+    setCroise((actuels) => basculerFiltre(actuels.filter((filtre) => blocs.some((bloc) => bloc.id === filtre.origine)), { origine: lecture.bloc.id, source: lecture.bloc.config.source, libelle, intitule, cibles }));
+  }
 
   function changer(modifier: (config: ConfigEtat) => ConfigEtat) {
     setCourant((actuel) => ({ ...actuel, config: modifier(actuel.config), modifie: true }));
@@ -108,6 +143,7 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   }
   async function retirer(bloc: BlocEtat) {
     if (!(await feedback.confirm(`Retirer le bloc « ${bloc.kicker || "sans titre"} » ?`, { message: "Le bloc disparaît de l'état et du classeur exporté.", confirmLabel: "Retirer" }))) return;
+    setCroise((actuels) => actuels.filter((filtre) => filtre.origine !== bloc.id));
     changer((config) => ({ ...config, blocs: config.blocs.filter((item) => item.id !== bloc.id) }));
   }
   function dupliquer(bloc: BlocEtat) {
@@ -122,6 +158,7 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   function ajouter() {
     if (blocs.length >= MAX_BLOCS) return;
     const bloc = blocVierge(blocs.length);
+    setCroise([]);
     changer((config) => ({ ...config, blocs: [...config.blocs, bloc] }));
     setEdition(bloc.id);
   }
@@ -129,6 +166,8 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   async function ouvrir(valeur: string) {
     if (courant.modifie && !(await feedback.confirm("Quitter cet état ?", { message: "Les modifications non enregistrées seront perdues.", confirmLabel: "Quitter" }))) return;
     setEdition(null);
+    setCroise([]);
+    dernieres.current.clear();
     if (valeur === "modele") {
       setCourant(modeleInitial());
       return;
@@ -138,8 +177,10 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   }
 
   async function retablir() {
-    if (!(await feedback.confirm("Rétablir le modèle ?", { message: "Les cinq blocs d'origine remplacent la composition actuelle.", confirmLabel: "Rétablir" }))) return;
+    if (!(await feedback.confirm("Rétablir le modèle ?", { message: "Les blocs d'origine remplacent la composition actuelle.", confirmLabel: "Rétablir" }))) return;
     setEdition(null);
+    setCroise([]);
+    dernieres.current.clear();
     changer(() => etatDuPersonnel());
   }
 
@@ -175,8 +216,10 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   }
 
   function exporter() {
-    exporterEtat(courant.config, donnees.map(({ bloc, vue, source }) => ({ bloc, vue, source })));
-    feedback.toast("Classeur prêt", "La feuille Graphiques réunit chaque graphique, son tableau et ses points à retenir ; la synthèse suit.");
+    // Le classeur reprend ce qui est à l'écran : un filtre croisé actif y est rappelé dans la source de chaque bloc.
+    const rappel = actifs.length ? ` Filtre croisé : ${actifs.map((filtre) => filtre.intitule).join(" ; ")}.` : "";
+    exporterEtat({ ...courant.config, source: `${courant.config.source}${rappel}`.trim() }, donnees.map(({ bloc, vue, source }) => ({ bloc, vue, source })));
+    feedback.toast("Classeur prêt", actifs.length ? "Le classeur reprend les chiffres filtrés ; le filtre croisé est rappelé dans la source de chaque bloc." : "La feuille Graphiques réunit chaque graphique, son tableau et ses points à retenir ; la synthèse suit.");
   }
 
   const blocEdite = blocs.find((bloc) => bloc.id === edition);
@@ -262,22 +305,57 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
         )}
       </section>
 
-      <header>
+      <header className="rounded-xl border border-hairline bg-surface-container-lowest px-5 py-4 shadow-sm">
         <h2 className="font-headline-md text-headline-md" style={{ color: BLEU_MARINE }}>{courant.config.titre || "État statistique"}</h2>
         {courant.config.sous_titre && <p className="mt-1 font-body-sm text-body-sm italic text-on-surface-variant">{courant.config.sous_titre}</p>}
+        {blocs.length > 1 && (
+          <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">Cliquez sur une barre ou une part d'un graphique pour filtrer tous les autres blocs ; un second clic retire le filtre.</p>
+        )}
       </header>
+
+      {actifs.length > 0 && (
+        <section aria-label="Filtre croisé" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#FF8200]/50 bg-[#FFF1E0] px-4 py-2.5">
+          <span className="inline-flex items-center gap-1.5 font-label-md text-label-md font-bold text-[#262626]">
+            <Icone nom="filter_alt" className="text-lg" />
+            Filtre croisé
+          </span>
+          {actifs.map((filtre) => (
+            <button
+              key={filtre.origine}
+              type="button"
+              className="inline-flex items-center gap-1 rounded-full border border-[#FF8200] bg-surface-container-lowest px-3 py-1 font-label-sm text-label-sm text-[#262626] hover:bg-[#FFF8F0]"
+              aria-label={`Retirer le filtre ${filtre.intitule}`}
+              onClick={() => setCroise((actuels) => actuels.filter((item) => item !== filtre))}
+            >
+              {filtre.intitule}
+              <Icone nom="close" className="text-base" />
+            </button>
+          ))}
+          <button type="button" className="ml-auto font-label-sm text-label-sm font-bold text-[#262626] underline underline-offset-2" onClick={() => setCroise([])}>
+            Tout effacer
+          </button>
+        </section>
+      )}
 
       {blocs.map((bloc, rang) => (
         <BlocCarte
           key={bloc.id}
-          bloc={bloc}
+          bloc={lectures[rang]?.bloc ?? bloc}
           vue={donnees[rang]?.vue}
           source={donnees[rang]?.source}
           chargee={donnees[rang]?.chargee ?? false}
           texteSource={courant.config.source}
           premier={rang === 0}
           dernier={rang === blocs.length - 1}
-          onEditer={() => setEdition(bloc.id)}
+          selection={actifs.find((filtre) => filtre.origine === bloc.id)}
+          filtres={lectures[rang]?.filtres ?? []}
+          independant={lectures[rang]?.independant ?? false}
+          actualisation={actualisation}
+          onSelection={(libelle) => selectionner(rang, libelle)}
+          onEditer={() => {
+            setCroise([]);
+            setEdition(bloc.id);
+          }}
           onMonter={() => deplacer(bloc.id, -1)}
           onDescendre={() => deplacer(bloc.id, 1)}
           onDupliquer={() => dupliquer(bloc)}
@@ -317,7 +395,7 @@ export function EtatCompose({ catalogue }: { catalogue: Catalogue | undefined })
   );
 }
 
-function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, onEditer, onMonter, onDescendre, onDupliquer, onRetirer }: {
+function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, selection, filtres, independant, actualisation, onSelection, onEditer, onMonter, onDescendre, onDupliquer, onRetirer }: {
   bloc: BlocEtat;
   vue: VueBloc | undefined;
   source: SourceCatalogue | undefined;
@@ -325,6 +403,14 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
   texteSource: string;
   premier: boolean;
   dernier: boolean;
+  /** Filtre posé depuis ce bloc : sa catégorie reste en avant, les autres s'estompent. */
+  selection: FiltreCroise | undefined;
+  /** Filtres posés depuis les autres blocs et appliqués à celui-ci. */
+  filtres: FiltreCroise[];
+  /** Un filtre croisé est actif mais ne concerne pas ce bloc (autre source, champ absent). */
+  independant: boolean;
+  actualisation: boolean;
+  onSelection: (libelle: string) => void;
   onEditer: () => void;
   onMonter: () => void;
   onDescendre: () => void;
@@ -333,9 +419,17 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
 }) {
   const textes = vue && !vue.vide ? textesBloc(bloc, vue) : null;
   const graphique = bloc.config.graphique;
-  const coin = bloc.config.lignes.map((code) => libelleChamp(code, source)).join(" / ") || "Total";
+  const coin = enteteLignes(bloc.config.lignes, source) || "Total";
+  // Des noms de structures longs ne tiennent pas sur l'axe : ils s'y écrivent en sigles, et le graphique s'allonge pour que chaque barre garde son nom.
+  const sigles = lignesDeStructure(bloc.config.lignes, source);
+  const horizontale = graphique.forme === "horizontale" || graphique.forme === "empilee-horizontale" || graphique.forme === "pyramide";
+  const lignesGraphique = vue?.series[0]?.points.length ?? 0;
+  const tronque = horizontale && lignesGraphique > PLAFOND_BARRES;
+  const seriesAffichees = vue && tronque ? vue.series.map((serie) => ({ ...serie, points: serie.points.slice(0, PLAFOND_BARRES) })) : vue?.series;
+  const hauteurGraphique = horizontale ? Math.max(340, Math.min(lignesGraphique, PLAFOND_BARRES) * 24 + 60) : 340;
+  const choisie = selection ? selection.cibles.map((cible) => cible.valeur).join("\u0001") : null;
   return (
-    <section className="rounded-xl border border-hairline bg-surface-container-lowest p-4 shadow-sm" aria-label={bloc.kicker}>
+    <section className={`rounded-xl border border-hairline bg-surface-container-lowest p-4 shadow-sm transition-opacity ${actualisation ? "opacity-70" : ""}`} aria-label={bloc.kicker} aria-busy={actualisation}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-label-sm text-label-sm font-bold tracking-wide text-secondary">{bloc.kicker.toUpperCase()}</p>
@@ -343,6 +437,13 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
             {textes ? textes.titre : chargee ? "Aucune donnée pour ce bloc" : "Chargement…"}
           </h3>
           {bloc.sous_titre && <p className="mt-1 font-body-sm text-body-sm italic text-[#7F7F7F]">{bloc.sous_titre}</p>}
+          {filtres.length > 0 && (
+            <p className="mt-1 inline-flex items-center gap-1 rounded bg-[#FFF1E0] px-2 py-0.5 font-label-sm text-label-sm text-[#262626]">
+              <Icone nom="filter_alt" className="text-base" />
+              Filtré : {filtres.map((filtre) => filtre.intitule).join(" · ")}
+            </p>
+          )}
+          {independant && <p className="mt-1 font-body-sm text-xs italic text-[#7F7F7F]">Ce bloc ne dépend pas du filtre croisé (autres données).</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button type="button" className={BOUTON_SECONDAIRE} onClick={onEditer}>
@@ -360,14 +461,17 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,3fr)]">
           <div className={`min-w-0 ${bloc.anneau ? "grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}>
             {bloc.anneau && (
-              <Toile forme="anneau" series={vue.repartition} etiquettes legende hauteur={340} titre={`${bloc.kicker} — répartition`} couleurs={COULEURS_ANNEAU} />
+              <Toile forme="anneau" series={vue.repartition} etiquettes legende hauteur={340} titre={`${bloc.kicker} — répartition`} couleurs={COULEURS_ANNEAU} onSelection={onSelection} miseEnAvant={selection?.libelle} />
             )}
             {graphique.visible && (
-              <Toile forme={graphique.forme} series={vue.series} etiquettes={graphique.etiquettes} legende={graphique.legende} hauteur={340} titre={bloc.kicker} couleurs={graphique.couleurs} />
+              <Toile forme={graphique.forme} series={seriesAffichees ?? vue.series} etiquettes={graphique.etiquettes} legende={graphique.legende} hauteur={hauteurGraphique} titre={bloc.kicker} couleurs={graphique.couleurs} abreger={sigles} onSelection={onSelection} miseEnAvant={selection?.libelle} />
+            )}
+            {tronque && graphique.visible && (
+              <p className="font-body-sm text-xs italic text-[#7F7F7F]">Le graphique montre les {PLAFOND_BARRES} premières lignes sur {lignesGraphique} ; le tableau les donne toutes.</p>
             )}
           </div>
 
-          <div className="min-w-0 overflow-auto rounded-lg border border-hairline">
+          <div className="min-w-0 max-h-[34rem] overflow-auto rounded-lg border border-hairline">
             <table className="w-full border-collapse font-body-sm text-body-sm">
               <thead>
                 <tr style={{ backgroundColor: BLEU_MARINE }} className="text-on-primary">
@@ -379,11 +483,11 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
               </thead>
               <tbody>
                 {vue.lignes.map((ligne) => (
-                  <tr key={ligne.chemin.join("\u0001")} className={`border-t border-hairline ${ligne.groupe ? "bg-[#F2F5F8] font-bold" : ""}`}>
+                  <tr key={ligne.chemin.join("\u0001")} className={`border-t border-hairline ${ligne.groupe ? "bg-[#F2F5F8] font-bold" : ""} ${choisie !== null && !ligne.groupe && ligne.chemin.join("\u0001") === choisie ? "bg-[#FFF1E0] font-bold" : ""}`}>
                     <th scope="row" className="px-2 py-1 text-left font-normal" style={{ paddingLeft: `${0.5 + ligne.niveau * 0.9}rem`, fontWeight: ligne.groupe ? 700 : 400 }}>{ligne.libelle}</th>
                     {ligne.valeurs.map((valeur, rang) => <td key={vue.colonnes[rang]} className="px-2 py-1 text-right tabular-nums">{nombre(valeur)}</td>)}
                     <td className="px-2 py-1 text-right font-bold tabular-nums">{nombre(ligne.total)}</td>
-                    <td className="px-2 py-1 text-right tabular-nums">{ligne.part === null ? "" : `${(ligne.part * 100).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`}</td>
+                    <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{ligne.part === null ? "" : `${(ligne.part * 100).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`}</td>
                   </tr>
                 ))}
               </tbody>
@@ -392,7 +496,7 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
                   <th scope="row" className="px-2 py-1.5 text-left">Total</th>
                   {vue.totaux.map((valeur, rang) => <td key={vue.colonnes[rang]} className="px-2 py-1.5 text-right tabular-nums">{nombre(valeur)}</td>)}
                   <td className="px-2 py-1.5 text-right tabular-nums">{nombre(vue.total)}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">100,0 %</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">100,0 %</td>
                 </tr>
               </tfoot>
             </table>
@@ -410,7 +514,7 @@ function BlocCarte({ bloc, vue, source, chargee, texteSource, premier, dernier, 
         </div>
       ) : (
         <p className="mt-4 rounded-lg bg-surface-container-low p-6 text-center font-body-sm text-body-sm text-on-surface-variant">
-          {chargee ? "Aucun enregistrement ne correspond aux champs et aux filtres de ce bloc. Ouvrez « Modifier » pour les ajuster." : "Calcul des chiffres…"}
+          {chargee ? (filtres.length ? "Aucun agent ne correspond au filtre croisé pour ce bloc. Retirez un filtre pour le retrouver." : "Aucun enregistrement ne correspond aux champs et aux filtres de ce bloc. Ouvrez « Modifier » pour les ajuster.") : "Calcul des chiffres…"}
         </p>
       )}
       {texteSource && <p className="mt-3 font-body-sm text-xs italic text-[#7F7F7F]">Source : {texteSource}</p>}

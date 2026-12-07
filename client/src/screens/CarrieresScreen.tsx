@@ -427,7 +427,7 @@ function Mouvements({ mouvements }: { mouvements: Carrieres["mouvements"] | unde
             <li key={mouvement.id} className="motion-content p-4 rounded-lg bg-surface-container-low flex flex-col justify-between gap-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="font-label-sm text-label-sm text-secondary font-bold">{mouvement.nature} · {mouvement.organisme}</span>
+                  <span className="font-label-sm text-label-sm text-secondary font-bold">{mouvement.nature}</span>
                   <h3 className="font-label-lg text-label-lg text-on-surface font-bold mt-0.5">{mouvement.poste}</h3>
                   <p className="font-body-sm text-body-sm text-on-surface-variant">
                     <Link to={`/app/dossiers/${encodeURIComponent(mouvement.agent.matricule)}`} className="text-primary hover:underline rounded">{mouvement.agent.nom_complet}</Link>
@@ -540,7 +540,7 @@ function AlertesReleve({ alertes }: { alertes: Alerte[] | undefined }) {
                   </span>
                   <h3 className="font-label-md text-label-md text-on-surface font-bold mt-1">{alerte.poste}</h3>
                   <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    {alerte.organisme} · titulaire{" "}
+                    Titulaire{" "}
                     <Link to={`/app/dossiers/${encodeURIComponent(alerte.titulaire.matricule)}`} className="text-primary hover:underline rounded">{alerte.titulaire.nom_complet}</Link>
                   </p>
                 </div>

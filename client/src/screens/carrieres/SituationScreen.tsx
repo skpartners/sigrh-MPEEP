@@ -106,7 +106,7 @@ export function SituationScreen() {
   const visibles = useMemo(() => {
     const q = filtre.trim().toLowerCase();
     return tous.filter((agent) => {
-      const trouve = correspond(`${agent.nom_complet} ${agent.matricule} ${agent.organisme} ${agent.structure} ${agent.situation}`, q);
+      const trouve = correspond(`${agent.nom_complet} ${agent.matricule} ${agent.structure} ${agent.situation}`, q);
       return trouve && (position === "toutes" || famille(agent.situation) === position);
     }).sort((a, b) => (a.echeance ?? "9999-12-31").localeCompare(b.echeance ?? "9999-12-31"));
   }, [tous, filtre, position]);
@@ -242,7 +242,7 @@ export function SituationScreen() {
                           <Portrait agent={agent} className="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed font-label-md text-label-md shrink-0" />
                           <span className="min-w-0">
                             <span className="block font-label-lg text-label-lg font-bold text-on-surface truncate">{agent.nom_complet}</span>
-                            <span className="block font-code-num text-xs text-on-surface-variant truncate">Mle {agent.matricule} • {agent.organisme}</span>
+                            <span className="block font-code-num text-xs text-on-surface-variant truncate">Mle {agent.matricule} • {agent.structure}</span>
                           </span>
                         </div>
                       </td>

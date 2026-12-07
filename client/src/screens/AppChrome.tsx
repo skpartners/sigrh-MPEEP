@@ -179,8 +179,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
             <ProfileMenu user={me.data} />
           </div>
         </div>
-        {/* Ligne accent animée — Jitter gradient sweep */}
-        <div className="motion-gradient-sweep absolute bottom-0 left-0 right-0 h-px" aria-hidden="true" />
+        {/* Filet du drapeau, fixe : le vert reste toujours visible. */}
+        <div className="bande-drapeau absolute bottom-0 left-0 right-0 [--epaisseur-drapeau:3px]" aria-hidden="true" />
       </header>
 
       {avecSidebar && menuOpen ? (
@@ -219,7 +219,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 <>
                   {actif && !reduit && (
                     <span
-                      className="nav-active-bar absolute left-0 top-1 bottom-1 w-0.5 bg-primary-container rounded-r"
+                      className="nav-active-bar absolute left-0 top-1 bottom-1 w-0.5 bg-secondary rounded-r"
                       aria-hidden="true"
                     />
                   )}
@@ -268,8 +268,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
         </main>
       </div>
       <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 bg-white/80 backdrop-blur-2xl border-t border-hairline/60 shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] py-1.5 sm:py-4 court:py-2 px-4 sm:px-8">
-        {/* Ligne accent animée — Jitter gradient sweep (footer) */}
-        <div className="motion-gradient-sweep absolute top-0 left-0 right-0 h-0.5" aria-hidden="true" />
+        {/* Filet du drapeau, fixe (pied de page). */}
+        <div className="bande-drapeau absolute top-0 left-0 right-0 [--epaisseur-drapeau:3px]" aria-hidden="true" />
         <div className="mx-auto flex max-w-[120rem] flex-col items-center justify-between gap-1 sm:flex-row sm:gap-4">
           <p className="font-label-sm text-label-sm text-on-surface-variant text-center sm:text-left">
             © {new Date().getFullYear()} République de Côte d'Ivoire
@@ -320,7 +320,7 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
   const onglet = "relative z-10 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 font-label-md text-label-md transition-colors duration-300";
   return (
     <nav aria-label="Modules" className="sticky top-[calc(var(--haut-entete)+0.5rem)] z-30 px-4 sm:px-6 lg:px-8 mt-4">
-      <div className="rounded-2xl border border-white/60 bg-white/70 p-1 shadow-[0_4px_20px_color-mix(in_oklab,var(--color-primary)_10%,transparent)] backdrop-blur-xl">
+      <div className="rounded-2xl border border-hairline bg-white p-1.5">
         <div ref={piste} className="relative flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {repere ? (
             <span
@@ -329,7 +329,7 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
               style={{ width: repere.l, transform: `translateX(${repere.x}px)` }}
             />
           ) : null}
-          <Link to="/app" className={`${onglet} text-primary hover:bg-white`}>
+          <Link to="/app" className={`${onglet} text-primary hover:bg-surface-container-low`}>
             <Icone nom="home" className="text-lg" />
             Accueil
           </Link>
@@ -340,7 +340,7 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
                 key={lien.to}
                 to={destinationModule(acces, lien)}
                 aria-current={actif ? "page" : undefined}
-                className={`${onglet} ${actif ? "font-semibold text-on-primary" : "text-on-surface-variant hover:bg-white hover:text-on-surface"}`}
+                className={`${onglet} ${actif ? "font-semibold text-on-primary" : "text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"}`}
               >
                 <Icone nom={lien.icone} className="text-lg" />
                 {lien.libelle}
@@ -358,6 +358,7 @@ const LIEN_PIED = "rounded px-1.5 py-0.5 sm:px-2 sm:py-1 font-label-sm text-labe
 const PAGES_FIXES: Record<string, { libelle: string; icone: string; resume: string }> = {
   "/app/aide": { libelle: "Aide & documentation", icone: "help", resume: "Guides d'utilisation et explications détaillées des modules du SIGRH." },
   "/app/sondage": { libelle: "Sondage", icone: "poll", resume: "Donnez votre avis sur les sujets ouverts à l'ensemble des agents." },
+  "/app/tickets-dsi": { libelle: "Tickets DSI", icone: "support_agent", resume: "Les demandes d'assistance déposées depuis la page d'accueil." },
 };
 
 /**
@@ -378,25 +379,25 @@ function HeroBanniere({ courant, user, pathname, hash, actions }: { courant: Lie
   const icone = rubrique?.icone ?? courant?.icone ?? fixe?.icone ?? "apps";
   if (!libelle) return null;
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-primary mx-4 sm:mx-6 lg:mx-8 mt-2 court:mt-1 mb-2">
-      <div className="relative z-10 px-5 sm:px-8 py-5 court:py-3 flex flex-wrap items-center justify-between gap-4">
+    <div className="entete-page relative mx-4 sm:mx-6 lg:mx-8 mb-2 overflow-hidden rounded-b-2xl border border-t-0 border-hairline bg-white shadow-sm">
+      <div className="px-5 sm:px-6 py-4 court:py-2.5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <span className="w-12 h-12 court:w-10 court:h-10 rounded-xl flex items-center justify-center text-2xl court:text-xl bg-white border border-white text-on-surface shrink-0" aria-hidden="true">
+          <span className="w-11 h-11 court:w-9 court:h-9 rounded-xl flex items-center justify-center text-2xl court:text-xl bg-primary/15 text-primary shrink-0" aria-hidden="true">
             <Icone nom={icone} />
           </span>
           <div className="min-w-0">
             {/* La direction de l'utilisateur, seule, au-dessus du titre ; rien quand il n'en a pas (administrateur…). */}
             {user?.direction ? (
-              <p className="font-label-sm text-label-sm text-on-primary truncate">{user.direction}</p>
+              <p className="font-label-sm text-label-sm text-on-surface-variant truncate">{user.direction}</p>
             ) : null}
-            <h1 className="font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-primary font-bold tracking-tight leading-tight">
+            <h1 className="titre-entete font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-surface font-bold tracking-tight leading-tight">
               {libelle}
             </h1>
           </div>
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div> : null}
       </div>
-      <div className="absolute bottom-0 left-0 right-0 h-1 bg-secondary" aria-hidden="true" />
+      <div className="bande-drapeau [--epaisseur-drapeau:3px]" aria-hidden="true" />
     </div>
   );
 }
@@ -544,6 +545,17 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
             >
               <Icone nom="tune" className="text-lg leading-none text-primary shrink-0" />
               Paramètres
+            </Link>
+          ) : null}
+          {user?.administrateur ? (
+            <Link
+              role="menuitem"
+              to="/app/tickets-dsi"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded text-left font-label-lg text-label-lg text-on-surface hover:bg-surface-container-high border-b border-hairline mb-1"
+              onClick={() => setOpen(false)}
+            >
+              <Icone nom="support_agent" className="text-lg leading-none text-primary shrink-0" />
+              Tickets DSI
             </Link>
           ) : null}
           {user?.administrateur ? (

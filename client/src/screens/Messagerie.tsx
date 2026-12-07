@@ -517,7 +517,7 @@ function VueNouveau({ onRetour, onOuvrir }: { onRetour: () => void; onOuvrir: (i
                 <span className="min-w-0">
                   <span className="block truncate font-label-lg text-label-lg text-on-surface">{personne.nom_complet}</span>
                   <span className="block truncate font-body-sm text-body-sm text-on-surface-variant">
-                    {personne.fonction} · {personne.organisme}
+                    {personne.fonction}
                   </span>
                 </span>
               </button>
@@ -659,7 +659,7 @@ function VueFil({ id, onRetour }: { id: number; onRetour: () => void }) {
         de_moi: true,
         envoi: true,
         reponse_a: cite ? { id: cite.id, auteur: cite.auteur.nom_complet, extrait: cite.texte.slice(0, 140) } : null,
-        auteur: { id: 0, matricule: moi?.matricule ?? "", nom_complet: moi?.nom_complet ?? "Vous", initiales: "", fonction: moi?.fonction ?? "", organisme: moi?.organisme_sigle ?? "" },
+        auteur: { id: 0, matricule: moi?.matricule ?? "", nom_complet: moi?.nom_complet ?? "Vous", initiales: "", fonction: moi?.fonction ?? "" },
       };
       client.setQueryData<Fil | undefined>(cleFil(id), (donnees) => donnees && { ...donnees, messages: [...donnees.messages, provisoire] });
       return { avant };
@@ -733,7 +733,7 @@ function VueFil({ id, onRetour }: { id: number; onRetour: () => void }) {
         ? conversation.interlocuteurs.map((p) => p.nom_complet).join(", ")
         : conversation.en_ligne
           ? "En ligne"
-          : [conversation.interlocuteurs[0]?.fonction, conversation.interlocuteurs[0]?.organisme].filter(Boolean).join(" · ")
+          : conversation.interlocuteurs[0]?.fonction ?? ""
       : undefined;
   const envoiEnCours = envoyer.isPending && progression !== null;
 

@@ -66,7 +66,7 @@ type Registre = {
   natures_sanction: { code: string; libelle: string; degre: number }[];
   sessions: { code: string; intitule: string; date: string; etat: "convoquee" | "a_confirmer" | "tenue"; etat_libelle: string; ordre_du_jour: string; description: string; composition: string[]; lieu: string }[];
   effacements: { agent: AgentBrief; nature: string; annee: number; le: string }[];
-  agents: { matricule: string; nom_complet: string; organisme_sigle: string }[];
+  agents: { matricule: string; nom_complet: string; structure: string }[];
 };
 
 const ROUTE = "/api/v1/carrieres/discipline/";
@@ -458,7 +458,7 @@ function LigneProcedure({ procedure, onOuvrir, onModifier }: { procedure: Proced
       </td>
       <td className="py-3 px-6 align-top">
         <span className="block font-label-lg text-label-lg font-semibold text-on-surface leading-tight">{agent.nom_complet}</span>
-        <span className="font-label-sm text-label-sm text-on-surface-variant">{agent.organisme_sigle}</span>
+        <span className="font-label-sm text-label-sm text-on-surface-variant">{agent.structure}</span>
       </td>
       <td className="py-3 px-6 align-top">
         <span className="block text-on-surface">{procedure.grief}</span>
@@ -510,7 +510,7 @@ function DossierInstruction({ procedure, onClose }: { procedure: Procedure; onCl
   const { agent } = procedure;
   const faits = [
     ["Agent", `${agent.nom_complet} · ${agent.matricule}`],
-    ["Entité", `${agent.organisme_sigle}${agent.fonction ? ` · ${agent.fonction}` : ""}`],
+    ["Structure", `${agent.structure}${agent.fonction ? ` · ${agent.fonction}` : ""}`],
     ["Faute", procedure.grief],
     ["Degré", libelleDegre(procedure.degre)],
     ["Suivi du dossier", procedure.rapporteur || "Non désigné"],
@@ -625,7 +625,7 @@ function SaisineCommission({ agents, fautes, onClose }: { agents: Registre["agen
             <Select className={CHAMP} required value={saisie.matricule} onChange={champ("matricule")}>
               <option value="">Choisir un agent…</option>
               {agents.map((agent) => (
-                <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.organisme_sigle}</option>
+                <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.structure}</option>
               ))}
             </Select>
           </label>
@@ -653,7 +653,7 @@ function SaisineCommission({ agents, fautes, onClose }: { agents: Registre["agen
           <Select className={CHAMP} value={saisie.rapporteur} onChange={(event) => { setRapporteurChoisi(true); champ("rapporteur")(event); }}>
             <option value="">Aucune personne désignée pour l'instant</option>
             {rapporteurs.map((agent) => (
-              <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.organisme_sigle}</option>
+              <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.structure}</option>
             ))}
           </Select>
         </label>
@@ -757,7 +757,7 @@ function ModifierProcedure({ procedure, registre, onClose }: { procedure: Proced
                 <Select className={CHAMP} value={saisie.rapporteur} onChange={champ("rapporteur")}>
                   <option value="">Conserver la personne actuelle</option>
                   {registre.agents.filter((agent) => agent.matricule !== procedure.agent.matricule).map((agent) => (
-                    <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.organisme_sigle}</option>
+                    <option key={agent.matricule} value={agent.matricule}>{agent.nom_complet} · {agent.structure}</option>
                   ))}
                 </Select>
               )}

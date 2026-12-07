@@ -746,7 +746,7 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
     if (moi.data && !estMoi && ONGLETS_DEMANDES.has(onglet)) setOnglet("profil");
   }, [moi.data, estMoi, onglet]);
   const evenements = useQuery({ queryKey: CLE_EVENEMENTS, queryFn: () => api<{ evenements: Evenement[] }>("/api/v1/evenements/"), enabled: estMoi });
-  const evenementsNonLus = (evenements.data?.evenements ?? []).filter((item) => !item.lue).length;
+  const evenementsNonLus = (evenements.data?.evenements ?? []).filter((item) => !item.vue).length;
   // Ce qui attend l'agent dans chaque onglet : un nombre en rouge, qui s'efface une fois l'onglet ouvert.
   const informationsAFournir = informationsExigees(agent);
   const compteurs: Partial<Record<OngletProfil, number>> = {

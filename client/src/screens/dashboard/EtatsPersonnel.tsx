@@ -33,7 +33,8 @@ type Etats = {
   };
   autres: {
     responsables: {
-      structures: { structure: string; niveau: string; programme: string; responsables: { matricule: string; nom_complet: string; fonction: string; role: string; interim: boolean }[] }[];
+      /** `structure` d'un responsable : la structure qu'il dirige quand elle est plus bas que la ligne (sous-direction, service) ; vide sinon. */
+      structures: { structure: string; niveau: string; programme: string; responsables: { matricule: string; nom_complet: string; fonction: string; role: string; interim: boolean; structure: string }[] }[];
       structures_total: number; structures_pourvues: number; agents: number;
     };
     detail: { famille: string; emploi: string; grade: string; genre: string; structure: string; effectif: number; agents: Personne[] }[];
@@ -45,6 +46,17 @@ export const CARTE = "bg-surface-container-lowest rounded-xl border border-hairl
 const LiensDossiers = createContext(true);
 export const TITRE_PARTIE ="font-headline-sm text-headline-sm text-on-primary-container bg-primary-container rounded-xl px-5 py-3.5 font-bold flex items-center gap-3 shadow-sm";
 const TITRE_ETAT = "font-headline-sm text-headline-sm text-on-surface font-bold";
+/** Les effectifs par structure ne descendent pas au-dessous des directions : leurs sous-directions et services sont comptés avec elles. */
+function NoteStructures({ responsables = false }: { responsables?: boolean }) {
+  return (
+    <p className="mb-4 font-body-sm text-body-sm text-on-surface-variant">
+      Les directions générales tiennent une ligne ; le Cabinet est détaillé par ses directions.{" "}
+      {responsables
+        ? "Les responsables des sous-directions et des services figurent sur la ligne de leur direction, avec la structure qu'ils dirigent."
+        : "Les agents des sous-directions et des services sont comptés avec leur direction."}
+    </p>
+  );
+}
 
 function personnesDe(agents: Personne[], sexe: "" | "H" | "F" | "A"): Personne[] {
   if (sexe === "F") return agents.filter((agent) => agent.sexe === "Femme");
@@ -181,96 +193,15 @@ export function EtatsPersonnel({ base = "/api/v1/dashboard/etats/", equipe = fal
   }
   return (
     <div className="flex flex-col gap-6">
-      <h2 className={TITRE_PARTIE}><Icone nom="groups" className="text-2xl" />I. Caractéristiques socio-démographiques</h2>
-      <EffectifsParStructure programmes={s.par_programme} />
-      <Etat titre="Effectifs du personnel par catégorie"><TableauVentile lignes={s.par_categorie} libelle="Catégorie" /></Etat>
-      <Etat titre="Effectifs du personnel par statut"><TableauVentile lignes={s.par_statut} libelle="Statut" /></Etat>
-      <Etat titre="Effectifs du personnel par grade"><TableauVentile lignes={s.par_grade} libelle="Grade" /></Etat>
-      <Etat titre="Effectifs du personnel par famille d'emploi"><TableauVentile lignes={s.par_famille} libelle="Famille d'emploi" /></Etat>
-      <Etat titre="Tranche d'âge des agents"><TableauVentile lignes={s.par_tranche_age} libelle="Tranche d'âge" /></Etat>
-
-      <h2 className={TITRE_PARTIE}><Icone nom="event_busy" className="text-2xl" />II. État des sorties de carrière</h2>
+      {/* Les effectifs et leurs répartitions (structure, programme, catégorie, grade, statut, famille d'emploi, âge) sont au module Statistiques. */}
+      <h2 className={TITRE_PARTIE}><Icone nom="event_busy" className="text-2xl" />I. État des sorties de carrière</h2>
       <Projection lignes={d.sorties.projection} />
       <AgentsAdmis admis={d.sorties.admis} periode={periode} onPeriode={setPeriode} />
 
-      <h2 className={TITRE_PARTIE}><Icone nom="account_tree" className="text-2xl" />III. Autres états</h2>
+      <h2 className={TITRE_PARTIE}><Icone nom="account_tree" className="text-2xl" />II. Autres états</h2>
       <Responsables donnees={d.autres.responsables} />
       <DetailAgents lignes={d.autres.detail} />
     </div>
-  );
-}
-
-function EffectifsParStructure({ programmes }: { programmes: Programme[] }) {
-  const [ouverts, setOuverts] = useState<Set<string>>(new Set());
-  const [liste, setListe] = useState("");
-  const basculer = (p: string) => setOuverts((actuel) => { const suivant = new Set(actuel); if (!suivant.delete(p)) suivant.add(p); return suivant; });
-  const basculerListe = (cle: string) => setListe((actuel) => actuel === cle ? "" : cle);
-  const total = programmes.reduce((n, p) => n + p.total, 0);
-  return (
-    <Etat titre="Effectifs du personnel par structure, par programme et par genre">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left font-body-sm text-body-sm">
-          <thead>
-            <tr className="border-b border-hairline text-on-surface-variant font-label-sm">
-              <th className="py-2 pr-4 font-medium">Programme / structure</th>
-              <th className="py-2 pr-4 font-medium text-right">Hommes</th>
-              <th className="py-2 pr-4 font-medium text-right">Femmes</th>
-              <th className="py-2 pr-4 font-medium text-right">Total</th>
-              <th className="py-2 font-medium w-40">Part</th>
-            </tr>
-          </thead>
-          <tbody>
-            {programmes.length === 0 ? <tr><td colSpan={5} className="py-4 text-on-surface-variant">Aucun agent.</td></tr> : programmes.map((p) => {
-              const ouvert = ouverts.has(p.programme);
-              return (
-                <Fragment key={p.programme}>
-                  <tr className="border-b border-hairline bg-surface-container-low/60 font-semibold text-on-surface">
-                    <td className="py-2 pr-4">
-                      <button type="button" aria-expanded={ouvert} aria-label={`${ouvert ? "Replier" : "Déplier"} ${p.programme}`} className="inline-flex items-center gap-1.5 text-left" onClick={() => basculer(p.programme)}>
-                        <Icone nom={ouvert ? "expand_more" : "chevron_right"} className="text-lg" />{p.programme}
-                      </button>
-                    </td>
-                    <td className="py-2 pr-4 text-right"><Compte valeur={p.hommes} actif={liste === `p|${p.programme}|H`} libelle={`Hommes de ${p.programme}`} onClick={() => basculerListe(`p|${p.programme}|H`)} /></td>
-                    <td className="py-2 pr-4 text-right"><Compte valeur={p.femmes} actif={liste === `p|${p.programme}|F`} libelle={`Femmes de ${p.programme}`} onClick={() => basculerListe(`p|${p.programme}|F`)} /></td>
-                    <td className="py-2 pr-4 text-right font-bold"><Compte valeur={p.total} actif={liste === `p|${p.programme}|`} libelle={`Agents de ${p.programme}`} onClick={() => basculerListe(`p|${p.programme}|`)} /></td>
-                    <td className="py-2"><span className="flex items-center gap-2"><Barre part={total ? (p.total * 100) / total : 0} /><span className="w-12 text-right font-normal text-on-surface-variant">{total ? Math.round((p.total * 1000) / total) / 10 : 0} %</span></span></td>
-                  </tr>
-                  {liste.startsWith(`p|${p.programme}|`) ? (
-                    <tr className="border-b border-hairline"><td colSpan={5}><ListePersonnes agents={personnesDe(p.agents, liste.endsWith("|F") ? "F" : liste.endsWith("|H") ? "H" : "")} /></td></tr>
-                  ) : null}
-                  {ouvert ? p.structures.map((st) => {
-                    const cle = `s|${p.programme}|${st.libelle}`;
-                    return (
-                      <Fragment key={st.libelle}>
-                        <tr className="border-b border-hairline text-on-surface">
-                          <td className="py-2 pr-4 pl-9">{st.libelle}</td>
-                          <td className="py-2 pr-4 text-right"><Compte valeur={st.hommes} actif={liste === `${cle}|H`} libelle={`Hommes de ${st.libelle}`} onClick={() => basculerListe(`${cle}|H`)} /></td>
-                          <td className="py-2 pr-4 text-right"><Compte valeur={st.femmes} actif={liste === `${cle}|F`} libelle={`Femmes de ${st.libelle}`} onClick={() => basculerListe(`${cle}|F`)} /></td>
-                          <td className="py-2 pr-4 text-right"><Compte valeur={st.total} actif={liste === `${cle}|`} libelle={`Agents de ${st.libelle}`} onClick={() => basculerListe(`${cle}|`)} /></td>
-                          <td />
-                        </tr>
-                        {liste.startsWith(`${cle}|`) ? (
-                          <tr className="border-b border-hairline"><td colSpan={5}><ListePersonnes agents={personnesDe(st.agents, liste.endsWith("|F") ? "F" : liste.endsWith("|H") ? "H" : "")} /></td></tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  }) : null}
-                </Fragment>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr className="font-bold text-on-surface">
-              <td className="py-2 pr-4">Total</td>
-              <td className="py-2 pr-4 text-right">{nombre(programmes.reduce((n, p) => n + p.hommes, 0))}</td>
-              <td className="py-2 pr-4 text-right">{nombre(programmes.reduce((n, p) => n + p.femmes, 0))}</td>
-              <td className="py-2 pr-4 text-right">{nombre(total)}</td>
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </Etat>
   );
 }
 
@@ -367,22 +298,23 @@ function AgentsAdmis({ admis, periode, onPeriode }: { admis: Etats["sorties"]["a
 function Responsables({ donnees }: { donnees: Etats["autres"]["responsables"] }) {
   const [recherche, setRecherche] = useState("");
   const terme = recherche.trim().toLowerCase();
-  const lignes = useMemo(() => donnees.structures.filter((l) => !terme || [l.structure, l.programme, ...l.responsables.map((r) => r.nom_complet)].some((v) => correspond(v, terme))), [donnees.structures, terme]);
+  const lignes = useMemo(() => donnees.structures.filter((l) => !terme || [l.structure, l.programme, ...l.responsables.flatMap((r) => [r.nom_complet, r.structure])].some((v) => correspond(v, terme))), [donnees.structures, terme]);
   const page = usePagination(lignes, terme);
   return (
     <Etat titre="Agents ayant des postes de responsabilité par structure">
+      <NoteStructures responsables />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <Recherche valeur={recherche} onChange={setRecherche} libelle="Rechercher une structure" placeholder="Structure, programme, responsable…" />
-        <p className="font-body-sm text-body-sm text-on-surface-variant">{nombre(donnees.structures_pourvues)} structure{donnees.structures_pourvues > 1 ? "s" : ""} sur {nombre(donnees.structures_total)} ont un responsable désigné.</p>
+        <p className="font-body-sm text-body-sm text-on-surface-variant">{nombre(donnees.structures_pourvues)} structure{donnees.structures_pourvues > 1 ? "s" : ""} sur {nombre(donnees.structures_total)} ont au moins un responsable désigné, sous-structures comprises.</p>
       </div>
       <TableauListe colonnes={["Structure", "Programme", "Responsable(s)"]} vide={lignes.length ? null : donnees.structures.length ? "Aucune structure ne correspond à cette recherche." : "Aucun responsable n'est désigné."} page={{ ...page, libelle: "structure" }}>
         {page.visibles.map((l) => (
-          <tr key={l.structure} className="border-b border-hairline text-on-surface align-top">
+          <tr key={`${l.programme}|${l.structure}`} className="border-b border-hairline text-on-surface align-top">
             <td className="py-3 pr-4"><span className="font-semibold block">{l.structure}</span><span className="text-on-surface-variant">{l.niveau}</span></td>
             <td className="py-3 pr-4">{l.programme}</td>
             <td className="py-3 pr-4">
               <ul className="space-y-1">
-                {l.responsables.map((r) => <li key={`${r.matricule}-${r.interim}`}><Link to={`/app/dossiers/${encodeURIComponent(r.matricule)}`} className="font-semibold text-primary hover:underline">{r.nom_complet}</Link> <span className="text-on-surface-variant">· {r.fonction || r.role}{r.interim ? " (intérim)" : ""}</span></li>)}
+                {l.responsables.map((r) => <li key={`${r.matricule}-${r.interim}`}><Link to={`/app/dossiers/${encodeURIComponent(r.matricule)}`} className="font-semibold text-primary hover:underline">{r.nom_complet}</Link> <span className="text-on-surface-variant">· {r.fonction || r.role}{r.interim ? " (intérim)" : ""}{r.structure ? ` · ${r.structure}` : ""}</span></li>)}
               </ul>
             </td>
           </tr>
@@ -403,6 +335,7 @@ function DetailAgents({ lignes }: { lignes: Etats["autres"]["detail"] }) {
   const total = filtrees.reduce((n, l) => n + l.effectif, 0);
   return (
     <Etat titre="Agents du ministère par famille d'emploi, par emploi, par grade, par genre et par structure">
+      <NoteStructures />
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <Recherche valeur={recherche} onChange={setRecherche} libelle="Rechercher dans l'état" placeholder="Emploi, grade, structure…" />
         <Select aria-label="Filtrer par famille d'emploi" className={`${CHAMP} w-auto`} value={famille} onChange={(e) => setFamille(e.target.value)}>

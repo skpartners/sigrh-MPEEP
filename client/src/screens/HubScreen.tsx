@@ -5,33 +5,15 @@ import { api } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { Icone } from "../ui/Icone";
 import { AppChrome } from "./AppChrome";
-import { destinationModule, moduleAutorise, NAV, sousMenus, type LienNav } from "./navigation";
+import { destinationModule, menuAutorise, moduleAutorise, NAV, sousMenus, type LienNav } from "./navigation";
 
-/** Sous-menus montrés sur une carte ; les autres se résument en « +N de plus ». */
-const PUCES_VISIBLES = 3;
+/** Tuiles de sous-menus montrées sur une carte : au plus quatre ; au-delà, trois tuiles et une tuile « +N ». */
+const TUILES_MAX = 4;
 
+/** Les deux couleurs du drapeau, en alternance d'une carte à l'autre. */
 export const ACCENTS = [
-  {
-    barre: "bg-primary",
-    icone: "bg-primary text-on-primary",
-    badge: "bg-primary text-on-primary border border-primary",
-    titre: "group-hover:text-primary",
-    cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary",
-  },
-  {
-    barre: "bg-secondary",
-    icone: "bg-secondary text-on-secondary",
-    badge: "bg-secondary text-on-secondary border border-secondary",
-    titre: "group-hover:text-secondary",
-    cta: "group-hover:bg-secondary group-hover:text-on-secondary group-hover:border-secondary",
-  },
-  {
-    barre: "bg-primary",
-    icone: "bg-secondary text-on-secondary",
-    badge: "bg-secondary text-on-secondary border border-secondary",
-    titre: "group-hover:text-primary",
-    cta: "group-hover:bg-primary group-hover:text-on-primary group-hover:border-primary",
-  },
+  { pastille: "bg-primary/15 text-primary", icone: "text-primary", contour: "hover:border-primary", anneau: "focus-visible:after:ring-primary" },
+  { pastille: "bg-succes/15 text-succes", icone: "text-succes", contour: "hover:border-succes", anneau: "focus-visible:after:ring-succes" },
 ] as const;
 
 export function HubScreen() {
@@ -125,32 +107,37 @@ export function HubScreen() {
   return (
     <AppChrome>
       <div className="w-full px-4 sm:px-6 lg:px-8 pt-3 pb-1 mx-auto flex-1 flex flex-col gap-4">
-        <section className="flex flex-col gap-3">
-          {/* Bannière héro */}
-          <div className="overflow-hidden rounded-2xl bg-primary motion-rise">
-            <div className="px-6 sm:px-8 py-4 court:py-3">
-              <h1 className="font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-primary tracking-tight">
-                Menu principal
-              </h1>
+        <section>
+          {/* En-tête : le même cadre blanc que les pages des modules, avec la recherche à droite du titre. */}
+          <div className="relative overflow-hidden rounded-2xl border border-hairline bg-white shadow-sm motion-rise">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-5 sm:px-6 py-4 court:py-2.5">
+              <div className="flex min-w-0 items-center gap-4">
+                <span className="flex h-11 w-11 court:h-9 court:w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-2xl court:text-xl text-primary" aria-hidden="true">
+                  <Icone nom="apps" />
+                </span>
+                <h1 className="titre-entete font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg font-bold leading-tight tracking-tight text-on-surface">
+                  Menu principal
+                </h1>
+              </div>
+              {/* Barre de recherche */}
+              <div className="relative w-full sm:w-80">
+                <label htmlFor={rechercheId} className="sr-only">Rechercher un module</label>
+                <Icone nom="search" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl pointer-events-none" />
+                <input
+                  ref={champ}
+                  id={rechercheId}
+                  className="w-full pl-10 pr-16 py-2 rounded-xl bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant font-body-md text-body-md border border-hairline shadow-sm focus:outline-none focus:ring-2 focus:ring-secondary-container/40 focus:border-secondary-container"
+                  placeholder="Rechercher un module…"
+                  type="search"
+                  value={filtre}
+                  onChange={(event) => setFiltre(event.target.value)}
+                />
+                <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-hairline bg-surface-container font-code-num text-label-sm text-on-surface-variant" aria-hidden="true">
+                  Ctrl+K
+                </kbd>
+              </div>
             </div>
-            <div className="h-1 bg-secondary" aria-hidden="true" />
-          </div>
-          {/* Barre de recherche */}
-          <div className="relative w-full sm:w-96">
-            <label htmlFor={rechercheId} className="sr-only">Rechercher un module</label>
-            <Icone nom="search" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl pointer-events-none" />
-            <input
-              ref={champ}
-              id={rechercheId}
-              className="w-full pl-10 pr-16 py-2 rounded-xl bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant font-body-md text-body-md border border-hairline shadow-sm focus:outline-none focus:ring-2 focus:ring-secondary-container/40 focus:border-secondary-container"
-              placeholder="Rechercher un module…"
-              type="search"
-              value={filtre}
-              onChange={(event) => setFiltre(event.target.value)}
-            />
-            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-hairline bg-surface-container font-code-num text-label-sm text-on-surface-variant" aria-hidden="true">
-              Ctrl+K
-            </kbd>
+            <div className="bande-drapeau [--epaisseur-drapeau:3px]" aria-hidden="true" />
           </div>
         </section>
 
@@ -171,6 +158,7 @@ export function HubScreen() {
                   autorise={!lien.bientot && Boolean(acces) && moduleAutorise(acces, lien)}
                   vers={destinationModule(acces, lien)}
                   bientot={lien.bientot}
+                  acces={acces}
                   className="flex-1 min-w-full md:min-w-[calc((100%-1.25rem)/2)] xl:min-w-[calc((100%-2.5rem)/3)] max-w-full"
                 />
               );
@@ -182,12 +170,19 @@ export function HubScreen() {
   );
 }
 
+const TUILE = "flex h-full flex-col items-center gap-1 rounded-lg bg-surface-container-low px-1 py-2 text-center font-label-sm text-label-sm text-on-surface-variant";
+
+/**
+ * La carte d'un module : une pastille et le titre, une phrase, les premiers sous-menus en tuiles d'icônes, puis « Ouvrir ».
+ * Toute la carte ouvre le module (le titre porte le lien, étendu sur la carte) ; chaque tuile ouvre directement sa page.
+ */
 export function CarteModule({
   lien,
   accent,
   autorise,
   vers,
   bientot,
+  acces,
   className = "",
 }: {
   lien: LienNav;
@@ -195,86 +190,88 @@ export function CarteModule({
   autorise: boolean;
   vers: string;
   bientot?: boolean;
+  /** Les habilitations de l'agent : seules les rubriques qu'il peut ouvrir sont montrées. Sans elles, toutes le sont. */
+  acces?: SessionUser["acces"];
   className?: string;
 }) {
-  const enfants = sousMenus(lien);
-  const detail = enfants.length > 0
-    ? `${enfants.length} sous-menu${enfants.length > 1 ? "s" : ""}`
-    : "Accès direct";
+  // Une carte ouverte ne montre que ce que l'agent peut ouvrir ; une carte refusée montre tout ce que le module contient, grisé.
+  const enfants = sousMenus(lien).filter((enfant) => !autorise || !acces || menuAutorise(acces, enfant.acces));
+  const tuiles = enfants.length <= TUILES_MAX ? enfants : enfants.slice(0, TUILES_MAX - 1);
+  const reste = enfants.length - tuiles.length;
+  const detail = enfants.length > 0 ? `${enfants.length} sous-menu${enfants.length > 1 ? "s" : ""}` : "Accès direct";
+  const phrase = lien.accroche ?? lien.resume;
+  const titre = "block font-headline-sm text-headline-sm font-bold leading-snug text-on-surface";
 
-  const corps = (
-    <>
-      {/* Barre de couleur en haut */}
-      <div className={`absolute top-0 left-0 right-0 h-1 ${accent.barre}`} aria-hidden="true" />
+  const classe = `group relative flex min-h-44 flex-col rounded-2xl border border-hairline bg-white p-4 shadow-sm transition-[border-color,transform] duration-200 ${
+    autorise ? `${accent.contour} hover:z-10 hover:scale-[1.01] motion-reduce:hover:scale-100` : ""
+  } ${className}`;
 
-      {/* Contenu principal */}
-      <div className={`relative z-10 flex flex-col flex-1 gap-3 ${autorise ? "" : "opacity-60"}`}>
-
-        {/* Ligne 1 : icône + badge */}
-        <div className="flex items-start justify-between gap-3">
+  return (
+    <article aria-disabled={autorise ? undefined : true} title={autorise ? undefined : bientot ? "Bientôt disponible" : "Hors de votre habilitation"} className={classe}>
+      <div className={`flex flex-1 flex-col gap-3 ${autorise ? "" : "opacity-60"}`}>
+        <div className="flex items-center gap-3">
           <span
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center text-[1.625rem] shrink-0 ${accent.icone} ${autorise ? "group-hover:scale-105 group-hover:-rotate-3 transition-[transform,box-shadow] duration-300" : ""}`}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[1.375rem] ${accent.pastille} ${autorise ? "transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-105" : ""}`}
             aria-hidden="true"
           >
             <Icone nom={lien.icone} />
           </span>
-          <span className={`mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-sm text-label-sm font-semibold ${accent.badge}`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" aria-hidden="true" />
-            {detail}
-          </span>
+          <div className="min-w-0 flex-1">
+            {autorise ? (
+              <Link to={vers} className={`${titre} lien-etendu after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 ${accent.anneau}`}>
+                {lien.libelle}
+              </Link>
+            ) : (
+              <span className={titre}>{lien.libelle}</span>
+            )}
+            <span className="block font-label-sm text-label-sm text-on-surface-variant">{detail}</span>
+          </div>
         </div>
 
-        {/* Titre */}
-        <div className="space-y-1.5">
-          <span className={`block font-headline-sm text-headline-sm font-bold text-on-surface leading-snug ${autorise ? accent.titre : ""} transition-colors`}>
-            {lien.libelle}
-          </span>
-        </div>
+        {phrase ? <p className="line-clamp-3 font-body-sm text-body-sm leading-relaxed text-on-surface-variant">{phrase}</p> : null}
 
-        {enfants.length > 0 ? (
-          <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
-            {enfants.slice(0, PUCES_VISIBLES).map((enfant, index) => (
-              <span key={enfant.to}>
-                {index > 0 ? <span aria-hidden="true"> · </span> : null}
-                {enfant.libelle}
-              </span>
+        {tuiles.length > 0 ? (
+          <ul className="grid grid-cols-4 gap-2">
+            {tuiles.map((enfant) => (
+              <li key={enfant.to}>
+                {autorise ? (
+                  <Link to={enfant.to} title={enfant.libelle} className={`${TUILE} relative z-10 transition-colors hover:bg-surface-container hover:text-on-surface`}>
+                    <Icone nom={enfant.icone} className={`text-xl ${accent.icone}`} />
+                    <span className="line-clamp-2 break-words leading-tight">{enfant.libelle}</span>
+                  </Link>
+                ) : (
+                  <span title={enfant.libelle} className={TUILE}>
+                    <Icone nom={enfant.icone} className={`text-xl ${accent.icone}`} />
+                    <span className="line-clamp-2 break-words leading-tight">{enfant.libelle}</span>
+                  </span>
+                )}
+              </li>
             ))}
-            {enfants.length > PUCES_VISIBLES ? (
-              <span title={enfants.slice(PUCES_VISIBLES).map((enfant) => enfant.libelle).join(", ")}>
-                <span aria-hidden="true"> · </span>
-                +{enfants.length - PUCES_VISIBLES} de plus
-              </span>
+            {reste > 0 ? (
+              <li>
+                <span title={enfants.slice(tuiles.length).map((enfant) => enfant.libelle).join(", ")} className={TUILE}>
+                  <Icone nom="more_horiz" className="text-xl" />
+                  <span className="leading-tight">+{reste}</span>
+                </span>
+              </li>
             ) : null}
-          </p>
+          </ul>
         ) : null}
       </div>
 
-      {/* Statut des cartes non accessibles */}
-      {!autorise ? (
-        <div className="relative z-10 mt-auto pt-4">
-          <div className="border-t border-hairline/60 mb-3" />
-          <span className={`flex items-center justify-between gap-2 w-full px-4 py-2.5 rounded-xl font-label-md text-label-md font-semibold border ${bientot ? "bg-surface-container/50 text-on-surface-variant border-hairline/40" : "bg-error-container text-error border-error/40"}`}>
+      {autorise ? (
+        <div className="mt-4 flex items-center justify-between border-t border-hairline pt-2.5 font-label-md text-label-md text-on-surface-variant">
+          <span>Ouvrir</span>
+          <Icone nom="arrow_forward" className="text-base text-on-surface transition-transform duration-200 group-hover:translate-x-0.5" />
+        </div>
+      ) : (
+        <div className="mt-4">
+          <span className={`flex w-full items-center justify-between gap-2 rounded-xl border px-4 py-2.5 font-label-md text-label-md font-semibold ${bientot ? "border-hairline/40 bg-surface-container/50 text-on-surface-variant" : "border-error/40 bg-error-container text-error"}`}>
             <span>{bientot ? "Bientôt disponible" : "Hors de votre habilitation"}</span>
-            <Icone nom={bientot ? "construction" : "lock"} className={`text-base shrink-0 ${bientot ? "opacity-50" : ""}`} />
+            <Icone nom={bientot ? "construction" : "lock"} className={`shrink-0 text-base ${bientot ? "opacity-50" : ""}`} />
           </span>
         </div>
-      ) : null}
-    </>
-  );
-
-  const classe = `group relative flex flex-col rounded-2xl bg-white border border-hairline shadow-sm overflow-hidden min-h-44 p-4 ${className}`;
-
-  if (!autorise) {
-    return (
-      <article aria-disabled="true" title={bientot ? "Bientôt disponible" : "Hors de votre habilitation"} className={classe}>
-        {corps}
-      </article>
-    );
-  }
-  return (
-    <Link to={vers} className={`${classe} hover:border-primary hover:bg-white hover:z-10 focus-visible:z-10 hover:scale-[1.02] focus-visible:scale-[1.02] motion-reduce:hover:scale-100 motion-reduce:focus-visible:scale-100 transition-[transform,border-color] duration-200`}>
-      {corps}
-    </Link>
+      )}
+    </article>
   );
 }
-

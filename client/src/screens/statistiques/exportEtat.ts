@@ -2,7 +2,7 @@ import { encreSur } from "../../ui/Couleurs";
 import { nomFichierGraphique } from "../../ui/classeurGraphique";
 import { nomFeuille, plage, telechargerClasseur, type CelluleX, type FeuilleX, type GraphiqueX, type LigneX, type StyleX } from "../../ui/classeurXlsx";
 import { COULEURS_ANNEAU, indicateurs, textesBloc, type BlocEtat, type ConfigEtat, type VueBloc } from "./etat";
-import { libelleChamp, type SourceCatalogue } from "./moteur";
+import { enteteLignes, type SourceCatalogue } from "./moteur";
 
 /**
  * Classeur d'un état composé, présenté comme la maquette : une première feuille où chaque bloc réunit sur une même ligne le graphique
@@ -136,7 +136,7 @@ function feuilleGraphiques(nom: string, etat: ConfigEtat, donnees: DonneesBloc[]
     const fin = debut + hauteurCorps - 1;
 
     // Tableau des données : étiquette, une colonne par genre, total et part.
-    const coin = bloc.config.lignes.map((code) => libelleChamp(code, source)).join(" / ") || "Total";
+    const coin = enteteLignes(bloc.config.lignes, source) || "Total";
     grille.poser(debut, colTableau, { v: coin, s: entete });
     for (let rang = 0; rang < nbColonnes; rang += 1) {
       grille.poser(debut, colTableau + 1 + rang, { v: vue.colonnes[rang] ?? null, s: { ...entete, aligne: "right" } });

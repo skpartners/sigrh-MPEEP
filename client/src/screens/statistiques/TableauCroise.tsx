@@ -16,10 +16,12 @@ import {
   calculerTcd,
   champsUtilises,
   configVide,
+  deplier,
   libelleChamp,
   LIBELLES_AFFICHAGE,
   LIBELLES_AGREGAT,
   libelleValeur,
+  niveauxDe,
   nomPropose,
   seriesGraphique,
   sourceEffective,
@@ -128,6 +130,11 @@ export function TableauCroise({ feuille, catalogue, onChange, onEnregistrer, onD
   const [refus, setRefus] = useState<string | null>(null);
   const [periode, setPeriode] = useState<string | null>(null);
 
+  // Un tableau enregistré avec « Structure » seul s'ouvre en hiérarchie, sans compter comme une modification.
+  useEffect(() => {
+    if (source && deplier(config, source) !== config) onChange((courante) => ({ ...courante, config: deplier(courante.config, source) }));
+  }, [config, source, onChange]);
+
   const requete = useQuery({
     queryKey: cleCube(config, champs),
     queryFn: () => chargerCube(config, champs),
@@ -192,26 +199,30 @@ export function TableauCroise({ feuille, catalogue, onChange, onEnregistrer, onD
       + `gardez le détail d'une seule source. Les autres restent disponibles en « oui / non » et en totaux par agent.`;
   }
 
+  /** Place un champ dans une zone ; un champ hiérarchique (« Structure ») y place tous ses niveaux, dans l'ordre. */
   function placer(code: string, zone: Exclude<Zone, "valeurs">, position?: number) {
+    const codes = niveauxDe(code, source) ?? [code];
     modifier((courante) => {
-      const dejaPlace = champsUtilises(courante).includes(code);
-      if (!dejaPlace && champsUtilises(courante).length >= MAX_CHAMPS) {
+      const places = champsUtilises(courante);
+      const nouveaux = codes.filter((item) => !places.includes(item));
+      if (places.length + nouveaux.length > MAX_CHAMPS) {
         feedback.toast("Tableau complet", `Un tableau croise au plus ${MAX_CHAMPS} champs.`, "error");
         return null;
       }
-      const depart = (["filtres", "colonnes", "lignes"] as const).find((item) => courante[item].includes(code));
-      const ancien = depart ? courante[depart].indexOf(code) : -1;
+      const dejaDansLignes = courante.lignes.some((item) => codes.includes(item));
       const suivante: ConfigTcd = {
         ...courante,
-        filtres: courante.filtres.filter((item) => item !== code),
-        colonnes: courante.colonnes.filter((item) => item !== code),
-        lignes: courante.lignes.filter((item) => item !== code),
+        filtres: courante.filtres.filter((item) => !codes.includes(item)),
+        colonnes: courante.colonnes.filter((item) => !codes.includes(item)),
+        lignes: courante.lignes.filter((item) => !codes.includes(item)),
       };
+      // Le rang est compté dans la liste avant le déplacement : on retire d'abord ce qui précède et qui change de place.
+      const avant = courante[zone];
+      const rangBrut = position ?? avant.length;
+      const decalage = avant.slice(0, rangBrut).filter((item) => codes.includes(item)).length;
       const liste = [...suivante[zone]];
-      let rang = position ?? liste.length;
-      if (depart === zone && ancien >= 0 && rang > ancien) rang -= 1;
-      liste.splice(Math.max(0, Math.min(rang, liste.length)), 0, code);
-      return { ...suivante, [zone]: liste, replies: zone === "lignes" || depart === "lignes" ? [] : suivante.replies };
+      liste.splice(Math.max(0, Math.min(rangBrut - decalage, liste.length)), 0, ...codes);
+      return { ...suivante, [zone]: liste, replies: zone === "lignes" || dejaDansLignes ? [] : suivante.replies };
     });
   }
 
@@ -225,15 +236,17 @@ export function TableauCroise({ feuille, catalogue, onChange, onEnregistrer, onD
       placer(code, zone, position);
     },
     retirerChamp: (code) => modifier((courante) => {
+      // Retirer un champ hiérarchique retire tous ses niveaux.
+      const codes = [code, ...(niveauxDe(code, source) ?? [])];
       const selections = { ...courante.selections };
-      delete selections[code];
+      codes.forEach((item) => delete selections[item]);
       return {
         ...courante,
-        filtres: courante.filtres.filter((item) => item !== code),
-        colonnes: courante.colonnes.filter((item) => item !== code),
-        lignes: courante.lignes.filter((item) => item !== code),
+        filtres: courante.filtres.filter((item) => !codes.includes(item)),
+        colonnes: courante.colonnes.filter((item) => !codes.includes(item)),
+        lignes: courante.lignes.filter((item) => !codes.includes(item)),
         selections,
-        replies: courante.lignes.includes(code) ? [] : courante.replies,
+        replies: courante.lignes.some((item) => codes.includes(item)) ? [] : courante.replies,
       };
     }),
     ajouterValeur: (mesure, position) => modifier((courante) => {

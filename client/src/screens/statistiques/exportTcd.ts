@@ -4,6 +4,7 @@ import { nomFeuille, plage, telechargerClasseur, type CelluleX, type FeuilleX, t
 import {
   calculerTcd,
   CLE_TOTAL,
+  enteteLignes,
   estPourcentage,
   libelleChamp,
   libelleValeur,
@@ -95,7 +96,7 @@ function feuilleTableau(nom: string, nomDonnees: string, tableau: TableauExporte
   const debutEntete = lignes.length + 1;
   const largeurDonnees = colonnes.length * valeurs.length + (totalColonne ? valeurs.length : 0);
   const enTetes: (CelluleX | null)[][] = Array.from({ length: hauteurEntete }, () => Array(1 + largeurDonnees).fill(null));
-  const coin = config.lignes.map((code) => libelleChamp(code, source)).join(" / ") || " ";
+  const coin = enteteLignes(config.lignes, source) || " ";
   enTetes.forEach((rang, indice) => {
     rang[0] = { v: indice === hauteurEntete - 1 ? coin : indice === 0 && valeurs.length === 1 ? libelleValeur(valeurs[0], source) : null, s: entete };
   });

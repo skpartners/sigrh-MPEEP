@@ -43,7 +43,7 @@ export type ConfigTcd = {
 
 export type Periode = { de: number | null; a: number | null };
 /** `detail` : champ propre à une source croisée ; un agent compte alors une fois par modalité. */
-export type ChampCatalogue = { code: string; libelle: string; groupe: string; detail?: string };
+export type ChampCatalogue = { code: string; libelle: string; groupe: string; detail?: string; ensemble?: string; niveaux?: string[] };
 export type MesureCatalogue = { code: string; libelle: string; numerique: boolean; groupe?: string };
 export type CroisementCatalogue = { code: string; libelle: string; possible: boolean; motif: string };
 export type SourceCatalogue = {
@@ -146,6 +146,28 @@ export function champsUtilises(config: ConfigTcd): string[] {
   return [...config.filtres, ...config.colonnes, ...config.lignes];
 }
 
+/** Les niveaux d'un champ qui s'ouvre en hiérarchie (« Structure » : direction générale, puis direction) ; undefined pour un champ ordinaire. */
+export function niveauxDe(code: string, source: SourceCatalogue | undefined): string[] | undefined {
+  const niveaux = source?.champs.find((item) => item.code === code)?.niveaux;
+  return niveaux?.length ? niveaux : undefined;
+}
+
+/**
+ * Remplace, dans les filtres, les colonnes et les lignes, chaque champ hiérarchique par ses niveaux : un tableau enregistré avec
+ * « Structure » seul se lit alors comme la hiérarchie. Renvoie la même configuration s'il n'y a rien à ouvrir.
+ */
+export function deplier(config: ConfigTcd, source: SourceCatalogue | undefined): ConfigTcd {
+  const hierarchiques = [...new Set(champsUtilises(config))].filter((code) => niveauxDe(code, source));
+  if (!hierarchiques.length) return config;
+  const vus = new Set<string>();
+  const ouvrir = (codes: string[]) => codes
+    .flatMap((code) => niveauxDe(code, source) ?? [code])
+    .filter((code) => (vus.has(code) ? false : (vus.add(code), true)));
+  const selections = { ...config.selections };
+  hierarchiques.forEach((code) => delete selections[code]);
+  return { ...config, filtres: ouvrir(config.filtres), colonnes: ouvrir(config.colonnes), lignes: ouvrir(config.lignes), selections, replies: [] };
+}
+
 export function libelleValeur(valeur: ValeurTcd, source: SourceCatalogue | undefined): string {
   const mesure = source?.mesures.find((item) => item.code === valeur.mesure);
   const base = valeur.mesure === "nombre"
@@ -160,6 +182,21 @@ export function libelleChamp(code: string, source: SourceCatalogue | undefined):
   return champ.groupe ? `${champ.groupe} — ${champ.libelle}` : champ.libelle;
 }
 
+/** L'en-tête des lignes : les niveaux d'une même hiérarchie (direction générale, direction centrale) n'y portent qu'un nom, « Structure ». */
+export function enteteLignes(lignes: string[], source: SourceCatalogue | undefined): string {
+  const noms: string[] = [];
+  for (const code of lignes) {
+    const nom = source?.champs.find((item) => item.code === code)?.ensemble || libelleChamp(code, source);
+    if (!noms.includes(nom)) noms.push(nom);
+  }
+  return noms.join(" / ");
+}
+
+/** Les lignes ne portent que des niveaux de la hiérarchie des structures : sur un graphique, leurs noms s'écrivent en sigles. */
+export function lignesDeStructure(lignes: string[], source: SourceCatalogue | undefined): boolean {
+  return lignes.length > 0 && lignes.every((code) => source?.champs.find((item) => item.code === code)?.ensemble === "Structure");
+}
+
 const SEP = "\u0001";
 const TOTAL = "\u0002";
 const collateur = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
@@ -168,6 +205,7 @@ const collateur = new Intl.Collator("fr", { numeric: true, sensitivity: "base" }
 const ORDRES: Record<string, string[]> = {
   tranche_age_detail: ["Moins de 25 ans", "25 à 34 ans", "35 à 44 ans", "45 à 54 ans", "55 à 59 ans", "60 ans et plus", "Non renseigné"],
   sexe: ["Homme", "Femme"],
+  categorie_fonction: ["Conception", "Application", "Exécution", "Non renseigné", "Non classé"],
 };
 
 /** Compare deux modalités d'un champ : l'ordre naturel s'il existe, sinon l'ordre alphabétique (chiffres compris). */
@@ -386,6 +424,17 @@ export function calculerTcd(cube: Cube | undefined, config: ConfigTcd): Resultat
         : brute(`${TOTAL}${colonne}`, valeur);
     return reference ? nombre / reference : null;
   };
+
+  // Un groupe dont le seul enfant porte le même nom n'a rien à détailler : il tient une seule ligne (une direction générale
+  // sans direction centrale à montrer). Ses valeurs sont déjà celles du groupe, cumulées à chaque niveau.
+  const aplatir = (noeuds: NoeudLigne[]) => {
+    for (const noeud of noeuds) {
+      const [seul] = noeud.enfants;
+      if (noeud.enfants.length === 1 && seul.libelle === noeud.libelle && seul.enfants.length === 0) noeud.enfants = [];
+      else aplatir(noeud.enfants);
+    }
+  };
+  aplatir(racine.enfants);
 
   const premier = config.valeurs[0];
   const poids = (noeud: NoeudLigne) => (premier ? brute(`${noeud.cle}${TOTAL}${TOTAL}`, premier) ?? 0 : 0);

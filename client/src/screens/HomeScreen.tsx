@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, mediaUrl } from "../api/client";
 import type { Accueil } from "../api/types";
 import { useSlideNavigate } from "../ui/Motion";
 import { PublicHeaderNav } from "./PublicHeaderNav";
+import { TicketDsiModale } from "./TicketDsiModale";
 import { useHauteurFixe } from "../ui/HauteurFixe";
 import { Icone } from "../ui/Icone";
 import { srcArmoiries } from "../ui/Logo";
@@ -14,6 +15,7 @@ export function HomeScreen() {
   const enteteRef = useRef<HTMLElement>(null);
   useHauteurFixe(enteteRef, "--haut-entete");
   const slideTo = useSlideNavigate();
+  const [ticketOuvert, setTicketOuvert] = useState(false);
   const accueil = useQuery({
     queryKey: ["accueil"],
     queryFn: () => api<Accueil>("/api/v1/public/accueil/"),
@@ -40,11 +42,6 @@ export function HomeScreen() {
             </span>
             <span className={"italic text-on-primary"}>
               Union - Discipline - Travail
-            </span>
-          </div>
-          <div className={"flex items-center gap-space-md"}>
-            <span>
-              Exercice Budgétaire : 2026
             </span>
           </div>
         </div>
@@ -87,9 +84,9 @@ export function HomeScreen() {
                   className={"motion-hero inline-flex max-w-full flex-wrap items-center gap-space-sm bg-white px-space-md py-space-xs rounded-full"}
                   style={{ "--delay": "0ms" } as React.CSSProperties}
                 >
-                  <span className={"inline-block w-2.5 h-2.5 rounded-full bg-secondary-container shrink-0"}></span>
+                  <Icone nom="verified_user" className="text-[1rem] text-secondary shrink-0" />
                   <span className={"min-w-0 font-label-sm text-label-sm tracking-wider uppercase text-on-surface"}>
-                    Portail Numérique Souverain · République de Côte d'Ivoire
+                    Accès réservé aux agents habilités du ministère · Connexion par matricule
                   </span>
                 </div>
                 <h1
@@ -105,7 +102,7 @@ export function HomeScreen() {
                   style={{ "--delay": "160ms" } as React.CSSProperties}
                 >
 
-            Le socle numérique régalien unifié pour le pilotage stratégique des carrières, le suivi des actes administratifs, l'action sociale et le développement des compétences des hauts fonctionnaires et agents des sociétés d'État ivoiriennes.
+            Un outil unique, au service des agents et des structures du ministère, pour suivre les carrières et les dossiers du personnel, les congés et les absences, le plan de formation, la programmation des effectifs et le courrier, avec les statistiques de pilotage.
 
                 </p>
                 {/* Groupe de CTAs */}
@@ -113,10 +110,10 @@ export function HomeScreen() {
                   className={"motion-hero pt-space-sm flex flex-wrap items-center gap-space-md"}
                   style={{ "--delay": "240ms" } as React.CSSProperties}
                 >
-                  <button className={"flex max-w-full flex-wrap items-center justify-center gap-space-sm bg-surface-container-lowest text-primary px-space-lg py-space-sm rounded font-label-lg text-label-lg shadow-md hover:bg-primary-fixed transition-colors"} type="button" onClick={() => slideTo("/connexion", "forward")}>
+                  <button className={"flex max-w-full flex-wrap items-center justify-center gap-space-sm bg-[#007a3a] text-white px-space-lg py-space-sm rounded font-label-lg text-label-lg shadow-md hover:bg-[#04532a] transition-colors"} type="button" onClick={() => slideTo("/connexion", "forward")}>
                     <Icone nom="lock" className="text-[1.25rem]" />
                     <span>
-                      Accéder à l'Espace Sécurisé (Connexion)
+                      Cliquer ici pour vous connecter
                     </span>
                   </button>
                 </div>
@@ -137,7 +134,7 @@ export function HomeScreen() {
                   <span className={"font-headline-sm text-headline-sm text-on-primary uppercase tracking-wide"}>
                     {nomMinistre || (portrait ? "La Ministre" : "MPEEP")}
                   </span>
-                  <span className={"font-label-sm text-label-sm text-on-primary mt-2 block max-w-[15rem] leading-snug"}>
+                  <span className={"font-label-sm text-label-sm text-on-primary mt-2 mx-auto block max-w-[15rem] leading-snug"}>
                     Ministère du Portefeuille de l'État et des Entreprises Publiques
                   </span>
                 </div>
@@ -145,12 +142,13 @@ export function HomeScreen() {
             </div>
           </div>
         </section>
+        <div className={"bande-drapeau [--epaisseur-drapeau:10px]"} aria-hidden="true"></div>
         {/* MODALITÉS D'ACCÈS SÉCURISÉ & PROTOCOLE RÉGALIEN */}
         <section className={"w-full mx-auto px-margin-desktop py-space-xl"}>
           {/* Bannière support technique de la DSI */}
           <div className={"mt-space-lg bg-surface-container rounded-xl p-space-md flex flex-col sm:flex-row items-center justify-between gap-space-md"}>
             <div className={"flex items-center gap-space-md"}>
-              <div className={"w-12 h-12 rounded-full bg-primary flex items-center justify-center text-on-primary shrink-0"}>
+              <div className={"w-12 h-12 rounded-full bg-secondary flex items-center justify-center text-on-primary shrink-0"}>
                 <Icone nom="support_agent" className="text-[1.5rem]" />
               </div>
               <div>
@@ -168,18 +166,18 @@ export function HomeScreen() {
           Centre d'Appels : +225 20 21 00 00
         
               </span>
-              <button className={"px-space-md py-1.5 bg-primary text-on-primary rounded font-label-sm text-label-sm hover:bg-primary-container transition-colors"} type="button" data-soon>
-                
-          Ouvrir un Ticket DSI
-        
+              <button className={"px-space-md py-1.5 bg-primary text-on-primary rounded font-label-sm text-label-sm hover:bg-primary-container transition-colors"} type="button" onClick={() => setTicketOuvert(true)}>
+                Ouvrir un ticket
               </button>
             </div>
           </div>
         </section>
+        {ticketOuvert ? <TicketDsiModale onClose={() => setTicketOuvert(false)} /> : null}
         {/* MICRO-INTERACTIONS JS NATIVES */}
       </div>
     </main>
     <footer className={"relative w-full bg-surface-container-low/70 mt-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"}>
+      <div className={"bande-drapeau"} aria-hidden="true"></div>
       <div className={"mx-auto px-margin-desktop py-space-xl"}>
         <div className={"grid grid-cols-1 md:grid-cols-4 gap-space-lg mb-space-lg"}>
           <div className={"space-y-space-sm"}>
@@ -190,7 +188,7 @@ export function HomeScreen() {
               </span>
             </div>
             <p className={"font-body-sm text-body-sm text-on-surface-variant"}>
-              Système Intégré de Gestion des Ressources Humaines du Portefeuille de l'État et des Sociétés à Participation Publique. République de Côte d'Ivoire.
+              Système Intégré de Gestion des Ressources Humaines du Ministère du Portefeuille de l'État et des Entreprises Publiques, au service de ses agents et de ses structures. République de Côte d'Ivoire.
             </p>
           </div>
           <div className={"space-y-space-xs"}>

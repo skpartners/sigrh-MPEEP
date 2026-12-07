@@ -167,7 +167,6 @@ export function AbsencesScreen() {
                   <Icone nom="chevron_right" className="text-xs" />
                   <span className="text-primary font-bold">Suivi des absences</span>
                 </div>
-                <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Suivi des absences</h1>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">Permissions statutaires et permissions que les agents demandent depuis leur profil.</p>
               </div>
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">

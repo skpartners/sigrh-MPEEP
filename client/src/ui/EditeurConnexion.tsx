@@ -4,7 +4,6 @@ import { ApiError, api } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { useFeedback } from "./Feedback";
 import { Modale } from "./Modale";
-import { Select } from "./Select";
 
 type ParametresConnexion = {
   peut_modifier: boolean;
@@ -14,7 +13,6 @@ type ParametresConnexion = {
     nom: string;
     prenoms: string;
     fonction: string;
-    organisme: string;
   };
 };
 
@@ -24,15 +22,10 @@ export function EditeurConnexion({ user, onClose }: { user: SessionUser | undefi
   const client = useQueryClient();
   const feedback = useFeedback();
   const page = useQuery({ queryKey: ["parametres"], queryFn: () => api<ParametresConnexion>("/api/v1/parametres/") });
-  const organismes = useQuery({
-    queryKey: ["organismes"],
-    queryFn: () => api<{ code: string; nom: string; sigle: string }[]>("/api/v1/public/organismes/"),
-  });
   const [matricule, setMatricule] = useState("");
   const [nom, setNom] = useState("");
   const [prenoms, setPrenoms] = useState("");
   const [fonction, setFonction] = useState("");
-  const [organisme, setOrganisme] = useState("");
   const [passe, setPasse] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [erreur, setErreur] = useState("");
@@ -44,7 +37,6 @@ export function EditeurConnexion({ user, onClose }: { user: SessionUser | undefi
     setNom(page.data.connexion.nom);
     setPrenoms(page.data.connexion.prenoms);
     setFonction(page.data.connexion.fonction);
-    setOrganisme(page.data.connexion.organisme);
   }, [page.data]);
 
   const data = page.data;
@@ -68,7 +60,6 @@ export function EditeurConnexion({ user, onClose }: { user: SessionUser | undefi
               nom: nom.trim(),
               prenoms: prenoms.trim(),
               fonction: fonction.trim(),
-              organisme,
               mot_de_passe: passe,
               confirmation,
             }),
@@ -125,14 +116,6 @@ export function EditeurConnexion({ user, onClose }: { user: SessionUser | undefi
           <label className="block space-y-1.5">
             <span className="font-label-sm text-label-sm text-on-surface-variant">Prénoms</span>
             <input className={CHAMP} value={prenoms} maxLength={150} disabled={bloque} onChange={(event) => setPrenoms(event.target.value)} />
-          </label>
-          <label className="block space-y-1.5 sm:col-span-2">
-            <span className="font-label-sm text-label-sm text-on-surface-variant">Organisme</span>
-            <Select className={CHAMP} value={organisme} disabled={bloque} onChange={(event) => setOrganisme(event.target.value)}>
-              {(organismes.data ?? []).map((item) => (
-                <option key={item.code} value={item.code}>{item.sigle ? `${item.nom} (${item.sigle})` : item.nom}</option>
-              ))}
-            </Select>
           </label>
           <label className="block space-y-1.5">
             <span className="font-label-sm text-label-sm text-on-surface-variant">Nouveau mot de passe</span>

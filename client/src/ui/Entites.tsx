@@ -2,9 +2,12 @@ import type { EntiteTutelle } from "../api/types";
 import { Select } from "./Select";
 
 export function rangerStructures(entites: EntiteTutelle[]): { item: EntiteTutelle; profondeur: number }[] {
+  // Une structure dont le parent n'est pas dans la liste (liste filtrée, par programme par exemple) devient une racine :
+  // sa branche reste ordonnée au lieu de se retrouver à plat.
+  const codes = new Set(entites.map((item) => item.code));
   const parParent = new Map<string, EntiteTutelle[]>();
   for (const item of entites) {
-    const cle = item.parent || "";
+    const cle = item.parent && codes.has(item.parent) ? item.parent : "";
     parParent.set(cle, [...(parParent.get(cle) ?? []), item]);
   }
   const resultat: { item: EntiteTutelle; profondeur: number }[] = [];

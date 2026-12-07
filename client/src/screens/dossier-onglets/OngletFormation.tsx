@@ -28,7 +28,6 @@ export function OngletFormation({ agent }: { agent: Dossier }) {
     initiales: agent.initiales,
     grade: agent.grade,
     corps: agent.corps,
-    sigle: agent.organisme_sigle,
     structure: agent.structure,
     nbTypes: types.length,
     arbitragesOuverts: demandes.filter((item) => !demandeClose(item)).length,
@@ -306,7 +305,7 @@ export function OngletFormation({ agent }: { agent: Dossier }) {
                   {" "}
                   <span>
                     Affectation :{" "}
-                    <strong>{v.sigle} / {v.structure}</strong>
+                    <strong>{v.structure}</strong>
                   </span>
                   {" "}
                   <span>

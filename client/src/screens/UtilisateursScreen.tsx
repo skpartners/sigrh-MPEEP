@@ -32,6 +32,7 @@ const VIDE = {
   mot_de_passe: "",
   confirmation: "",
   actif: true,
+  acces_personnel: "structure",
   personnaliser: false,
   habilitations: [] as string[],
   precisions: {} as Record<string, string>,
@@ -118,6 +119,8 @@ export function UtilisateursScreen() {
   const [formulaire, setFormulaire] = useState<typeof VIDE | null>(null);
   const [edition, setEdition] = useState<string | null>(null);
   const [ecart, setEcart] = useState("");
+  /** Rôle stocké qui ne suit pas le niveau de la structure : le formulaire propose le bon, et le dit. */
+  const [correctionRole, setCorrectionRole] = useState("");
   const [motDePasseVisible, setMotDePasseVisible] = useState(false);
   const [montre, setMontre] = useState<string | null>(null);
 
@@ -181,6 +184,7 @@ export function UtilisateursScreen() {
         mot_de_passe: formulaire.mot_de_passe,
         confirmation: formulaire.confirmation,
         actif: formulaire.actif,
+        acces_personnel: formulaire.acces_personnel,
         personnaliser: formulaire.personnaliser,
         habilitations: formulaire.habilitations,
         precisions: formulaire.precisions,
@@ -234,6 +238,7 @@ export function UtilisateursScreen() {
     setEdition(null);
     setFormulaire({ ...VIDE, habilitations: droitsDuRole(data?.roles ?? [], "Agent") });
     setEcart("");
+    setCorrectionRole("");
     setMotDePasseVisible(false);
     enregistrer.reset();
   }
@@ -242,7 +247,11 @@ export function UtilisateursScreen() {
     setMotDePasseVisible(false);
     setEdition(compte.matricule);
     const structure = data?.structures.find((item) => item.code === compte.structure);
-    const chef = structure ? chefAttendu(posteDuCompte(compte.role), structure, data?.utilisateurs ?? [], compte.matricule) : undefined;
+    const posteCompte = posteDuCompte(compte.role);
+    const chef = structure ? chefAttendu(posteCompte, structure, data?.utilisateurs ?? [], compte.matricule) : undefined;
+    // Un premier responsable porte le rôle de sa structure : si le rôle enregistré s'en écarte, le serveur refuserait l'enregistrement.
+    const roleAttendu = structure && posteCompte === "responsable" ? roleDuPoste(posteCompte, structure) : compte.role;
+    const corrige = roleAttendu !== compte.role;
     setFormulaire({
       matricule: compte.matricule,
       nom: compte.nom,
@@ -250,17 +259,21 @@ export function UtilisateursScreen() {
       courriel: compte.courriel,
       fonction: compte.fonction,
       pole: compte.pole || structure?.pole || "",
-      role: compte.role,
+      role: roleAttendu,
       structure: compte.structure,
       superieur: structure ? (chef?.matricule ?? "") : "",
       interimaire: compte.interimaire,
       mot_de_passe: "",
       confirmation: "",
       actif: compte.actif,
-      personnaliser: compte.personnalisees,
-      habilitations: compte.habilitations,
-      precisions: compte.precisions ?? {},
+      acces_personnel: compte.acces_personnel,
+      personnaliser: corrige ? false : compte.personnalisees,
+      habilitations: corrige ? droitsDuRole(data?.roles ?? [], roleAttendu) : compte.habilitations,
+      precisions: corrige ? {} : compte.precisions ?? {},
     });
+    setCorrectionRole(corrige
+      ? `Le rôle « ${compte.role} » ne correspond pas au niveau de cette structure. Le formulaire propose « ${roleAttendu} », avec les habilitations de ce rôle : enregistrez pour corriger le compte.`
+      : "");
     setEcart("");
     enregistrer.reset();
   }
@@ -287,6 +300,7 @@ export function UtilisateursScreen() {
   function retenir(structure: AnnuaireUtilisateurs["structures"][number], posteChoisi: Poste) {
     if (!formulaire) return;
     const role = roleDuPoste(posteChoisi, structure);
+    setCorrectionRole("");
     setFormulaire({
       ...formulaire,
       pole: structure.pole,
@@ -310,8 +324,7 @@ export function UtilisateursScreen() {
           </p>
           <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <h1 className="font-headline-lg text-headline-lg text-on-surface">Gestion des utilisateurs</h1>
-              <p className="mt-2 max-w-3xl font-body-md text-body-md text-on-surface-variant">
+              <p className="max-w-3xl font-body-md text-body-md text-on-surface-variant">
                 {actifs} compte{actifs > 1 ? "s" : ""} actif{actifs > 1 ? "s" : ""} sur {data.utilisateurs.length}. Sans habilitations particulières, les droits du rôle s'appliquent.
                 {courant.administrateur ? " Votre compte d'administrateur est à part : tous les droits, sans structure ni supérieur. Il se modifie depuis le menu de profil." : ""}
               </p>
@@ -400,6 +413,7 @@ export function UtilisateursScreen() {
                         <td className="px-4 py-3 font-body-sm text-body-sm text-on-surface">
                           <p>{compte.role}</p>
                           {compte.interimaire_texte ? <p className="mt-1 font-label-sm text-label-sm text-primary">{compte.interimaire_texte}</p> : null}
+                          <p className="font-label-sm text-label-sm text-on-surface-variant">{compte.acces_personnel === "tous" ? "Tout le personnel" : "Sa structure uniquement"}</p>
                           {compte.personnalisees ? <p className="font-label-sm text-label-sm text-primary">Habilitations personnelles</p> : null}
                         </td>
                         <td className="px-4 py-3">
@@ -485,7 +499,8 @@ export function UtilisateursScreen() {
                 <input className={CHAMP} value={formulaire.fonction} onChange={(event) => setFormulaire({ ...formulaire, fonction: event.target.value })} />
               </label>
             ) : null}
-            {alerteOuverte ? <p className="sm:col-span-2 font-body-sm text-body-sm text-error">{alerteOuverte}</p> : null}
+            {correctionRole ? <p className="sm:col-span-2 font-body-sm text-body-sm text-on-surface-variant">{correctionRole}</p> : null}
+            {alerteOuverte && !correctionRole ? <p className="sm:col-span-2 font-body-sm text-body-sm text-error">{alerteOuverte}</p> : null}
             <label className="block space-y-1">
               <span className="font-label-sm text-label-sm text-on-surface-variant">Programme</span>
               <Select className={CHAMP} value={formulaire.pole} disabled aria-label="Programme de la structure">
@@ -593,6 +608,23 @@ export function UtilisateursScreen() {
               ) : (
                 <span className="block font-body-sm text-body-sm text-on-surface-variant">Nommer ce compte pour assurer pleinement les fonctions d'un poste, en l'absence du titulaire ou si le poste n'est pas désigné.</span>
               )}
+            </div>
+            <div className="sm:col-span-2 space-y-1">
+              <label className="font-label-sm text-label-sm text-on-surface-variant" htmlFor="acces-personnel">Données du personnel</label>
+              <select
+                id="acces-personnel"
+                className={CHAMP}
+                value={formulaire.acces_personnel}
+                onChange={(event) => setFormulaire({ ...formulaire, acces_personnel: event.target.value })}
+              >
+                <option value="structure">Sa structure uniquement</option>
+                <option value="tous">Tout le personnel du ministère</option>
+              </select>
+              <span className="block font-body-sm text-body-sm text-on-surface-variant">
+                {formulaire.acces_personnel === "tous"
+                  ? "Ce compte consulte les dossiers de tous les agents, quelle que soit leur structure."
+                  : "Ce compte ne voit que les agents rattachés à sa structure (et aux structures qu'elle contient) et les personnes qu'il encadre."}
+              </span>
             </div>
             <fieldset className="sm:col-span-2 space-y-3">
               <legend className="font-label-md text-label-md text-on-surface">Habilitations</legend>

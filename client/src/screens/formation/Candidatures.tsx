@@ -38,7 +38,7 @@ export function Candidatures({ data }: { data: TableauFormation }) {
     (i) =>
       (!filtre || i.etat === filtre) &&
       (!session || i.session.code === session) &&
-      (!q || correspond(`${i.agent.nom_complet} ${i.agent.matricule} ${i.reference} ${i.agent.organisme}`, q)),
+      (!q || correspond(`${i.agent.nom_complet} ${i.agent.matricule} ${i.reference} ${i.agent.structure}`, q)),
   );
   const pages = Math.max(1, Math.ceil(lignes.length / PAR_PAGE));
   const courante = Math.min(page, pages - 1);
@@ -106,7 +106,7 @@ export function Candidatures({ data }: { data: TableauFormation }) {
                           <span className="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center font-label-md text-label-md font-bold shrink-0" aria-hidden="true">{c.agent.initiales}</span>
                           <span>
                             <span className="block font-label-lg text-label-lg text-on-surface group-hover:text-primary group-hover:underline">{c.agent.nom_complet}</span>
-                            <span className="block text-on-surface-variant">{c.agent.matricule} · {c.agent.organisme}</span>
+                            <span className="block text-on-surface-variant">{c.agent.matricule} · {c.agent.structure}</span>
                           </span>
                         </Link>
                       </td>

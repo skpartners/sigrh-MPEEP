@@ -6,7 +6,7 @@ import { dateCourte, nombre } from "../ui/format";
 import { ouvreAuClic } from "../ui/clicLigne";
 import { useFeedback } from "../ui/Feedback";
 import { Icone } from "../ui/Icone";
-import { Modale } from "../ui/Modale";
+import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../ui/Modale";
 import { SelectEmploi, useNomenclature } from "../ui/Nomenclature";
 import { Pagination, usePagination } from "../ui/Pagination";
 import { LIBELLE_ETAT, type CampagneBesoins, type EmploiBesoins, type FicheBesoins, type NoeudBesoins, type TotauxBesoins } from "./gpec/besoinsCommun";
@@ -178,20 +178,18 @@ export function BesoinsResponsable() {
                 <th className="py-2 pr-4 font-medium">Structure</th>
                 <th className="py-2 pr-4 font-medium">Emploi demandé</th>
                 <th className="py-2 pr-4 font-medium text-right">Fonctionnaires</th>
-                <th className="py-2 pr-4 font-medium text-right">Contractuels</th>
                 <th className="py-2 pr-4 font-medium">Date</th>
                 <th className="py-2 font-medium text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {fiches.length === 0 ? (
-                <tr><td colSpan={6} className="py-6 text-on-surface-variant">{campagne ? "Vous n'avez pas encore exprimé de besoin." : "Aucun appel n'a été lancé."}</td></tr>
+                <tr><td colSpan={5} className="py-6 text-on-surface-variant">{campagne ? "Vous n'avez pas encore exprimé de besoin." : "Aucun appel n'a été lancé."}</td></tr>
               ) : page.visibles.map((f) => (
                 <tr key={f.reference} title={saisissable ? `Modifier ${f.profil}` : undefined} onClick={saisissable ? ouvreAuClic(() => setEdition(f)) : undefined} className={`border-b border-hairline text-on-surface align-top ${saisissable ? "cursor-pointer hover:bg-surface-container-low/70" : ""}`}>
                   <td className="py-3 pr-4">{f.entite.nom}</td>
                   <td className="py-3 pr-4"><span className="block font-semibold">{f.emploi.libelle}{f.grade ? ` · ${f.grade}` : ""}</span>{f.motif ? <span className="block text-on-surface-variant">{f.motif}</span> : null}</td>
                   <td className="py-3 pr-4 text-right">{nombre(f.fonctionnaires)}</td>
-                  <td className="py-3 pr-4 text-right">{nombre(f.contractuels)}</td>
                   <td className="py-3 pr-4 whitespace-nowrap">{dateCourte(f.depose_le)}</td>
                   <td className="py-3 text-right whitespace-nowrap">
                     <button type="button" disabled={!saisissable} aria-label={`Modifier ${f.profil}`} className="p-1.5 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container disabled:opacity-40" onClick={() => setEdition(f)}><Icone nom="edit" className="text-lg" /></button>
@@ -211,7 +209,10 @@ export function BesoinsResponsable() {
   );
 }
 
-export function FormulaireBesoin({ structures, fiche, onClose, invalider = CLE }: { structures: { id: number; nom: string }[]; fiche: FicheBesoins | null; onClose: () => void; invalider?: string[] }) {
+const BOUTON_SUPPRIMER = BOUTON_SECONDAIRE.replace("text-on-surface ", "text-error ");
+
+/** Saisie ou modification d'un besoin ; avec onRetirer, la fenêtre propose aussi de supprimer le besoin modifié. */
+export function FormulaireBesoin({ structures, fiche, onClose, onRetirer, invalider = CLE }: { structures: { id: number; nom: string }[]; fiche: FicheBesoins | null; onClose: () => void; onRetirer?: () => void; invalider?: string[] }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const nomenclature = useNomenclature();
@@ -219,14 +220,13 @@ export function FormulaireBesoin({ structures, fiche, onClose, invalider = CLE }
     structure: String(fiche?.entite.id ?? structures[0]?.id ?? ""),
     emploi: fiche?.emploi.code ?? "",
     grade: fiche?.grade ?? "",
-    fonctionnaires: String(fiche?.fonctionnaires ?? 0),
-    contractuels: String(fiche?.contractuels ?? 0),
+    fonctionnaires: String(fiche?.fonctionnaires ?? 1),
     motif: fiche?.motif ?? "",
   });
   const envoi = useMutation({
     mutationFn: () => api(fiche ? `/api/v1/besoins/fiches/${fiche.reference}/` : "/api/v1/besoins/fiches/", {
       method: fiche ? "PATCH" : "POST",
-      body: JSON.stringify({ ...saisie, structure: Number(saisie.structure), fonctionnaires: Number(saisie.fonctionnaires), contractuels: Number(saisie.contractuels) }),
+      body: JSON.stringify({ ...saisie, structure: Number(saisie.structure), fonctionnaires: Number(saisie.fonctionnaires) }),
     }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: invalider });
@@ -236,9 +236,27 @@ export function FormulaireBesoin({ structures, fiche, onClose, invalider = CLE }
   });
   const emplois = nomenclature.data?.emplois ?? [];
   const emploiChoisi = emplois.find((e) => e.code === saisie.emploi);
-  const nombreChamp = (cle: "fonctionnaires" | "contractuels") => (e: { target: { value: string } }) => setSaisie({ ...saisie, [cle]: e.target.value });
   return (
-    <Modale titre={fiche ? "Modifier le besoin" : "Exprimer un besoin"} sousTitre="Fonctionnaires et contractuels dont la structure a besoin." icone="post_add" taille="lg" onClose={onClose} onSubmit={() => envoi.mutate()} enCours={envoi.isPending} erreur={envoi.error instanceof ApiError ? envoi.error.message : envoi.error ? "Le besoin n'a pas été enregistré." : undefined}>
+    <Modale
+      titre={fiche ? "Modifier le besoin" : "Exprimer un besoin"}
+      sousTitre={fiche ? `${fiche.entite.nom} · fonctionnaires dont la structure a besoin.` : "Fonctionnaires dont la structure a besoin."}
+      icone="post_add"
+      taille="lg"
+      onClose={onClose}
+      onSubmit={() => envoi.mutate()}
+      enCours={envoi.isPending}
+      erreur={envoi.error instanceof ApiError ? envoi.error.message : envoi.error ? "Le besoin n'a pas été enregistré." : undefined}
+      pied={fiche && onRetirer ? (
+        <>
+          <button type="button" className={`${BOUTON_SUPPRIMER} mr-auto`} onClick={onRetirer} disabled={envoi.isPending}><Icone nom="delete" className="text-lg" />Supprimer le besoin</button>
+          <button type="button" className={BOUTON_SECONDAIRE} onClick={onClose} disabled={envoi.isPending}>Annuler</button>
+          <button type="submit" className={BOUTON_PRIMAIRE} disabled={envoi.isPending}>
+            {envoi.isPending ? <Icone nom="progress_activity" className="text-lg motion-spin" /> : null}
+            {envoi.isPending ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </>
+      ) : undefined}
+    >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {structures.length > 1 && !fiche ? (
           <label className="block md:col-span-2">
@@ -256,8 +274,7 @@ export function FormulaireBesoin({ structures, fiche, onClose, invalider = CLE }
           <span className={LIBELLE}>Grade de l'emploi</span>
           <input className={`${CHAMP} bg-surface-container-low`} readOnly value={emploiChoisi?.grade ?? saisie.grade} aria-label="Grade de l'emploi" />
         </label>
-        <label className="block"><span className={LIBELLE}>Fonctionnaires</span><input className={CHAMP} type="number" min={0} max={500} value={saisie.fonctionnaires} onChange={nombreChamp("fonctionnaires")} /></label>
-        <label className="block"><span className={LIBELLE}>Contractuels</span><input className={CHAMP} type="number" min={0} max={500} value={saisie.contractuels} onChange={nombreChamp("contractuels")} /></label>
+        <label className="block md:col-span-2"><span className={LIBELLE}>Fonctionnaires <span className="text-error">*</span></span><input className={CHAMP} type="number" min={1} max={500} required value={saisie.fonctionnaires} onChange={(e) => setSaisie({ ...saisie, fonctionnaires: e.target.value })} /></label>
         <label className="block md:col-span-2"><span className={LIBELLE}>Motif</span><input className={CHAMP} maxLength={240} value={saisie.motif} onChange={(e) => setSaisie({ ...saisie, motif: e.target.value })} placeholder="Départs en retraite, nouvelle mission…" /></label>
       </div>
     </Modale>

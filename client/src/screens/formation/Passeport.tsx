@@ -16,7 +16,7 @@ export function Passeport() {
   const agents = useQuery({ queryKey: ["agents", ""], queryFn: () => api<AgentBrief[]>("/api/v1/agents/") });
   const q = recherche.trim().toLowerCase();
   const proposes = useMemo(
-    () => (agents.data ?? []).filter((a) => !q || correspond(`${a.nom_complet} ${a.matricule} ${a.organisme_sigle}`, q)).slice(0, 8),
+    () => (agents.data ?? []).filter((a) => !q || correspond(`${a.nom_complet} ${a.matricule} ${a.structure}`, q)).slice(0, 8),
     [agents.data, q],
   );
 
@@ -43,7 +43,7 @@ export function Passeport() {
                   <span className="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center font-label-md text-label-md font-bold shrink-0" aria-hidden="true">{a.initiales}</span>
                   <span className="min-w-0">
                     <span className="block font-label-lg text-label-lg text-on-surface truncate">{a.nom_complet}</span>
-                    <span className="block font-body-sm text-body-sm text-on-surface-variant">{a.matricule} · {a.organisme_sigle}</span>
+                    <span className="block font-body-sm text-body-sm text-on-surface-variant">{a.matricule} · {a.structure}</span>
                   </span>
                 </button>
               </li>
@@ -73,7 +73,7 @@ function Fiche({ matricule }: { matricule: string }) {
       <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-hairline">
         <div>
           <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold">{agent.nom_complet}</h3>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">{agent.matricule} · {agent.corps} · {agent.organisme_sigle}</p>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">{agent.matricule} · {agent.corps} · {agent.structure}</p>
         </div>
         <div className="text-right">
           <p className="font-headline-md text-headline-md text-primary font-bold">{nombre(heures)} h</p>
@@ -141,7 +141,7 @@ function Attestation({ agent, formation, onClose }: { agent: Dossier; formation:
         <h2 className="mt-8 text-center font-headline-md text-headline-md font-bold uppercase tracking-wide">Attestation de formation</h2>
         <p className="mt-8 font-body-lg text-body-lg leading-relaxed">
           La sous-direction de la formation continue atteste que <strong>{agent.nom_complet}</strong>, matricule <strong>{agent.matricule}</strong>{" "}
-          ({agent.organisme_sigle}), a suivi la formation <strong>« {formation.intitule} »</strong> du {dateLongue(formation.debut)} au {dateLongue(formation.fin)},
+          ({agent.structure}), a suivi la formation <strong>« {formation.intitule} »</strong> du {dateLongue(formation.debut)} au {dateLongue(formation.fin)},
           pour un volume de {pluriel(formation.heures, "heure")}.
         </p>
         <p className="mt-4 font-body-lg text-body-lg">Organisme de formation : {formation.organisme}.</p>

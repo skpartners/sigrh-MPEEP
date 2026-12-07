@@ -379,12 +379,6 @@ input[type="checkbox"]:focus-visible {
   0%   { transform: scale(0); opacity: 0.28; }
   100% { transform: scale(3.5); opacity: 0; }
 }
-/* Jitter : ligne d'accent qui voyage ───────────────────────────── */
-@keyframes gradient-sweep {
-  0%   { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
 /* ── Reveal au scroll : animation spring (pas de transition) ── */
 .reveal {
   opacity: 0;
@@ -642,16 +636,30 @@ input[type="checkbox"]:focus-visible {
   background: inherit;
   animation: pulse-ring 2.2s var(--ease-out) infinite;
 }
-/* Liseré du drapeau : orange, blanc, vert, bandes égales. */
-.motion-gradient-sweep {
-  background: linear-gradient(
-    90deg,
-    #ff8200 0 33.33%,
-    #ffffff 33.33% 66.66%,
-    #009a44 66.66% 100%
-  );
-  background-size: 300% 100%;
-  animation: gradient-sweep 5s linear infinite;
+/* Bande du drapeau, fixe : orange, blanc, vert, bandes égales. Elle sépare les grands blocs de l'accueil et borde l'en-tête et le pied de l'application ;
+   --epaisseur-drapeau en change la hauteur. Fixe, elle montre toujours le vert (le filet animé qu'elle remplace n'en montrait qu'un tiers du temps). */
+.bande-drapeau {
+  height: var(--epaisseur-drapeau, 6px);
+  width: 100%;
+  background: linear-gradient(90deg, #ff8200 0 33.33%, #ffffff 33.33% 66.66%, #009a44 66.66% 100%);
+}
+
+/* Titre de page en encre sur fond clair : un court liseré vert du drapeau dessous. Les titres sur bandeau orange portent déjà leur ligne verte. */
+.zone-app h1.text-on-surface:not(.titre-entete)::after {
+  content: "";
+  display: block;
+  width: 2.5rem;
+  height: 3px;
+  margin-top: 0.5rem;
+  border-radius: 2px;
+  background: #009a44;
+}
+
+/* En-tête de page « onglets intégrés » : la barre des modules et le cadre du titre ne font qu'un. L'onglet reste collé en haut au défilement ;
+   on lui retire ses angles du bas pour qu'il se prolonge dans le cadre du titre qui le suit. */
+nav[aria-label="Modules"]:has(+ .entete-page) > div {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 /* Barre latérale : le même orange vif que les boutons. */
@@ -708,10 +716,11 @@ input[type="checkbox"]:focus-visible {
   animation: counter-pop 380ms var(--ease-out);
 }
 
-/* ── Liquid glass — cartes standard de toute l'application ─────────────
+/* ── Cartes standard de toute l'application ─────────────
    Cible : tout bloc arrondi avec bg-surface-container-lowest OU border-hairline.
    Couvre : rounded-xl/lg/2xl/.border-hairline + rounded-xl/lg/2xl/rounded.bg-surface-container-lowest.
-   Exclut les champs de saisie, boutons et spans (gardent un fond solide).
+   Exclut les champs de saisie, boutons et spans (gardent leur propre fond).
+   Fond plein, sans transparence ni flou : le texte reste lisible quelle que soit la photo derrière.
    Les règles custom sans @layer l'emportent sur les utilities Tailwind. */
 main .rounded-xl.border-hairline:not(input):not(select):not(textarea):not(.menu-flottant):not([role="listbox"]):not([role="menu"]),
 main .rounded-lg.border-hairline:not(input):not(select):not(textarea):not(.menu-flottant):not([role="listbox"]):not([role="menu"]),
@@ -720,10 +729,10 @@ main .rounded-xl.bg-surface-container-lowest:not(input):not(select):not(textarea
 main .rounded-2xl.bg-surface-container-lowest:not(input):not(select):not(textarea):not(button):not(span):not(a):not(.menu-flottant):not([role="listbox"]):not([role="menu"]),
 main .rounded-lg.bg-surface-container-lowest:not(input):not(select):not(textarea):not(button):not(span):not(a):not(.menu-flottant):not([role="listbox"]):not([role="menu"]),
 main .rounded.bg-surface-container-lowest:not(input):not(select):not(textarea):not(button):not(span):not(a):not(.menu-flottant):not([role="listbox"]):not([role="menu"]) {
-  background-color: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-  border-color: rgba(255, 255, 255, 0.50);
+  background-color: var(--color-surface-container-lowest);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: var(--color-hairline);
 }
 
 /* Menus, listes et palettes : fond plein. Le verre laisse voir et cliquer l'arrière-plan. */
@@ -800,9 +809,14 @@ a[class*="rounded"] {
   transition-timing-function: var(--ease-out);
 }
 button:not(:disabled):active,
-a[class*="rounded"]:active {
+a[class*="rounded"]:not(.lien-etendu):active {
   transform: scale(0.97);
   transition-duration: 60ms;
+}
+/* Lien étendu à toute sa carte (titre dont le ::after couvre la carte) : jamais de transform sur lui, sinon il devient le bloc
+   conteneur de son ::after, qui se réduit au titre dès que le bouton est enfoncé ; le clic n'atteint plus le lien. */
+.lien-etendu:active {
+  transform: none;
 }
 
 /* --- Contenu, jauges, onglets ------------------------------------- */
@@ -946,8 +960,7 @@ a[class*="rounded"]:active {
   /* Les flottements et pulsations disparaissent (purement décoratifs). */
   .motion-float-1,
   .motion-float-2,
-  .motion-pulse-dot::before,
-  .motion-gradient-sweep {
+  .motion-pulse-dot::before {
     animation: none !important;
   }
   .btn-ripple::after {
@@ -1139,7 +1152,6 @@ a[class*="rounded"]:active {
      n'est pas concerné, il se range par ses propres classes. */
   header > div.bg-primary .italic,
   header > div.bg-primary .opacity-40,
-  header > div.bg-primary .justify-between > div:last-child,
   header:has(> div.bg-primary) .max-w-xl.truncate {
     display: none;
   }
@@ -1397,9 +1409,15 @@ a[class*="rounded"]:active {
  * Le contenu de l'application défile entre la barre du haut et le pied de page, qui restent en place : le curseur de
  * défilement ne remonte plus derrière eux. Les marges calées sur ces barres (var(--haut-entete), var(--haut-pied)) valent
  * donc 0 à l'intérieur ; sur un écran très bas le pied de page est dans le flux et la fenêtre défile comme avant.
+ * --haut-zone est la hauteur que l'on voit réellement, calculée ici avec les vraies hauteurs des barres : un bloc collant
+ * (la liste d'un écran liste + fiche) s'en sert pour ne jamais dépasser l'écran.
  */
+.zone-defilement {
+  --haut-zone: calc(100dvh - var(--haut-entete));
+}
 @media not all and (max-height: 37.5em) {
   .zone-defilement {
+    --haut-zone: calc(100dvh - var(--haut-entete) - var(--haut-pied));
     position: fixed;
     top: var(--haut-entete);
     bottom: var(--haut-pied);
@@ -1619,3 +1637,100 @@ html[data-integre] {
   .fil-trait-plein { animation: none; transform: scale(1); }
   .fil-actuel::after { animation: none; opacity: 0; }
 }
+
+/* ───── Bordereau d'imputation : la même feuille que le bordereau de transmission d'e-DIEM ─────
+   Les libellés restent d'imprimerie ; tout ce qui est rempli (valeurs, croix dans les cases, observations) est écrit au stylo bleu.
+   La feuille reste blanche en thème sombre : c'est du papier. */
+.bordereau {
+  --stylo: #1a4ed8;
+  --stylo-police: "Segoe Print", "Ink Free", "Segoe Script", cursive;
+  padding: 1.1rem 1.2rem 1.3rem;
+  border: 1px solid #c9b8a6;
+  border-radius: 0.6rem;
+  background: #fff;
+  color: #1a1a1a;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.bordereau p { margin: 0; }
+.bd-tete { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.85rem; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+.bd-tete-droite { text-align: center; }
+.bd-titre { margin: 0 0 0.85rem; padding: 0.55rem 0.7rem; border: 1.5px solid #222; border-radius: 0.35rem; text-align: center; font-size: 0.95rem; font-weight: 800; letter-spacing: 0.02em; }
+.bd-id { width: 100%; border-collapse: collapse; margin-bottom: 0.85rem; }
+.bd-id td { border: 1px solid #555; padding: 0.45rem 0.55rem; vertical-align: top; width: 50%; }
+.bd-etiquette { font-weight: 700; color: #1a1a1a; font-family: Arial, Helvetica, sans-serif; font-size: 0.82rem; }
+.bd-stylo,
+.bordereau input[type="text"],
+.bordereau input[type="date"],
+.bordereau textarea {
+  font-family: var(--stylo-police);
+  color: var(--stylo);
+  font-size: 1.05rem;
+  letter-spacing: 0.01em;
+  caret-color: var(--stylo);
+}
+.bordereau input[type="text"],
+.bordereau input[type="date"],
+.bordereau textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.2rem 0 0;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #cfc4b8;
+  border-radius: 0.35rem;
+  background: #fffdf9;
+}
+.bordereau input::placeholder, .bordereau textarea::placeholder { color: #8aa4d8; opacity: 1; }
+.bordereau textarea { resize: vertical; }
+.bd-section { margin: 0.7rem 0 0.45rem; text-align: center; font-weight: 800; letter-spacing: 0.02em; }
+.bd-sous-titre { margin: 0.4rem 0 0.25rem; font-weight: 700; }
+.bd-cases { display: grid; gap: 0.1rem 0.75rem; margin-bottom: 0.55rem; }
+.bd-cases-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bd-cases-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bd-cases-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 700px) { .bd-cases-3, .bd-cases-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bd-case { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0 0 0.35rem; font-size: 0.78rem; cursor: default; }
+.bd-cases-edition .bd-case { cursor: pointer; }
+/* La règle des cibles tactiles (cases et boutons de 2,75 rem) ne s'applique pas à la feuille : ce serait du papier étiré.
+   En saisie, une marge suffit pour le doigt. */
+.bordereau .bd-case { min-height: 0; align-items: flex-start; }
+.bordereau .bd-cases-edition .bd-case { min-height: 1.9rem; align-items: center; }
+/* Cases carrées avec une croix au stylo, comme sur le papier : pas le ✓ du navigateur. */
+.bd-case input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0.12rem 0 0;
+  flex: none;
+  box-sizing: border-box;
+  border: 1.5px solid #444;
+  border-radius: 0;
+  background: #fff;
+  position: relative;
+}
+.bd-case input:checked::after {
+  content: "X";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--stylo-police);
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--stylo);
+}
+.bd-case input:focus-visible { outline: 2px solid var(--stylo); outline-offset: 2px; }
+.bd-case input:disabled { opacity: 1; }
+/* Case « Confidentiel » : libellé, cadre et croix en rouge. */
+.bd-case-rouge { color: #d32f2f; font-weight: 800; font-size: 0.9rem; cursor: pointer; }
+.bd-case-rouge input { border-color: #d32f2f; }
+.bd-case-rouge input:checked::after { color: #d32f2f; font-family: inherit; font-weight: 800; }
+.bd-case-rouge input:focus-visible { outline-color: #d32f2f; }
+.bd-case-stylo { font-family: var(--stylo-police); color: var(--stylo); font-size: 0.95rem; }
+.bd-obs { margin-top: 0.55rem; padding: 0.55rem 0.65rem 1.2rem; border: 1px solid #555; border-radius: 0.25rem; min-height: 4.5rem; background: #fafafa; }
+.bd-obs textarea { min-height: 4.5rem; background: #fff; }
+.bd-vide { color: #8a7d70; font-style: italic; }
+.bd-choix-vide { color: #6b5f54; font-size: 0.78rem; }
