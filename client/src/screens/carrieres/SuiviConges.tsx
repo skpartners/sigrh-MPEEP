@@ -43,7 +43,7 @@ export type ActionArbitrage = "signer" | "rejeter" | "decaler";
 /** Une ligne du registre : ce qu'un agent a déposé, et où en est son circuit. */
 type Ligne = {
   cle: string;
-  type: "Demande de congé" | "Dates de la campagne" | "Arbitrage RH";
+  type: "Demande de congé" | "Dates du calendrier" | "Arbitrage RH";
   reference: string;
   agent: ElementArbitrage["agent"] | null;
   structure: string;
@@ -80,7 +80,7 @@ function ligneDeSuivi(item: ElementSuivi): Ligne {
   const etat = item.refuse ? "refuse" : item.clos ? "valide" : "en_cours";
   return {
     cle: `${item.source}-${item.reference}`,
-    type: item.source === "plan" ? "Dates de la campagne" : "Demande de congé",
+    type: item.source === "plan" ? "Dates du calendrier" : "Demande de congé",
     reference: item.reference,
     agent: item.agent,
     structure: item.structure,
@@ -131,8 +131,10 @@ function ligneArbitrage(demande: ElementArbitrage): Ligne {
 
 /** Registre des congés déposés par les agents : chaque dépôt est un circuit, pas une ligne de tableau. */
 export function SuiviConges({
-  suivi, arbitrage, enAttente, chargement, erreur, onAction,
+  suivi, arbitrage, enAttente, chargement, erreur, onAction, equipe = false,
 }: {
+  /** Version « Ma team » : le suivi des seuls agents de l'équipe, sans arbitrage RH. */
+  equipe?: boolean;
   suivi: ElementSuivi[];
   arbitrage: ElementArbitrage[];
   enAttente: number;
@@ -158,12 +160,14 @@ export function SuiviConges({
     <section className="p-5 bg-surface-container-lowest rounded-lg shadow-sm space-y-4" aria-labelledby="titre-registre-conges">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 id="titre-registre-conges" className="font-headline-sm text-headline-sm text-on-surface">Registre des demandes de congé</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">Ce que les agents ont déposé depuis leur espace, avec l'avancement de chaque circuit.</p>
+          <h2 id="titre-registre-conges" className="font-headline-sm text-headline-sm text-on-surface">{equipe ? "Suivi des congés de mon équipe" : "Registre des demandes de congé"}</h2>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">{equipe ? "Les demandes de congé et les calendriers de vos agents, avec l'avancement de chaque circuit." : "Ce que les agents ont déposé depuis leur espace, avec l'avancement de chaque circuit."}</p>
         </div>
-        <span className="font-code-num text-code-num font-bold text-primary px-2 py-0.5 bg-surface-container rounded whitespace-nowrap">
-          {enAttente} dossier{enAttente > 1 ? "s" : ""} en attente d'arbitrage
-        </span>
+        {equipe ? null : (
+          <span className="font-code-num text-code-num font-bold text-primary px-2 py-0.5 bg-surface-container rounded whitespace-nowrap">
+            {enAttente} dossier{enAttente > 1 ? "s" : ""} en attente d'arbitrage
+          </span>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-surface-container-low rounded">
@@ -176,8 +180,8 @@ export function SuiviConges({
           <Select className={FILTRE} value={type} onChange={(event) => setType(event.target.value)}>
             <option value="">Tous les dépôts</option>
             <option value="Demande de congé">Demandes de congé</option>
-            <option value="Dates de la campagne">Dates de la campagne</option>
-            <option value="Arbitrage RH">Arbitrages RH</option>
+            <option value="Dates du calendrier">Dates du calendrier</option>
+            {equipe ? null : <option value="Arbitrage RH">Arbitrages RH</option>}
           </Select>
         </label>
         <label className="block">

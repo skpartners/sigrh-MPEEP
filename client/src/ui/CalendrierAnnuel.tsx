@@ -42,7 +42,7 @@ export function resumePeriodes(valeur: Periodes): string {
 type Cible = 0 | 1;
 
 /**
- * Calendrier de l'année en 12 mois, pour choisir ses congés en une fois ou en deux temps.
+ * Calendrier de l'année en 12 mois (N ou N+1 au choix), pour choisir ses congés en une fois ou en deux temps.
  * Un premier clic pose le début, un second la fin ; la seconde période se choisit de la même façon.
  */
 export function CalendrierAnnuel({
@@ -57,7 +57,7 @@ export function CalendrierAnnuel({
   valeur: Periodes;
   onChange: (valeur: Periodes) => void;
   lecture?: boolean;
-  /** Jours de congé auxquels l'agent a droit : les deux temps réunis doivent les couvrir exactement. */
+  /** Jours de congé auxquels l'agent a droit : plafond du total planifié (reliquat et récent confondus). */
   droit?: number | null;
   /** Les collègues de la même structure : leurs jours s'affichent pour ne pas se placer sur les leurs. */
   collegues?: Collegue[];
@@ -68,6 +68,8 @@ export function CalendrierAnnuel({
   // Jour survolé pendant qu'un début est posé : la période à venir se dessine avant le second clic.
   const [survol, setSurvol] = useState("");
   const [avis, setAvis] = useState("");
+  // Les congés peuvent finir l'année suivante (du 9 décembre au 9 janvier) : on choisit l'année affichée, N ou N+1.
+  const [anneeAffichee, setAnneeAffichee] = useState(annee);
   const aujourdhui = new Date().toISOString().slice(0, 10);
   // En lecture ou si la seconde période existe déjà, elle s'affiche même si le mode n'a pas été activé.
   const deuxAffichees = deuxTemps || Boolean(valeur.debut2);
@@ -76,11 +78,11 @@ export function CalendrierAnnuel({
     () =>
       MOIS.map((nom, index) => ({
         nom,
-        decalage: (new Date(annee, index, 1).getDay() + 6) % 7,
-        jours: new Date(annee, index + 1, 0).getDate(),
+        decalage: (new Date(anneeAffichee, index, 1).getDay() + 6) % 7,
+        jours: new Date(anneeAffichee, index + 1, 0).getDate(),
         index,
       })),
-    [annee],
+    [anneeAffichee],
   );
 
   function periode(cible: Cible): { debut: string; fin: string } {
@@ -145,7 +147,7 @@ export function CalendrierAnnuel({
   }, [collegues, valeur]);
 
   function classeJour(jour: string, indexSemaine: number): string {
-    const base = "relative flex h-8 w-full items-center justify-center font-label-sm text-label-sm transition-colors";
+    const base = "relative flex h-6 w-full items-center justify-center text-[11px] font-medium transition-colors";
     // Chaque période est une bande continue : bornes pleines, jours intermédiaires teintés, bords arrondis en début/fin de ligne.
     const bande = (debut: string, fin: string, plein: string, teinte: string): string | null => {
       if (!debut || !fin || jour < debut || jour > fin) return null;
@@ -172,6 +174,7 @@ export function CalendrierAnnuel({
   }
 
   const total = totalJours(valeur);
+  // Le droit est un plafond : l'agent planifie tout ou partie de ses jours (reliquat et récent confondus), en un ou deux blocs.
   const ecart = droit ? droit - total : 0;
 
   return (
@@ -234,16 +237,16 @@ export function CalendrierAnnuel({
       {droit ? (
         <div
           role="status"
-          className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${ecart === 0 ? "border-primary bg-primary-fixed/50" : ecart > 0 ? "border-attention/60 bg-attention/10" : "border-error/60 bg-error-container/50"}`}
+          className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${ecart < 0 ? "border-error/60 bg-error-container/50" : "border-primary bg-primary-fixed/50"}`}
         >
-          <Icone nom={ecart === 0 ? "check_circle" : "warning"} className={`text-2xl ${ecart === 0 ? "text-primary" : ecart > 0 ? "text-attention" : "text-error"}`} />
+          <Icone nom={ecart < 0 ? "warning" : "check_circle"} className={`text-2xl ${ecart < 0 ? "text-error" : "text-primary"}`} />
           <div>
             <p className="font-label-lg text-label-lg font-bold text-on-surface">{total} jour{total > 1 ? "s" : ""} choisi{total > 1 ? "s" : ""} sur {droit} de droit</p>
             <p className="font-body-sm text-body-sm text-on-surface-variant">
               {ecart === 0
-                ? "Vos congés sont complets : ils couvrent exactement votre droit."
+                ? "Vos congés couvrent tout votre droit."
                 : ecart > 0
-                  ? `Il reste ${ecart} jour${ecart > 1 ? "s" : ""} à placer : les deux temps réunis doivent faire ${droit} jours.`
+                  ? `Il vous reste ${ecart} jour${ecart > 1 ? "s" : ""} que vous pourrez planifier plus tard.`
                   : `Vous dépassez votre droit de ${-ecart} jour${-ecart > 1 ? "s" : ""}.`}
             </p>
           </div>
@@ -287,17 +290,34 @@ export function CalendrierAnnuel({
         <li className="inline-flex items-center gap-2"><span className="h-4 w-8 rounded-md ring-2 ring-on-surface" aria-hidden="true" />Aujourd'hui</li>
       </ul>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 font-headline-sm text-headline-sm font-bold text-on-surface">
+          <Icone nom="calendar_month" className="text-2xl text-primary" />
+          Calendrier {anneeAffichee}
+        </p>
+        <label className="flex items-center gap-2 font-label-md text-label-md text-on-surface">
+          Année affichée
+          <select
+            className="h-9 rounded border border-outline-variant bg-surface-container-lowest px-2 font-body-md text-body-md"
+            value={anneeAffichee}
+            onChange={(event) => setAnneeAffichee(Number(event.target.value))}
+          >
+            <option value={annee}>{annee}</option>
+            <option value={annee + 1}>{annee + 1} (fin de congé sur l'année suivante)</option>
+          </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
         {mois.map((m) => (
-          <div key={m.nom} className="rounded-xl border border-hairline bg-surface-container-lowest p-3">
-            <h4 className="mb-2 text-center font-label-lg text-label-lg font-bold text-on-surface">{m.nom}</h4>
+          <div key={m.nom} className="rounded-lg border border-hairline bg-surface-container-lowest p-2">
+            <h4 className="mb-1 text-center font-label-md text-label-md font-bold text-on-surface">{m.nom} {anneeAffichee}</h4>
             <div className="grid grid-cols-7 gap-x-0 gap-y-1" onMouseLeave={() => setSurvol("")}>
               {JOURS.map((jour, index) => (
-                <div key={index} className="text-center font-label-sm text-label-sm text-on-surface-variant">{jour}</div>
+                <div key={index} className="text-center text-[10px] text-on-surface-variant">{jour}</div>
               ))}
               {Array.from({ length: m.decalage }, (_, index) => <div key={`vide-${index}`} />)}
               {Array.from({ length: m.jours }, (_, index) => {
-                const jour = iso(annee, m.index, index + 1);
+                const jour = iso(anneeAffichee, m.index, index + 1);
                 const absents = absentsLe(jour);
                 return (
                   <button

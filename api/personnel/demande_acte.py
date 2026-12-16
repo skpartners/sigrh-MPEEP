@@ -22,6 +22,7 @@ from .demo_ecrans import jours_ouvres
 from .hors_ligne import aujourdhui
 from .inscriptions import _reference
 from .models import Absence, ActeDemandable, Agent, Demande, Notification, VisaDemande
+from .acte_conge import INSTANCES as INSTANCES_ACTE, a_un_parcours, demarrer
 from .signatures import copie_signature
 
 CATEGORIE = "acte"
@@ -46,7 +47,10 @@ ETAPE_N1 = "Supérieur hiérarchique"
 TITRE_SANS_N1 = "Agent sans supérieur hiérarchique"
 # Dernière étape d'un congé : le papier est versé une fois les visas apposés ; ce n'est pas un visa.
 PAPIER_CONGE = "Scan versé"
-SANS_VISA = {LIVRAISON[0], PAPIER_CONGE}
+# Visa du congé qui revient à l'équipe RH ou, tant que le DRH n'est pas nommé, au sous-directeur du personnel.
+# Le DRH ne vise pas un congé : il signe l'acte, une fois l'accord de la hiérarchie obtenu.
+INSTANCE_RH = "Visa RH ou sous-direction du personnel"
+SANS_VISA = {LIVRAISON[0], PAPIER_CONGE} | set(INSTANCES_ACTE)
 # Étape que personne ne peut viser dans la hiérarchie de l'agent : elle est passée et disparaît de la chaîne affichée.
 SANS_OBJET = "Sans objet"
 # Le rôle attendu à chaque étape du circuit par défaut ; les autres rôles habilités ne sont nommés qu'à défaut.
@@ -97,6 +101,18 @@ def etapes_circuit(code: str) -> list[tuple[str, str]]:
 def roles_pour(instance: str) -> set[str]:
     """Rôles habilités à viser une étape : le rôle de l'étape, ou ceux du circuit par défaut."""
     return ROLES_DEFAUT.get(instance) or {instance}
+
+
+def comptes_visa_rh() -> list[User]:
+    """Qui vise à l'étape RH d'un congé : l'équipe RH et, tant que le DRH n'est pas nommé, le sous-directeur du personnel."""
+    from .planification import _Acteurs, _est_rh
+    from .roles import ROLES_SIMPLES
+
+    acteurs = _Acteurs()
+    candidats = User.objects.filter(is_active=True).exclude(profil__role__in=ROLES_SIMPLES).select_related("profil", "profil__structure")
+    comptes = {compte.id: compte for compte in candidats if _est_rh(compte)}
+    comptes.update({compte.id: compte for compte in acteurs.sd_comptes})
+    return list(comptes.values())
 
 
 def superieur_de(agent: Agent) -> User | None:
@@ -340,8 +356,9 @@ def _prevenir_suivants(demande: Demande) -> None:
                 destinataire=compte, categorie="demande", titre=titre, message=message, lien=lien, creee_le=timezone.now(),
             )
         return
-    for compte in User.objects.filter(profil__role__in=roles_pour(visa.instance)).exclude(username=agent.matricule):
-        if not peut_decider(compte, demande):
+    candidats = comptes_visa_rh() if visa.instance == INSTANCE_RH else User.objects.filter(profil__role__in=roles_pour(visa.instance))
+    for compte in candidats:
+        if compte.username == agent.matricule or not peut_decider(compte, demande):
             continue
         Notification.objects.create(
             destinataire=compte, categorie="demande", titre=titre, message=message, lien=lien, creee_le=timezone.now(),
@@ -366,6 +383,8 @@ def peut_decider(user, demande: Demande, portee: "PorteeValideurs | None" = None
     cible = matricule_n1(visa)
     if cible:
         return user.username == cible
+    if visa.instance == INSTANCE_RH:
+        return user.id in {compte.id for compte in comptes_visa_rh()}
     role = getattr(getattr(user, "profil", None), "role", "")
     if role not in roles_pour(visa.instance):
         return False
@@ -424,6 +443,8 @@ def valideurs_etape(demande: Demande, visa: VisaDemande, portee: PorteeValideurs
     cible = matricule_n1(visa)
     if cible:
         return list(User.objects.filter(username=cible, is_active=True).exclude(username=agent))
+    if visa.instance == INSTANCE_RH:
+        return [compte for compte in comptes_visa_rh() if compte.username != agent]
     portee = portee or PorteeValideurs()
     habilites = [compte for compte in portee.comptes(roles_pour(visa.instance)) if compte.username != agent and portee.couvre(compte, agent)]
     if not habilites:
@@ -529,6 +550,10 @@ def decider(demande: Demande, acteur, sens: str, motif: str) -> str | None:
 
                 delivre = True
                 accorder(demande, aujourd_hui)
+            elif suivant is None and demande.categorie == "conge" and a_un_parcours(demande):
+                # Accord de la hiérarchie obtenu : l'acte original va se rédiger, se signer et se remettre ; le congé n'est
+                # décompté qu'à la signature.
+                demarrer(demande)
             elif suivant is None and demande.categorie == "conge":
                 delivre = True
                 _accorder_conge(demande, aujourd_hui)
@@ -541,7 +566,8 @@ def decider(demande: Demande, acteur, sens: str, motif: str) -> str | None:
             else:
                 demande.etape = f"Étape {suivant.ordre} : {suivant.instance}"
                 demande.responsable = suivant.fonction or "Avis attendu"
-        demande.save(update_fields=["etape", "responsable", "echeance"])
+        if not (sens != "refuser" and suivant is None and demande.categorie == "conge" and a_un_parcours(demande)):
+            demande.save(update_fields=["etape", "responsable", "echeance"])
         _prevenir(demande, delivre, sens == "refuser", motif)
     return None
 

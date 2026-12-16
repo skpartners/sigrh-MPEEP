@@ -37,7 +37,7 @@ export function DotationScreen() {
   const compte = (id: Onglet) => (d ? d[id].length : 0);
   return (
     <PageGrh
-      rubrique="Programmation des effectifs"
+      rubrique="Recrutement"
       titre="Dotation"
       resume="Répartition des agents mis à la disposition du ministère : affectations, mises à disposition et redéploiements."
       chargement={requete.isLoading}
@@ -201,7 +201,6 @@ function Redeploiements({ lignes }: { lignes: Redeploiement[] }) {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Recherche valeur={recherche} onChange={setRecherche} libelle="Rechercher un redéploiement" placeholder="Agent, structure, motif…" />
-        <p className="font-body-sm text-body-sm text-on-surface-variant">La hiérarchie déclenche le redéploiement depuis le profil de ses agents. La DRH le suit ici.</p>
       </div>
       <TableauListe colonnes={["Agent", "Origine → Destination", "Motif", "Déclenché par", "Suivi", "Actions"]} vide={filtrees.length ? null : lignes.length ? "Aucun redéploiement ne correspond à cette recherche." : "Aucun redéploiement n'a été déclenché."} page={{ ...page, libelle: "redéploiement" }}>
         {page.visibles.map((l) => (
@@ -282,7 +281,6 @@ function Dispositions({ lignes }: { lignes: Disposition[] }) {
           <option value="constatee">Constatées</option>
           <option value="rejetee">Rejetées</option>
         </Select>
-        <p className="font-body-sm text-body-sm text-on-surface-variant">L'agent demande depuis son profil, sa hiérarchie décide, la DRH constate et suit.</p>
       </div>
       <TableauListe colonnes={["Agent", "Structure d'accueil", "Période", "Avis d'accueil", "Décision de la hiérarchie", "Suivi DRH", "Actions"]} vide={filtrees.length ? null : lignes.length ? "Aucune mise à disposition ne correspond à ces critères." : "Aucune demande de mise à disposition."} page={{ ...page, libelle: "mise à disposition" }}>
         {page.visibles.map((l) => (

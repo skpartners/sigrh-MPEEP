@@ -124,7 +124,7 @@ def test_les_plages_deja_prises_par_les_collegues_de_la_structure_sont_visibles(
         etape="Refusée", responsable="Chef", echeance="", depose_le=date.today(),
         debut=date(n, 12, 20), fin=date(n, 12, 23),
     )
-    visibles = _collegues(User.objects.get(username=MATRICULE), None)
+    visibles = _collegues(User.objects.get(username=MATRICULE), n)
     entree = next(item for item in visibles if item["matricule"] == collegue.matricule)
     # Le jour de reprise n'est pas un jour d'absence ; la demande refusée n'est pas une plage prise.
     assert (entree["debut"], entree["fin"]) == (date(n, 12, 1).isoformat(), (date(n, 12, 7) - timedelta(days=1)).isoformat())

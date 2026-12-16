@@ -4,6 +4,7 @@ from django.http import FileResponse, HttpResponseNotFound
 from django.urls import include, path, re_path
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.static import serve
+from personnel.fichiers import PARAMETRE, autorise
 
 DIST = settings.BASE_DIR.parent / "client" / "dist"
 
@@ -39,9 +40,12 @@ def media(request, path):
     """Sert les fichiers déposés ; le dossier est lu à chaque requête, pas au chargement des routes."""
     if path.replace("\\", "/").lstrip("/").startswith(DOSSIERS_PROTEGES):
         return HttpResponseNotFound("Fichier introuvable.")
+    # Sans autorisation valable, même réponse que pour un fichier absent : rien n'est révélé.
+    if not autorise(path.replace("\\", "/").lstrip("/"), request.GET.get(PARAMETRE, "")):
+        return HttpResponseNotFound("Fichier introuvable.")
     reponse = serve(request, path, document_root=settings.MEDIA_ROOT)
     # Un fichier déposé garde son nom : le navigateur peut le garder une heure, sans le redemander à chaque page.
-    reponse["Cache-Control"] = "public, max-age=3600"
+    reponse["Cache-Control"] = "private, max-age=3600"
     return reponse
 
 

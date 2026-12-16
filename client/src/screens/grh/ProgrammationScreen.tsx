@@ -9,7 +9,7 @@ import { Icone } from "../../ui/Icone";
 import { Modale } from "../../ui/Modale";
 import { Pagination, usePagination } from "../../ui/Pagination";
 import { CHAMP, Kpi, LIBELLE, PageGrh, Section } from "./ui";
-import { LIBELLE_ETAT, type CampagneBesoins } from "../gpec/besoinsCommun";
+import { type CampagneBesoins } from "../gpec/besoinsCommun";
 import { Select } from "../../ui/Select";
 import { correspond } from "../../ui/recherche";
 
@@ -35,14 +35,13 @@ type Programmation = {
   };
 };
 
-const TEXTES: Record<Etape, { titre: string; resume: string; reference: string; demande: string; vide: string; attente: string }> = {
+const TEXTES: Record<Etape, { titre: string; resume: string; reference: string; demande: string; vide: string }> = {
   conference: {
     titre: "Besoins retenus en Conférence interne",
     resume: "Arbitrage du ministère : la Conférence interne se prononce emploi par emploi sur les besoins collectés, en maintenant le nombre demandé ou en le modifiant. Ce qu'elle retient est ensuite présenté à la Conférence de la Fonction publique. Le total est le décompte des emplois retenus.",
     reference: "Procès-verbal de la Conférence interne",
     demande: "Demandé",
-    vide: "Aucun emploi n'a été demandé. Lancez d'abord l'appel dans « Besoins exprimés ».",
-    attente: "L'appel est encore ouvert. La Conférence interne examine les besoins une fois la collecte clôturée.",
+    vide: "Aucun emploi n'a été demandé. Chargez d'abord un fichier de besoins dans « Besoins en personnel exprimés par les structures ».",
   },
   catalogue: {
     titre: "Catalogue des mesures nouvelles",
@@ -50,7 +49,6 @@ const TEXTES: Record<Etape, { titre: string; resume: string; reference: string; 
     reference: "Référence du Catalogue des mesures nouvelles",
     demande: "Demandé",
     vide: "Aucun emploi n'a encore été retenu par la Conférence interne.",
-    attente: "",
   },
 };
 
@@ -130,11 +128,9 @@ export function ProgrammationScreen({ etape }: { etape: Etape }) {
   }
 
   const peutDecider = Boolean(d?.peut_decider);
-  const verrouille = Boolean(d && !d.ouverte);
-  const raison = verrouille ? "Clôturez d'abord l'appel dans « Besoins exprimés »." : undefined;
   return (
     <PageGrh
-      rubrique="Programmation des effectifs"
+      rubrique="Recrutement"
       titre={texte.titre}
       resume={texte.resume}
       chargement={donnees.isLoading}
@@ -142,10 +138,6 @@ export function ProgrammationScreen({ etape }: { etape: Etape }) {
     >
       {d ? (
         <>
-          {etape === "conference" && !d.ouverte ? (
-            <p role="status" className="rounded-xl border border-hairline bg-secondary-fixed px-6 py-4 font-body-md text-body-md text-on-secondary-fixed">{texte.attente}</p>
-          ) : null}
-          {d.campagne ? <p className="font-body-sm text-body-sm text-on-surface-variant">Collecte {d.campagne.exercice} · {LIBELLE_ETAT(d.campagne)}</p> : null}
           <section className="grid gap-4 md:grid-cols-3">
             <Kpi icone="list_alt" libelle={etape === "catalogue" ? "Emplois retenus en Conférence interne" : "Emplois demandés"} valeur={nombre(d.totaux.soumis)} detail={`${nombre(d.totaux.examines)} examiné${d.totaux.examines > 1 ? "s" : ""}`} />
             <Kpi icone="task_alt" libelle="Maintenus" valeur={nombre(d.totaux.maintenus)} detail={`${nombre(d.totaux.modifies)} modifié${d.totaux.modifies > 1 ? "s" : ""}`} />
@@ -188,7 +180,7 @@ export function ProgrammationScreen({ etape }: { etape: Etape }) {
                     const ouvert = ouverts.has(ligne.reference);
                     return (
                       <Fragment key={ligne.reference}>
-                        <tr title={peutDecider && !verrouille ? `Modifier ${ligne.emploi.libelle}` : undefined} onClick={peutDecider && !verrouille ? ouvreAuClic(() => ouvrir(ligne)) : undefined} className={`border-b border-hairline text-on-surface align-top ${peutDecider && !verrouille ? "cursor-pointer hover:bg-surface-container-low/70" : ""}`}>
+                        <tr title={peutDecider ? `Modifier ${ligne.emploi.libelle}` : undefined} onClick={peutDecider ? ouvreAuClic(() => ouvrir(ligne)) : undefined} className={`border-b border-hairline text-on-surface align-top ${peutDecider ? "cursor-pointer hover:bg-surface-container-low/70" : ""}`}>
                           <td className="py-3 pr-4">
                             <span className="inline-flex items-start gap-1.5 text-left">
                               <button type="button" aria-expanded={ouvert} aria-label={`Détail des structures pour ${ligne.emploi.libelle}`} className="mt-px rounded text-on-surface-variant hover:text-primary" onClick={() => setOuverts((actuel) => { const suivant = new Set(actuel); if (!suivant.delete(ligne.reference)) suivant.add(ligne.reference); return suivant; })}>
@@ -216,14 +208,14 @@ export function ProgrammationScreen({ etape }: { etape: Etape }) {
                           <td className="py-3 text-right whitespace-nowrap">
                             {peutDecider ? (
                               <>
-                                <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary text-on-primary font-label-sm text-label-sm font-semibold disabled:opacity-50" disabled={verrouille || v?.decision === "maintenu"} title={raison} onClick={() => void maintenir(ligne)}>
+                                <button type="button" className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary text-on-primary font-label-sm text-label-sm font-semibold disabled:opacity-50" disabled={v?.decision === "maintenu"} onClick={() => void maintenir(ligne)}>
                                   <Icone nom="check" className="text-sm" />{etape === "catalogue" ? "Maintenir" : "Maintenir"}
                                 </button>
-                                <button type="button" className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low text-primary font-label-sm text-label-sm font-semibold disabled:opacity-50" disabled={verrouille} title={raison} onClick={() => ouvrir(ligne)}>
+                                <button type="button" className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-low text-primary font-label-sm text-label-sm font-semibold disabled:opacity-50" onClick={() => ouvrir(ligne)}>
                                   <Icone nom="edit" className="text-sm" />Modifier
                                 </button>
                                 {v ? (
-                                  <button type="button" aria-label={`Retirer la décision pour ${ligne.emploi.libelle}`} className="ml-1 p-1.5 rounded text-on-surface-variant hover:text-error hover:bg-surface-container-low disabled:opacity-40" disabled={verrouille} title={raison} onClick={() => void retirer(ligne)}>
+                                  <button type="button" aria-label={`Retirer la décision pour ${ligne.emploi.libelle}`} className="ml-1 p-1.5 rounded text-on-surface-variant hover:text-error hover:bg-surface-container-low disabled:opacity-40" onClick={() => void retirer(ligne)}>
                                     <Icone nom="delete" className="text-lg" />
                                   </button>
                                 ) : null}

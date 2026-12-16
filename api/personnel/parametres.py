@@ -25,6 +25,7 @@ NOM_MAX = 160
 INACTIVITE_MIN = 1
 INACTIVITE_MAX = 240
 INACTIVITE_DEFAUT = 15
+INACTIVITE_HORS_LIGNE_DEFAUT = 5
 DELAI_MIN = 1
 DELAI_MAX = 90
 DELAI_VISA_ACTE_DEFAUT = 2
@@ -194,6 +195,13 @@ def inactivite_minutes() -> int:
     return objet.inactivite_minutes or INACTIVITE_DEFAUT
 
 
+def inactivite_hors_ligne_minutes() -> int:
+    """Délai de session sans connexion : jamais plus long que le délai en ligne."""
+    objet = _parametres()
+    hors_ligne = (objet.inactivite_hors_ligne_minutes if objet else 0) or INACTIVITE_HORS_LIGNE_DEFAUT
+    return min(hors_ligne, inactivite_minutes())
+
+
 def delai_visa_acte_jours() -> int:
     objet = _parametres()
     if objet is None or not objet.delai_visa_acte_jours:
@@ -281,6 +289,7 @@ def _ligne(user) -> dict:
         "effectif": effectif_charge(),
         "peut_modifier": _peut_modifier(user),
         "inactivite_minutes": inactivite_minutes(),
+        "inactivite_hors_ligne_minutes": inactivite_hors_ligne_minutes(),
         "delais": delais(),
         "couleurs": couleurs(),
         "connexion": _connexion(),
@@ -445,7 +454,14 @@ def enregistrer_inactivite(request):
         )
     objet, _cree = ParametresMinistere.objects.get_or_create(pk=1)
     objet.inactivite_minutes = minutes
-    objet.save(update_fields=["inactivite_minutes"])
+    champs = ["inactivite_minutes"]
+    if request.data.get("minutes_hors_ligne") is not None:
+        texte = str(request.data.get("minutes_hors_ligne")).strip()
+        if not texte.isdigit() or not INACTIVITE_MIN <= int(texte) <= minutes:
+            return Response({"detail": f"Hors connexion, indiquez entre {INACTIVITE_MIN} et {minutes} minutes (pas plus qu'en ligne)."}, status=400)
+        objet.inactivite_hors_ligne_minutes = int(texte)
+        champs.append("inactivite_hors_ligne_minutes")
+    objet.save(update_fields=champs)
     return Response(_ligne(request.user))
 
 

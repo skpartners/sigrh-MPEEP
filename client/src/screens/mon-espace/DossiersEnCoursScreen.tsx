@@ -1012,7 +1012,6 @@ function EnregistrerDossier({ nature, onClose, onFait }: { nature: NatureDossier
             <h3 id="titre-suivi" className="flex items-center gap-2 font-label-lg text-label-lg font-bold text-on-surface">
               <Icone nom="tune" className="text-lg" />Suivi {tache ? "de la tâche" : "du dossier"}
             </h3>
-            <p className="font-body-sm text-body-sm text-on-surface-variant">Ces réglages ne figurent pas sur le bordereau : ils servent au rappel automatique, à la clôture et au suivi.</p>
           </div>
           <div className="space-y-4 rounded-lg border border-hairline bg-surface-container-low p-4">
             {tache ? null : (

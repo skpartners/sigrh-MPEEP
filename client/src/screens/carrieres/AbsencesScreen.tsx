@@ -167,7 +167,6 @@ export function AbsencesScreen() {
                   <Icone nom="chevron_right" className="text-xs" />
                   <span className="text-primary font-bold">Suivi des absences</span>
                 </div>
-                <p className="font-body-sm text-body-sm text-on-surface-variant">Permissions statutaires et permissions que les agents demandent depuis leur profil.</p>
               </div>
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
                 <button className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-surface-container text-primary font-label-md text-label-md hover:bg-surface-container-high transition-colors" type="button" onClick={() => void exporterAssiduite()}>

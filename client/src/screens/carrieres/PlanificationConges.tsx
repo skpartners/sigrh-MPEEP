@@ -5,21 +5,24 @@ import { useFeedback } from "../../ui/Feedback";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../../ui/Modale";
 import { Pagination, usePagination } from "../../ui/Pagination";
 import { Icone } from "../../ui/Icone";
+import { annoncerAttente } from "../../hors-ligne/dossier";
+import { apiHorsLigne } from "../../hors-ligne/envoi";
 import { CalendrierAnnuel, PERIODES_VIDES, resumePeriodes, totalJours, type Collegue, type Periodes } from "../../ui/CalendrierAnnuel";
 
 type Mouvement = { auteur: string; action: string; motif: string; debut: string | null; fin: string | null; debut2?: string | null; fin2?: string | null; quand: string };
 type Plan = {
   id: number;
+  exercice: number;
   matricule: string;
   nom: string;
   fonction: string;
+  structure: string;
   debut: string;
   fin: string;
   debut2: string | null;
   fin2: string | null;
   origine: string;
   origine_libelle: string;
-  echeance: string | null;
   palier: string;
   palier_libelle: string;
   chez: string;
@@ -27,32 +30,45 @@ type Plan = {
   droit: number | null;
   traitable: boolean;
   blocage: string;
+  /** Parcours de validation : fait, en cours (avec la personne chez qui il se trouve) ou en attente. */
+  etapes: { libelle: string; etat: "fait" | "en_cours" | "attente"; chez: string }[];
   mouvements: Mouvement[];
 };
 type AgentSansDate = { matricule: string; nom: string; fonction: string; droit: number | null };
 type Reprise = { id: number; plan: number; agent: string; demandeur: string; debut: string; fin: string; debut2: string | null; fin2: string | null; motif: string; palier: string; traitable: boolean };
-type Limite = { niveau: string; libelle: string; date: string };
-type Campagne = {
-  id: number;
+type Chevauchement = { agents: { matricule: string; nom: string }[]; debut: string; fin: string; jours: number };
+type Centralise = {
+  participants: number;
+  deposes: number;
+  sans_calendrier: number;
+  structures: { structure: string; plans: number; par_palier: Record<string, number>; chevauchements: Chevauchement[] }[];
+};
+type Tableau = {
+  /**
+   * `final` : le DRH, qui englobe les fonctions du sous-directeur du personnel, ou le DAAF qui assume son intérim tant qu'il n'est pas nommé.
+   * `sd` : le sous-directeur du personnel, qui valide avant le DAAF tant que le DRH n'est pas nommé.
+   */
+  role: "final" | "sd" | "drh" | "rh" | "chef" | "agent";
   exercice: number;
-  /** Arrêté publié, ou clôturée par l'équipe RH. */
-  cloturee?: boolean;
-  statut: string;
-  statut_libelle: string;
-  phase: string;
-  delai: string;
-  limites: Limite[];
-  communique: string;
+  exercices: number[];
+  droit_moi: number | null;
+  collegues: Collegue[];
   formulaire: boolean;
   sans_dates: AgentSansDate[];
-  en_attente_hierarchie: number;
-  chez_rh: number;
-  participants: number;
+  chevauchements: Chevauchement[];
+  compteurs: { chez_moi: number; chez_hierarchie: number; chez_rh: number; chez_sd: number; chez_final: number; publies: number };
+  valideur_final: string;
+  /** Étape du sous-directeur du personnel : active seulement tant que le DRH n'est pas nommé. */
+  etape_sd: boolean;
+  /** Qui reçoit les calendriers après l'équipe RH. */
+  apres_rh: string;
+  centralise?: Centralise;
+  plans: Plan[];
+  reprises: Reprise[];
 };
-type Tableau = { role: "drh" | "rh" | "chef" | "agent"; droit_moi: number | null; collegues: Collegue[]; campagne: Campagne | null; plans: Plan[]; reprises: Reprise[] };
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const CLE = ["planification-conges"];
+export const CLE = ["planification-conges"];
 
 function iso(annee: number, mois: number, jour: number): string {
   return `${annee}-${String(mois + 1).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
@@ -63,10 +79,8 @@ function lire(valeur: string): { annee: number; mois: number } {
   return { annee, mois: mois - 1 };
 }
 
-function libelle(valeur: string): string {
-  const date = lire(valeur);
-  const jour = Number(valeur.slice(8, 10));
-  return `${jour} ${MOIS[date.mois]} ${date.annee}`;
+function dateCourte(valeur: string): string {
+  return `${valeur.slice(8, 10)}/${valeur.slice(5, 7)}/${valeur.slice(0, 4)}`;
 }
 
 function couvre(jourIso: string, debut: string, fin: string): boolean {
@@ -77,50 +91,76 @@ function message(erreur: unknown): string {
   return erreur instanceof ApiError ? erreur.message : "L'opération n'a pas abouti.";
 }
 
+function phrase(donnees: Tableau): string {
+  const final = donnees.valideur_final;
+  if (donnees.role === "final") return `Les calendriers validés par les responsables, par l'équipe RH${donnees.etape_sd ? " puis par le sous-directeur du personnel" : ""} arrivent chez vous (${final}). Vous voyez la situation centralisée des congés et arrêtez le calendrier.`;
+  if (donnees.role === "sd") return `Les calendriers validés par l'équipe RH arrivent chez vous. Vous les validez avant le ${final}, qui arrête le calendrier tant que le DRH n'est pas nommé.`;
+  if (donnees.role === "drh") return `Situation centralisée des congés. Les calendriers sont arrêtés par le ${final}.`;
+  if (donnees.role === "rh") return `Les calendriers validés par les responsables passent par l'équipe RH, qui les transmet ${donnees.etape_sd ? "au sous-directeur du personnel, puis au" : "au"} ${final}.`;
+  if (donnees.role === "chef") return `Vous voyez les calendriers de tous vos collaborateurs et leurs chevauchements. Harmonisez-les, puis validez l'année pour toute l'équipe : elle remonte ensuite à votre supérieur, jusqu'au ${final}.`;
+  return "Votre calendrier reste ouvert : choisissez vos dates quand vous le souhaitez, vous pouvez les modifier tant que votre responsable ne les a pas validées.";
+}
+
 /**
- * Calendrier de la campagne annuelle : choix de l'agent, puis relecture à chaque niveau.
- * `personnel` : la version de l'espace de l'agent (échéances, choix de ses dates, état de ses dates), sans la gestion.
+ * Calendrier annuel des congés, toujours ouvert chez l'agent : l'agent choisit ses dates, son N+1 voit les chevauchements,
+ * harmonise et valide l'année pour son équipe, puis l'équipe RH et la validation finale arrêtent le calendrier.
+ * `personnel` : la version de l'espace de l'agent (choix de ses dates et état de ses dates), sans la gestion.
  */
+/** Calendriers annuels qui attendent la validation de l'utilisateur connecté (comptés avec ses demandes à viser). */
+export function useCalendriersAValider(): number {
+  const page = useQuery({ queryKey: [...CLE, null], queryFn: () => api<Tableau>("/api/v1/conges/planification/") });
+  return page.data && page.data.role !== "agent" ? page.data.compteurs.chez_moi : 0;
+}
+
 export function PlanificationConges({ personnel = false }: { personnel?: boolean }) {
   const client = useQueryClient();
   const feedback = useFeedback();
-  const page = useQuery({ queryKey: CLE, queryFn: () => api<Tableau>("/api/v1/conges/planification/") });
+  const [exercice, setExercice] = useState<number | null>(null);
+  const page = useQuery({
+    queryKey: [...CLE, exercice],
+    queryFn: () => api<Tableau>(`/api/v1/conges/planification/${exercice ? `?exercice=${exercice}` : ""}`),
+  });
   const donnees = page.data;
-  const campagne = donnees?.campagne ?? null;
+  const annee = donnees?.exercice ?? new Date().getFullYear();
   const maintenant = new Date();
   const [mois, setMois] = useState({ annee: maintenant.getFullYear(), mois: maintenant.getMonth() });
   const [periodes, setPeriodes] = useState<Periodes>(PERIODES_VIDES);
   const { debut, fin } = periodes;
-  const [ouvrir, setOuvrir] = useState(false);
   const [choix, setChoix] = useState<Plan | null>(null);
   const [manquant, setManquant] = useState<AgentSansDate | null>(null);
   const [motif, setMotif] = useState("");
   const [reprise, setReprise] = useState(false);
-  const [texte, setTexte] = useState({ delai: "", limite_agents: "", limite_hierarchie: "", limite_rh: "", limite_drh: "", communique: "" });
+  const [chevauchementsVus, setChevauchementsVus] = useState(false);
 
   const invalider = () => void client.invalidateQueries({ queryKey: CLE });
+  const corps = (autre: Record<string, unknown> = {}) => JSON.stringify({ exercice: annee, ...autre });
   const deposer = useMutation({
-    mutationFn: () => api("/api/v1/conges/planification/deposer/", { method: "POST", body: JSON.stringify(periodes) }),
-    onSuccess: () => { feedback.toast("Dates transmises à votre supérieur"); setPeriodes(PERIODES_VIDES); invalider(); },
+    mutationFn: () => apiHorsLigne("/api/v1/conges/planification/deposer/", { corps: { exercice: annee, ...periodes }, libelle: `Calendrier de congés ${annee}`, capacite: "conge" }),
+    onSuccess: (resultat) => {
+      // Sans connexion, les dates choisies restent affichées : elles ne sont pas encore chez le supérieur.
+      if (resultat.enAttente) annoncerAttente(feedback, resultat.action);
+      else { feedback.toast("Dates transmises à votre supérieur"); setPeriodes(PERIODES_VIDES); }
+      invalider();
+    },
   });
   const fixer = useMutation({
-    mutationFn: () => api("/api/v1/conges/planification/fixer/", { method: "POST", body: JSON.stringify({ matricule: manquant?.matricule, ...periodes }) }),
+    mutationFn: () => api("/api/v1/conges/planification/fixer/", { method: "POST", body: corps({ matricule: manquant?.matricule, ...periodes }) }),
     onSuccess: () => { feedback.toast("Dates fixées, l'agent est notifié"); setManquant(null); setPeriodes(PERIODES_VIDES); invalider(); },
   });
-  const lancer = useMutation({
-    mutationFn: () => api("/api/v1/conges/planification/ouvrir/", { method: "POST", body: JSON.stringify({ ...texte, exercice: new Date().getFullYear() }) }),
-    onSuccess: () => { feedback.toast(donnees?.role === "drh" ? "Campagne lancée" : "Lancement soumis à l'accord du DRH"); setOuvrir(false); invalider(); },
-  });
-  const accorder = useMutation({
-    mutationFn: () => api("/api/v1/conges/planification/accorder/", { method: "POST" }),
-    onSuccess: () => { feedback.toast("Campagne ouverte, le communiqué est publié"); invalider(); },
+  const validerEquipe = useMutation({
+    mutationFn: () => api("/api/v1/conges/planification/valider-equipe/", { method: "POST", body: corps({ chevauchements_acceptes: chevauchementsVus }) }),
+    onSuccess: () => { feedback.toast("Calendrier de l'équipe validé et transmis"); setChevauchementsVus(false); invalider(); },
   });
   const soumettre = useMutation({
-    mutationFn: () => api("/api/v1/conges/planification/soumettre/", { method: "POST" }),
-    onSuccess: () => { feedback.toast("Ensemble soumis au DRH"); invalider(); },
+    mutationFn: () => api("/api/v1/conges/planification/soumettre/", { method: "POST", body: corps() }),
+    onSuccess: () => { feedback.toast("Calendriers transmis à la validation finale"); invalider(); },
+  });
+  const transmettreFinal = useMutation({
+    mutationFn: () => api("/api/v1/conges/planification/transmettre-final/", { method: "POST", body: corps() }),
+    onSuccess: () => { feedback.toast(`Calendriers transmis au ${donnees?.valideur_final ?? "valideur final"}`); invalider(); },
   });
   const publier = useMutation({
-    mutationFn: () => api("/api/v1/conges/planification/publier/", { method: "POST" }),
+    mutationFn: () => api("/api/v1/conges/planification/publier/", { method: "POST", body: corps() }),
     onSuccess: () => { feedback.toast("Congés arrêtés et notifiés"); invalider(); },
   });
   const transmettre = useMutation({
@@ -159,116 +199,139 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
     setMotif("");
   }
 
-  if (page.isLoading) return null;
-  if (!donnees) return null;
-  // Dans l'espace de l'agent, la planification n'existe que pendant une campagne : elle disparaît dès qu'elle est clôturée
-  // (arrêté publié) et n'apparaît pas tant qu'aucune n'est lancée. Ses dates arrêtées restent proposées dans sa demande de congé.
-  // L'équipe RH et le DRH, eux, gardent la campagne et son arrêté.
-  if (personnel && (!donnees.campagne || donnees.campagne.statut === "publiee" || donnees.campagne.cloturee)) return null;
-  // Pourquoi « Valider mes congés » est désactivé ; vide quand le bouton est actif.
+  if (page.isLoading || !donnees) return null;
+  // Hors de l'espace personnel, ce bloc ne sert qu'à celui qui valide : un agent sans équipe n'y voit rien.
+  if (!personnel && donnees.role === "agent") return null;
   const droitMoi = donnees.droit_moi;
   const joursChoisis = totalJours(periodes);
+  // Pourquoi « Planifier mes congés » est désactivé ; vide quand le bouton est actif.
   const raisonValidation = deposer.isPending
     ? "Envoi de vos dates en cours."
     : !debut || !fin
       ? "Choisissez d'abord vos dates sur le calendrier : cliquez sur le premier jour, puis sur le dernier."
-      : droitMoi && joursChoisis < droitMoi
-        ? `Il reste ${droitMoi - joursChoisis} jour${droitMoi - joursChoisis > 1 ? "s" : ""} à placer : vos congés doivent couvrir exactement vos ${droitMoi} jours de droit (en deux temps si besoin).`
-        : droitMoi && joursChoisis > droitMoi
-          ? `Vous dépassez votre droit de ${joursChoisis - droitMoi} jour${joursChoisis - droitMoi > 1 ? "s" : ""} : réduisez vos périodes à ${droitMoi} jours au total.`
-          : "";
+      : droitMoi && joursChoisis > droitMoi
+        ? `Vous dépassez votre droit de ${joursChoisis - droitMoi} jour${joursChoisis - droitMoi > 1 ? "s" : ""} : réduisez vos périodes à ${droitMoi} jours au plus.`
+        : "";
   const moi = donnees.plans.find((plan) => plan.moi);
-  // Dans son espace, l'agent ne voit la campagne que si elle le concerne.
-  if (personnel && (!campagne || (campagne.statut === "publiee" && !moi))) return null;
-  const peutLancer = (donnees.role === "rh" || donnees.role === "drh") && (!campagne || campagne.statut === "publiee");
+  const gestion = !personnel && donnees.role !== "agent";
+  const gabarit = (plan: Plan) => ({ debut: plan.debut, fin: plan.fin, debut2: plan.debut2 ?? "", fin2: plan.fin2 ?? "" });
+  const erreur = deposer.error || fixer.error || validerEquipe.error || soumettre.error || transmettreFinal.error || publier.error || transmettre.error || renvoyer.error || demander.error;
 
   return (
     <section className="rounded-xl border border-hairline bg-surface-container-lowest p-5 space-y-4" aria-labelledby="titre-planification">
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
         <div>
-          <h2 id="titre-planification" className="font-headline-sm text-headline-sm text-on-surface">Planification annuelle des congés</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant mt-1 max-w-3xl">
-            {campagne ? phrase(campagne) : "L'équipe RH ouvre la campagne en début d'exercice. Le DRH donne son accord, puis chacun choisit ses dates."}
-          </p>
+          <h2 id="titre-planification" className="font-headline-sm text-headline-sm text-on-surface">Calendrier annuel des congés {annee}</h2>
+          <p className="font-body-sm text-body-sm text-on-surface-variant mt-1 max-w-3xl">{phrase(donnees)}</p>
         </div>
-        {personnel ? null : <div className="flex flex-wrap gap-2">
-          {peutLancer ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => setOuvrir(true)}>Lancer la campagne des congés</button> : null}
-          {donnees.role === "drh" && campagne?.statut === "accord" ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => accorder.mutate()}>Accorder l'ouverture</button> : null}
-          {donnees.role === "rh" && campagne && (campagne.statut === "ouverte" || campagne.statut === "remontee") ? (
-            <button type="button" className={BOUTON_PRIMAIRE} disabled={soumettre.isPending} onClick={() => soumettre.mutate()}>Soumettre l'ensemble au DRH</button>
-          ) : null}
-          {donnees.role === "drh" && campagne?.statut === "soumis" ? (
-            <button type="button" className={BOUTON_PRIMAIRE} disabled={publier.isPending} onClick={() => publier.mutate()}>Viser et publier l'arrêté</button>
-          ) : null}
-        </div>}
+        {personnel ? null : (
+          <div className="flex flex-wrap items-center gap-2">
+            {donnees.exercices.length > 1 ? (
+              <label className="flex items-center gap-2 font-label-md text-label-md text-on-surface">
+                Exercice
+                <select className="h-10 px-2 rounded border border-outline-variant bg-surface-container-lowest" value={annee} onChange={(event) => setExercice(Number(event.target.value))}>
+                  {donnees.exercices.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {donnees.role === "rh" && donnees.compteurs.chez_rh > 0 ? (
+              <button type="button" className={BOUTON_PRIMAIRE} disabled={soumettre.isPending} onClick={() => soumettre.mutate()}>
+                Transmettre {donnees.compteurs.chez_rh} calendrier{donnees.compteurs.chez_rh > 1 ? "s" : ""} · suite : {donnees.apres_rh}
+              </button>
+            ) : null}
+            {donnees.role === "sd" && donnees.compteurs.chez_sd > 0 ? (
+              <button type="button" className={BOUTON_PRIMAIRE} disabled={transmettreFinal.isPending} onClick={() => transmettreFinal.mutate()}>
+                Valider {donnees.compteurs.chez_sd} calendrier{donnees.compteurs.chez_sd > 1 ? "s" : ""} et les transmettre au {donnees.valideur_final}
+              </button>
+            ) : null}
+            {donnees.role === "final" && donnees.compteurs.chez_final > 0 ? (
+              <button type="button" className={BOUTON_PRIMAIRE} disabled={publier.isPending} onClick={() => publier.mutate()}>
+                Arrêter {donnees.compteurs.chez_final} calendrier{donnees.compteurs.chez_final > 1 ? "s" : ""}
+              </button>
+            ) : null}
+          </div>
+        )}
       </div>
-      {campagne && campagne.statut !== "publiee" ? (
-        <div className="space-y-2">
-          <p className="font-label-md text-label-md text-on-surface">Délai de la campagne · {libelle(campagne.delai)}</p>
-          <Echeances limites={campagne.limites} phase={campagne.phase} />
-        </div>
-      ) : null}
-      {campagne?.communique && campagne.statut !== "publiee" ? <p className="font-body-sm text-body-sm text-on-surface">{campagne.communique}</p> : null}
-      {(deposer.isError || fixer.isError || lancer.isError || soumettre.isError || transmettre.isError || renvoyer.isError || demander.isError) ? (
-        <p className="text-error font-body-sm text-body-sm" role="alert">{message(deposer.error || fixer.error || lancer.error || soumettre.error || transmettre.error || renvoyer.error || demander.error)}</p>
-      ) : null}
+      {erreur ? <p className="text-error font-body-sm text-body-sm" role="alert">{message(erreur)}</p> : null}
 
-      {campagne?.formulaire ? (
+      {/* Le formulaire personnel est dans le profil de l'agent ; les écrans de gestion n'affichent que l'équipe. */}
+      {donnees.formulaire && personnel ? (
         <div className="space-y-3">
           {/* Plié par défaut : le calendrier est grand, on ne l'ouvre que pour choisir ses dates. */}
           <details className="group rounded-xl border border-hairline p-3">
             <summary className="flex cursor-pointer flex-wrap items-center gap-2 font-label-lg text-label-lg font-bold text-on-surface">
               <Icone nom="expand_more" className="text-xl transition-transform group-open:rotate-180" />
-              Calendrier de la campagne {campagne.exercice} · choisir mes dates
+              Mon calendrier {annee} · {moi ? "modifier mes dates" : "choisir mes dates"}
               <span className="font-body-sm text-body-sm font-normal text-on-surface-variant">{resumePeriodes(periodes) || "Aucune période choisie"}</span>
             </summary>
             <div className="mt-3 space-y-3">
-              <p className="font-label-md text-label-md text-on-surface">Choisissez le premier jour, puis le dernier. Vous pouvez prendre vos congés en deux temps.</p>
-              <CalendrierAnnuel annee={campagne.exercice} valeur={periodes} onChange={setPeriodes} droit={donnees.droit_moi} collegues={donnees.collegues} />
+              <CalendrierAnnuel annee={annee} valeur={periodes} onChange={setPeriodes} droit={donnees.droit_moi} collegues={donnees.collegues} />
             </div>
           </details>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {/* L'infobulle est portée par l'enveloppe : un bouton désactivé ne reçoit pas le survol. */}
             <span title={raisonValidation} className={raisonValidation ? "cursor-not-allowed" : undefined}>
-              <button type="button" className={BOUTON_PRIMAIRE} disabled={Boolean(raisonValidation)} aria-describedby={raisonValidation ? "raison-validation" : undefined} onClick={() => deposer.mutate()}>Valider mes congés</button>
+              <button type="button" className={BOUTON_PRIMAIRE} disabled={Boolean(raisonValidation)} aria-describedby={raisonValidation ? "raison-validation" : undefined} onClick={() => deposer.mutate()}>Planifier mes congés</button>
             </span>
             {raisonValidation ? <span id="raison-validation" className="sr-only">{raisonValidation}</span> : null}
           </div>
         </div>
       ) : null}
 
-      {personnel && campagne && !campagne.formulaire && donnees.collegues.length > 0 ? (
+      {personnel && !donnees.formulaire && donnees.collegues.length > 0 ? (
         <details open className="rounded-xl border border-hairline p-3">
           <summary className="cursor-pointer font-label-lg text-label-lg font-bold text-on-surface">Calendrier de ma structure</summary>
           <div className="mt-3">
-            <CalendrierAnnuel
-              annee={campagne.exercice}
-              valeur={moi ? { debut: moi.debut, fin: moi.fin, debut2: moi.debut2 ?? "", fin2: moi.fin2 ?? "" } : PERIODES_VIDES}
-              onChange={() => undefined}
-              lecture
-              collegues={donnees.collegues}
-            />
+            <CalendrierAnnuel annee={annee} valeur={moi ? gabarit(moi) : PERIODES_VIDES} onChange={() => undefined} lecture collegues={donnees.collegues} />
           </div>
         </details>
       ) : null}
 
-      {personnel ? (
-        moi ? (
-          <div className="rounded-lg bg-surface-container-low p-4 font-body-sm text-body-sm text-on-surface">
-            <span className="font-label-md text-label-md font-bold">Vos congés {campagne?.exercice}</span> : {resumePeriodes({ debut: moi.debut, fin: moi.fin, debut2: moi.debut2 ?? "", fin2: moi.fin2 ?? "" })} · {moi.palier_libelle}{moi.chez ? ` (chez ${moi.chez})` : ""}.
-          </div>
-        ) : campagne && !campagne.formulaire ? (
-          <p className="rounded-lg bg-surface-container-low p-4 font-body-sm text-body-sm text-on-surface-variant">
-            Vous n'avez pas indiqué vos dates : la date limite des agents est passée, votre responsable les fixera.
-          </p>
-        ) : null
+      {moi && personnel ? (
+        <div className="rounded-lg bg-surface-container-low p-4 font-body-sm text-body-sm text-on-surface">
+          <span className="font-label-md text-label-md font-bold">Vos congés {annee}</span> : {resumePeriodes(gabarit(moi))} · {moi.palier_libelle}{moi.chez ? ` (chez ${moi.chez})` : ""}.
+          {moi.palier === "publie" ? " Pour les changer, demandez une modification motivée." : moi.palier === "hierarchie" ? " Votre responsable ne les a pas encore validés : vous pouvez les modifier." : ""}
+          <ol className="mt-3 space-y-1.5" aria-label="Étapes de validation de votre planification">
+            {moi.etapes.map((etape) => (
+              <li key={etape.libelle} className="flex items-center gap-2">
+                <Icone
+                  nom={etape.etat === "fait" ? "check_circle" : etape.etat === "en_cours" ? "pending" : "radio_button_unchecked"}
+                  className={`text-lg ${etape.etat === "fait" ? "text-primary" : etape.etat === "en_cours" ? "text-attention" : "text-on-surface-variant"}`}
+                />
+                <span className={etape.etat === "attente" ? "text-on-surface-variant" : "font-semibold text-on-surface"}>{etape.libelle}</span>
+                {etape.etat === "en_cours" ? <span className="text-on-surface-variant">· en ce moment{etape.chez ? ` chez ${etape.chez}` : ""}</span> : null}
+              </li>
+            ))}
+          </ol>
+        </div>
       ) : null}
 
-      {!personnel && campagne && campagne.sans_dates.length > 0 ? (
+      {gestion && donnees.role === "chef" && donnees.chevauchements.length > 0 ? (
+        <Chevauchements titre="Chevauchements dans votre équipe" liste={donnees.chevauchements} />
+      ) : null}
+
+      {gestion && donnees.role === "chef" && donnees.compteurs.chez_moi > 0 ? (
+        <div className="rounded-lg border border-hairline p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-2">
+            <p className="font-label-lg text-label-lg text-on-surface">{donnees.compteurs.chez_moi} calendrier{donnees.compteurs.chez_moi > 1 ? "s" : ""} de votre équipe attendent votre validation</p>
+            {donnees.chevauchements.length > 0 ? (
+              <label className="flex items-center gap-2 font-label-md text-label-md text-on-surface">
+                <input type="checkbox" checked={chevauchementsVus} onChange={(event) => setChevauchementsVus(event.target.checked)} />
+                J'ai examiné les chevauchements et je les accepte
+              </label>
+            ) : null}
+          </div>
+          <button type="button" className={BOUTON_PRIMAIRE} disabled={validerEquipe.isPending || (donnees.chevauchements.length > 0 && !chevauchementsVus)} onClick={() => validerEquipe.mutate()}>
+            Valider l'année pour mon équipe
+          </button>
+        </div>
+      ) : null}
+
+      {gestion && donnees.sans_dates.length > 0 ? (
         <div className="space-y-3">
-          <h3 className="font-label-lg text-label-lg text-on-surface">Agents sans dates</h3>
+          <h3 className="font-label-lg text-label-lg text-on-surface">Collaborateurs sans calendrier</h3>
           <ul className="flex flex-wrap gap-2">
-            {campagne.sans_dates.map((agent) => (
+            {donnees.sans_dates.map((agent) => (
               <li key={agent.matricule}>
                 <button type="button" className={manquant?.matricule === agent.matricule ? BOUTON_PRIMAIRE : BOUTON_SECONDAIRE} onClick={() => ouvrirManquant(agent)}>{agent.nom}</button>
               </li>
@@ -276,7 +339,7 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
           </ul>
           {manquant ? (
             <div className="space-y-3">
-              <CalendrierAnnuel annee={campagne?.exercice ?? mois.annee} valeur={periodes} onChange={setPeriodes} droit={manquant.droit} />
+              <CalendrierAnnuel annee={annee} valeur={periodes} onChange={setPeriodes} droit={manquant.droit} />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="font-body-sm text-body-sm text-on-surface-variant">{debut && fin ? `${manquant.nom} · ${resumePeriodes(periodes)}` : `Choisissez la période de ${manquant.nom}.`}</p>
                 <button type="button" className={BOUTON_PRIMAIRE} disabled={!debut || !fin || (Boolean(manquant.droit) && totalJours(periodes) !== manquant.droit) || fixer.isPending} onClick={() => fixer.mutate()}>Fixer ces congés</button>
@@ -286,7 +349,9 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
         </div>
       ) : null}
 
-      {!personnel && plans.length > 0 ? (
+      {gestion && donnees.centralise ? <SituationCentralisee centralise={donnees.centralise} etapeSd={donnees.etape_sd} /> : null}
+
+      {gestion && plans.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-label-lg text-label-lg text-on-surface">Calendrier {MOIS[mois.mois]} {mois.annee}</h3>
@@ -327,11 +392,11 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="font-label-lg text-label-lg text-on-surface">{choix.nom}</p>
-              <p className="font-body-sm text-body-sm text-on-surface-variant">{choix.fonction} · {choix.palier_libelle}{choix.chez ? ` · ${choix.chez}` : ""}{choix.origine === "chef" ? ` · ${choix.origine_libelle}` : ""}{choix.echeance && choix.traitable ? ` · avant le ${libelle(choix.echeance)}` : ""}</p>
+              <p className="font-body-sm text-body-sm text-on-surface-variant">{choix.fonction} · {choix.palier_libelle}{choix.chez ? ` · ${choix.chez}` : ""}{choix.origine === "chef" ? ` · ${choix.origine_libelle}` : ""}</p>
             </div>
             <button type="button" className={BOUTON_SECONDAIRE} onClick={() => setChoix(null)}>Fermer</button>
           </div>
-          <CalendrierAnnuel annee={campagne?.exercice ?? mois.annee} valeur={periodes} onChange={setPeriodes} droit={choix.droit} lecture={!(choix.traitable || choix.palier === "publie")} />
+          <CalendrierAnnuel annee={annee} valeur={periodes} onChange={setPeriodes} droit={choix.droit} lecture={!(choix.traitable || choix.palier === "publie")} />
           {choix.mouvements.length > 0 ? (
             <ul className="space-y-1">
               {choix.mouvements.map((item) => (
@@ -349,9 +414,9 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
             </label>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {choix.traitable && choix.palier === "hierarchie" ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => transmettre.mutate(choix)}>Transmettre au niveau suivant</button> : null}
-            {choix.traitable && (choix.palier === "rh" || choix.palier === "drh") ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => transmettre.mutate(choix)}>Enregistrer la modification</button> : null}
-            {choix.traitable && choix.palier === "drh" ? <button type="button" className={BOUTON_SECONDAIRE} onClick={() => renvoyer.mutate(choix)}>Renvoyer à l'équipe RH</button> : null}
+            {choix.traitable && choix.palier === "hierarchie" ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => transmettre.mutate(choix)}>Valider et transmettre ce calendrier</button> : null}
+            {choix.traitable && (choix.palier === "rh" || choix.palier === "sd" || choix.palier === "drh") ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => transmettre.mutate(choix)}>Enregistrer la modification</button> : null}
+            {choix.traitable && (choix.palier === "sd" || choix.palier === "drh") ? <button type="button" className={BOUTON_SECONDAIRE} onClick={() => renvoyer.mutate(choix)}>Renvoyer à l'équipe RH</button> : null}
             {choix.palier === "publie" && (choix.moi || donnees.role === "rh") ? <button type="button" className={BOUTON_SECONDAIRE} onClick={() => setReprise(true)}>Demander une modification</button> : null}
           </div>
         </div>
@@ -364,9 +429,9 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
               <p className="font-body-sm text-body-sm text-on-surface">{item.agent} demande {resumePeriodes({ debut: item.debut, fin: item.fin, debut2: item.debut2 ?? "", fin2: item.fin2 ?? "" })}. {item.motif}</p>
               {item.traitable ? (
                 <span className="flex gap-2">
-                  <button type="button" className={BOUTON_SECONDAIRE} onClick={() => suivre.mutate({ id: item.id, sens: "transmettre" })}>Transmettre</button>
-                  {donnees.role === "drh" ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => suivre.mutate({ id: item.id, sens: "accepter" })}>Accepter</button> : null}
-                  {donnees.role === "drh" ? <button type="button" className={BOUTON_SECONDAIRE} onClick={() => suivre.mutate({ id: item.id, sens: "refuser" })}>Refuser</button> : null}
+                  {item.palier !== "drh" ? <button type="button" className={BOUTON_SECONDAIRE} onClick={() => suivre.mutate({ id: item.id, sens: "transmettre" })}>Transmettre</button> : null}
+                  {item.palier === "drh" ? <button type="button" className={BOUTON_PRIMAIRE} onClick={() => suivre.mutate({ id: item.id, sens: "accepter" })}>Accepter</button> : null}
+                  {item.palier === "drh" ? <button type="button" className={BOUTON_SECONDAIRE} onClick={() => suivre.mutate({ id: item.id, sens: "refuser" })}>Refuser</button> : null}
                 </span>
               ) : null}
             </li>
@@ -374,21 +439,8 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
         </ul>
       ) : null}
 
-      {ouvrir ? (
-        <Modale titre="Lancer la campagne des congés" sousTitre="L'équipe RH fixe le délai de la campagne, puis l'échéance de chaque niveau à l'intérieur de ce délai. Le communiqué part dès l'accord du DRH." icone="calendar_month" taille="lg" onClose={() => setOuvrir(false)} onSubmit={() => lancer.mutate()} enCours={lancer.isPending} erreur={lancer.isError ? message(lancer.error) : undefined} libelleValider="Lancer">
-          <label className="flex flex-col gap-1 font-label-md text-label-md">Délai de la campagne<input className={CHAMP} type="date" required value={texte.delai} onChange={(event) => setTexte({ ...texte, delai: event.target.value })} /></label>
-          <p className="mt-3 font-label-md text-label-md text-on-surface">Échéances par niveau</p>
-          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 font-label-md text-label-md">Agents<input className={CHAMP} type="date" required max={texte.delai} value={texte.limite_agents} onChange={(event) => setTexte({ ...texte, limite_agents: event.target.value })} /></label>
-            <label className="flex flex-col gap-1 font-label-md text-label-md">Responsables<input className={CHAMP} type="date" required min={texte.limite_agents} max={texte.delai} value={texte.limite_hierarchie} onChange={(event) => setTexte({ ...texte, limite_hierarchie: event.target.value })} /></label>
-            <label className="flex flex-col gap-1 font-label-md text-label-md">Équipe RH<input className={CHAMP} type="date" required min={texte.limite_hierarchie} max={texte.delai} value={texte.limite_rh} onChange={(event) => setTexte({ ...texte, limite_rh: event.target.value })} /></label>
-            <label className="flex flex-col gap-1 font-label-md text-label-md">DRH<input className={CHAMP} type="date" required min={texte.limite_rh} max={texte.delai} value={texte.limite_drh} onChange={(event) => setTexte({ ...texte, limite_drh: event.target.value })} /></label>
-          </div>
-          <label className="mt-3 flex flex-col gap-1 font-label-md text-label-md">Communiqué<textarea className={`${CHAMP} h-28 py-2`} required value={texte.communique} onChange={(event) => setTexte({ ...texte, communique: event.target.value })} /></label>
-        </Modale>
-      ) : null}
       {reprise && choix ? (
-        <Modale titre="Demander une modification" sousTitre="La demande remonte votre hiérarchie jusqu'au DRH." icone="edit_calendar" onClose={() => setReprise(false)} onSubmit={() => demander.mutate(choix)} enCours={demander.isPending} erreur={demander.isError ? message(demander.error) : undefined} libelleValider="Transmettre">
+        <Modale titre="Demander une modification" sousTitre="La demande remonte votre hiérarchie jusqu'à la validation finale." icone="edit_calendar" onClose={() => setReprise(false)} onSubmit={() => demander.mutate(choix)} enCours={demander.isPending} erreur={demander.isError ? message(demander.error) : undefined} libelleValider="Transmettre">
           <p className="font-body-sm text-body-sm text-on-surface-variant">{resumePeriodes(periodes) || "Aucune période choisie"}. Choisissez les jours sur le calendrier avant d'ouvrir cette fenêtre, ou indiquez le motif.</p>
           <label className="mt-3 flex flex-col gap-1 font-label-md text-label-md">Motif<textarea className={`${CHAMP} h-24 py-2`} required value={motif} onChange={(event) => setMotif(event.target.value)} /></label>
         </Modale>
@@ -399,28 +451,76 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
 
 const CHAMP = "h-10 w-full px-3 rounded border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface";
 
-function phrase(campagne: Campagne): string {
-  const dateDe = (niveau: string) => {
-    const trouvee = campagne.limites.find((item) => item.niveau === niveau);
-    return trouvee ? libelle(trouvee.date) : "";
-  };
-  if (campagne.phase === "accord") return "En attente de l'accord du DRH. Le calendrier s'ouvrira ensuite pour les agents.";
-  if (campagne.phase === "agents") return `Les agents choisissent leurs dates jusqu'au ${dateDe("agents")}. Les responsables centraliseront ensuite, jusqu'au ${dateDe("hierarchie")}.`;
-  if (campagne.phase === "hierarchie") return `Les responsables visent les dates, ou fixent celles qui manquent, jusqu'au ${dateDe("hierarchie")}. Chaque niveau suivant dispose ensuite de son propre délai.`;
-  if (campagne.phase === "rh") return `L'équipe RH rassemble l'ensemble jusqu'au ${dateDe("rh")}, puis le soumet au DRH.`;
-  if (campagne.phase === "drh") return `Le DRH vise l'ensemble jusqu'au ${dateDe("drh")}, puis publie l'arrêté.`;
-  return campagne.statut_libelle;
+function Chevauchements({ titre, liste }: { titre: string; liste: Chevauchement[] }) {
+  return (
+    <div className="rounded-lg border border-error/40 bg-error-container/30 p-4 space-y-2" role="status">
+      <h3 className="font-label-lg text-label-lg text-on-surface">{titre}</h3>
+      <ul className="space-y-1">
+        {liste.map((item) => (
+          <li key={`${item.debut}-${item.agents.map((agent) => agent.matricule).join("-")}`} className="font-body-sm text-body-sm text-on-surface">
+            {item.agents.map((agent) => agent.nom).join(" et ")} · du {dateCourte(item.debut)} au {dateCourte(item.fin)} ({item.jours} j)
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
-function Echeances({ limites, phase }: { limites: Limite[]; phase: string }) {
+/** Situation centralisée : pour chaque structure, où en sont les calendriers et où ils se chevauchent. */
+function SituationCentralisee({ centralise, etapeSd }: { centralise: Centralise; etapeSd: boolean }) {
+  const donnees_sd = etapeSd;
   return (
-    <ol className="flex flex-wrap gap-2">
-      {limites.map((item) => (
-        <li key={item.niveau} className={`rounded-full px-3 py-1 font-label-sm text-label-sm ${item.niveau === phase ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface"}`}>
-          {item.libelle} · {libelle(item.date)}
-        </li>
-      ))}
-    </ol>
+    <div className="space-y-3">
+      <h3 className="font-label-lg text-label-lg text-on-surface">Situation centralisée des congés</h3>
+      <p className="font-body-sm text-body-sm text-on-surface-variant">
+        {centralise.deposes} calendrier{centralise.deposes > 1 ? "s" : ""} déposé{centralise.deposes > 1 ? "s" : ""} sur {centralise.participants} agents · {centralise.sans_calendrier} sans calendrier.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left font-body-sm text-body-sm">
+          <thead>
+            <tr className="text-on-surface-variant font-label-sm text-label-sm">
+              <th className="px-2 py-1">Structure</th>
+              <th className="px-2 py-1">Calendriers</th>
+              <th className="px-2 py-1">Chez l'agent</th>
+              <th className="px-2 py-1">Chez le responsable</th>
+              <th className="px-2 py-1">Équipe RH</th>
+              {donnees_sd ? <th className="px-2 py-1">Sous-directeur</th> : null}
+              <th className="px-2 py-1">Validation finale</th>
+              <th className="px-2 py-1">Arrêtés</th>
+              <th className="px-2 py-1">Chevauchements</th>
+            </tr>
+          </thead>
+          <tbody>
+            {centralise.structures.map((ligne) => (
+              <tr key={ligne.structure} className="border-t border-hairline align-top">
+                <td className="px-2 py-1 text-on-surface">{ligne.structure}</td>
+                <td className="px-2 py-1">{ligne.plans}</td>
+                <td className="px-2 py-1">{ligne.par_palier.agent ?? 0}</td>
+                <td className="px-2 py-1">{ligne.par_palier.hierarchie ?? 0}</td>
+                <td className="px-2 py-1">{ligne.par_palier.rh ?? 0}</td>
+                {donnees_sd ? <td className="px-2 py-1">{ligne.par_palier.sd ?? 0}</td> : null}
+                <td className="px-2 py-1">{ligne.par_palier.drh ?? 0}</td>
+                <td className="px-2 py-1">{ligne.par_palier.publie ?? 0}</td>
+                <td className="px-2 py-1">
+                  {ligne.chevauchements.length === 0 ? "Aucun" : (
+                    <details>
+                      <summary className="cursor-pointer text-error">{ligne.chevauchements.length}</summary>
+                      <ul className="mt-1 space-y-0.5">
+                        {ligne.chevauchements.map((item) => (
+                          <li key={`${item.debut}-${item.agents.map((agent) => agent.matricule).join("-")}`}>
+                            {item.agents.map((agent) => agent.nom).join(" et ")} · {dateCourte(item.debut)} – {dateCourte(item.fin)}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

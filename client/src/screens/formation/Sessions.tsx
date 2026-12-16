@@ -483,9 +483,6 @@ function GestionParticipants({ data, session, onClose }: { data: TableauFormatio
           <Pagination page={pageCandidatures.page} pages={pageCandidatures.pages} total={pageCandidatures.total} aller={pageCandidatures.aller} libelle="candidature" />
         </div>
       )}
-      {session.etat !== "terminee" && session.retenues > 0 && !session.emargement_complet ? (
-        <p className="mt-4 font-label-sm text-label-sm text-on-surface-variant">La clôture exige la présence (oui ou non) de chaque participant retenu.</p>
-      ) : null}
       {refus ? <RefusCandidature candidature={refus} onClose={() => setRefus(null)} /> : null}
       {ajout ? <AjoutAgents session={session} dejaInscrits={new Set(candidatures.filter((c) => c.etat !== "refusee").map((c) => c.agent.matricule))} onClose={() => setAjout(false)} /> : null}
     </Modale>

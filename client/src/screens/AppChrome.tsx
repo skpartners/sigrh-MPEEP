@@ -15,9 +15,10 @@ import { CommunicationBouton } from "./CommunicationBouton";
 import { MessagerieBouton } from "./Messagerie";
 import { NotificationBell } from "./NotificationBell";
 import { IndicateurConnexion } from "../hors-ligne/IndicateurConnexion";
+import { PageIndisponible } from "../hors-ligne/PageIndisponible";
 import { Icone } from "../ui/Icone";
 import { IndicateurTaches } from "../ui/IndicateurTaches";
-import { destinationModule, lienActif, libellePage, menuAutorise, menuCourant, moduleAutorise, NAV, pageHorsHabilitation, repliHabilitation, sousMenus, type LienNav } from "./navigation";
+import { destinationModule, lienActif, libellePage, menuAutorise, menuCourant, moduleAutorise, NAV, pageHorsHabilitation, repliHabilitation, SOUS_RUBRIQUES_A_VENIR, sousMenus, type LienNav } from "./navigation";
 import { MarqueSigrh } from "../ui/MarqueSigrh";
 
 // Même palier que lg: de Tailwind (63,5 rem, voir @theme dans app.css) : il suit la taille de police du navigateur, et le zoom
@@ -69,6 +70,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   const [pointe, setPointe] = useState(false);
   const [focusDedans, setFocusDedans] = useState(false);
   const [large, setLarge] = useState(ecranLarge);
+  /** Sous-rubriques du menu en accordéon : celle de la page ouverte l'est par défaut ; un clic bascule les autres. */
+  const [bascules, setBascules] = useState<Record<string, boolean>>({});
   const { pathname, hash } = useLocation();
   const feedback = useFeedback();
   const intervalle = useIntervalle(4_000);
@@ -91,6 +94,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   const aGroupes = tousLesEnfants.some((enfant) => enfant.groupe);
   const groupeCourant = tousLesEnfants.find((enfant) => lienActif(enfant.to, enfant.end, pathname, hash))?.groupe;
   const enfants = aGroupes ? tousLesEnfants.filter((enfant) => !enfant.groupe || enfant.groupe === groupeCourant) : tousLesEnfants;
+  const sousGroupeCourant = enfants.find((enfant) => lienActif(enfant.to, enfant.end, pathname, hash))?.sousGroupe;
+  const sousGroupeOuvert = (nom: string) => bascules[nom] ?? nom === sousGroupeCourant;
   const repli = repliHabilitation(pathname, hash, me.data?.acces);
   const avecSidebar = enfants.length > 0 && !sansSidebar && !(aGroupes && !groupeCourant);
   const deplie = pointe || focusDedans;
@@ -227,11 +232,43 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                   <span className={reduit ? "sr-only" : "leading-snug"}>{enfant.libelle}</span>
                 </>
               );
-              const titre = intertitre ? (
+              const sousTitre = enfant.sousGroupe && (intertitre || enfant.sousGroupe !== enfants[rang - 1]?.sousGroupe) ? enfant.sousGroupe : null;
+              const replie = Boolean(enfant.sousGroupe) && !reduit && !sousGroupeOuvert(enfant.sousGroupe as string);
+              const avenir = sousTitre ? SOUS_RUBRIQUES_A_VENIR[sousTitre] ?? [] : [];
+              const titre = intertitre || sousTitre ? (<>
+                {intertitre ? (
                 reduit
                   ? <hr key={`groupe-${enfant.to}`} className="my-2 border-white/15" aria-hidden="true" />
                   : <p key={`groupe-${enfant.to}`} className="px-3 pt-4 pb-1 font-label-sm text-label-sm text-on-primary uppercase tracking-wider font-bold">{intertitre}</p>
-              ) : null;
+                ) : null}
+                {!reduit ? avenir.map((nom) => (
+                  <Fragment key={`avenir-${nom}`}>
+                    <button
+                      type="button"
+                      aria-expanded={sousGroupeOuvert(nom)}
+                      onClick={() => setBascules((actuel) => ({ ...actuel, [nom]: !sousGroupeOuvert(nom) }))}
+                      className="flex w-full items-center justify-between rounded px-3 pt-3 pb-1 text-left font-label-sm text-label-sm text-on-primary/80 uppercase tracking-wide font-semibold hover:text-on-primary"
+                    >
+                      {nom}
+                      <Icone nom={sousGroupeOuvert(nom) ? "expand_less" : "expand_more"} className="text-base" />
+                    </button>
+                    {sousGroupeOuvert(nom) ? <p className="px-3 py-1.5 font-label-sm text-label-sm text-on-primary/70">Bientôt disponible</p> : null}
+                  </Fragment>
+                )) : null}
+                {sousTitre && !reduit ? (
+                  <button
+                    key={`sous-${enfant.to}`}
+                    type="button"
+                    aria-expanded={sousGroupeOuvert(sousTitre)}
+                    onClick={() => setBascules((actuel) => ({ ...actuel, [sousTitre]: !sousGroupeOuvert(sousTitre) }))}
+                    className="flex w-full items-center justify-between rounded px-3 pt-3 pb-1 text-left font-label-sm text-label-sm text-on-primary/80 uppercase tracking-wide font-semibold hover:text-on-primary"
+                  >
+                    {sousTitre}
+                    <Icone nom={sousGroupeOuvert(sousTitre) ? "expand_less" : "expand_more"} className="text-base" />
+                  </button>
+                ) : null}
+              </>) : null;
+              if (replie) return titre ? <Fragment key={enfant.to}>{titre}</Fragment> : null;
               if (!autorise) {
                 return (
                   <Fragment key={enfant.to}>
@@ -263,6 +300,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
               <OngletsModules courant={courant} acces={me.data?.acces} />
             ) : null}
             {pathname !== "/app" ? <HeroBanniere courant={courant} user={me.data} pathname={pathname} hash={hash} actions={actions} /> : null}
+            <PageIndisponible />
             {me.isPending ? null : repli ? <Navigate to={repli} replace /> : children}
           </PageMotion>
         </main>
@@ -412,7 +450,9 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
   const navigate = useNavigate();
   const feedback = useFeedback();
   // Uniquement dans ce menu, et uniquement pour une secrétaire rattachée à une structure.
-  const secretariat = Boolean(user?.secretariat) && !user?.administrateur;
+  const secretariat = Boolean(user?.secretariat) && !user?.administrateur && menuAutorise(user?.acces, { module: "Carrières & Actes", fonction: "Secrétariat" });
+  // Le service courrier a son propre espace, ouvert par la rubrique « Courrier » de la matrice et par elle seule.
+  const courrier = Boolean(user?.acces) && !user?.administrateur && menuAutorise(user?.acces, { module: "Carrières & Actes", fonction: "Courrier" });
 
   useEffect(() => {
     if (!open) return;
@@ -521,6 +561,17 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
             >
               <Icone nom="assignment_ind" className="text-lg leading-none text-primary shrink-0" />
               Secrétariat
+            </Link>
+          ) : null}
+          {courrier ? (
+            <Link
+              role="menuitem"
+              to="/app/courrier"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded text-left font-label-lg text-label-lg text-on-surface hover:bg-surface-container-high border-b border-hairline mb-1"
+              onClick={() => setOpen(false)}
+            >
+              <Icone nom="local_post_office" className="text-lg leading-none text-primary shrink-0" />
+              Service courrier
             </Link>
           ) : null}
           <button

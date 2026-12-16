@@ -158,7 +158,6 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
           <Icone nom="campaign" className="text-primary text-xl shrink-0" />
           <div className="min-w-0">
             <h2 id="titre-evenements" className="font-headline-sm text-headline-sm font-bold text-on-surface">Événements, communiqués et notifications</h2>
-            <p className="font-body-sm text-body-sm text-on-surface-variant">Événements et communiqués rédigés par l'équipe de communication de la DRH, et vos notifications.</p>
           </div>
         </div>
         {vue === "notifications" ? (

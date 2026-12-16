@@ -19,3 +19,9 @@ def hachage_rapide(settings):
     """seed_demo crée neuf comptes à chaque test : un hachage rapide, réservé aux tests, évite une minute d'attente."""
     settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     settings.CONNEXION_OUVERTE = True
+
+
+@pytest.fixture(autouse=True)
+def fichiers_jetables(settings, tmp_path_factory):
+    """Aucun test n'écrit dans api/media, qui contient les vrais fichiers déposés (dont, sinon, le virus d'essai EICAR)."""
+    settings.MEDIA_ROOT = tmp_path_factory.mktemp("media")

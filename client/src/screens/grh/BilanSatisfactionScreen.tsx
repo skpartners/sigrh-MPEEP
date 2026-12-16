@@ -35,7 +35,7 @@ export function BilanSatisfactionScreen() {
   const page = usePagination(lignes, terme);
   return (
     <PageGrh
-      rubrique="Programmation des effectifs"
+      rubrique="Recrutement"
       titre="Bilan de satisfaction des besoins"
       resume={b?.campagne ? `Appel ${b.campagne.exercice} (${LIBELLE_ETAT(b.campagne)}) : ce qui a été demandé, retenu en Conférence interne, retenu au Catalogue des mesures nouvelles, puis effectivement affecté, emploi par emploi.` : "Aucun appel n'a encore été lancé : le bilan se construit à partir des besoins collectés."}
       chargement={bilan.isLoading}
@@ -76,7 +76,6 @@ export function BilanSatisfactionScreen() {
                 <span>Fonctionnaires : {nombre(b.totaux.demande.fonctionnaires)} demandés → {nombre(b.totaux.conference.fonctionnaires)} en Conférence interne → {nombre(b.totaux.catalogue.fonctionnaires)} au Catalogue → {nombre(b.totaux.dote.fonctionnaires)} affectés</span>
               </div>
             ) : null}
-            <p className="mt-3 font-body-sm text-on-surface-variant">Un écart négatif signale des agents retenus au Catalogue qui n'ont pas encore été affectés. L'affecté compte les affectations enregistrées dans la dotation depuis l'ouverture de l'appel ; les mises à disposition, redéploiements et réaffectations ne sont pas comptés, ils ne répondent pas aux besoins exprimés.</p>
           </Section>
         </>
       ) : null}

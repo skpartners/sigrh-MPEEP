@@ -481,12 +481,11 @@ def programmation(request, etape: str):
     lignes.sort(key=lambda ligne: (-ligne["volume"], ligne["emploi"]["libelle"]))
     examinees = [ligne for ligne in lignes if ligne[etape]]
     maintenues = [ligne for ligne in examinees if ligne[etape]["decision"] == ValidationBesoin.Decision.MAINTENU]
-    collecte_close = campagne is not None and not campagne.ouverte
     return Response({
         "etape": etape,
         "libelle": ETAPES[etape],
         "campagne": _ligne_campagne(campagne),
-        "ouverte": collecte_close if etape == ValidationBesoin.Etape.CONFERENCE else True,
+        "ouverte": True,
         "peut_decider": _est_pilote(request.user),
         "lignes": lignes,
         "totaux": {
@@ -528,8 +527,6 @@ def _valider(request, etape: str):
     observations = " ".join(str(request.data.get("observations") or "").split())[:240]
 
     if etape == ValidationBesoin.Etape.CONFERENCE:
-        if campagne.ouverte:
-            return Response({"detail": "La Conférence interne examine les besoins une fois l'appel clôturé."}, status=409)
         base = demande["fonctionnaires"]
     else:
         conference = ValidationBesoin.objects.filter(campagne=campagne, emploi=emploi, etape=ValidationBesoin.Etape.CONFERENCE).first()

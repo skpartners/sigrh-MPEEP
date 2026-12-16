@@ -63,7 +63,6 @@ export function ConfigurerCircuits() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 id={titreId} className="font-headline-md text-headline-md text-on-surface">Configurer un circuit</h2>
-          <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">Ce qui n'est attribué à aucun circuit suit le parcours par défaut ci-dessus.</p>
         </div>
         <button
           type="button"
@@ -236,7 +235,6 @@ function Editeur({
 
         <fieldset className="space-y-3">
           <legend className="font-label-md text-label-md text-on-surface font-semibold">Étapes de validation</legend>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">Le rôle choisi fixe l'instance et sa fonction.</p>
           <ol className="space-y-2">
             {edition.etapes.map((etape, index) => {
               const connu = roles.some((role) => role.role === etape.instance);

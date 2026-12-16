@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from .taches import en_arriere_plan
 from .models import (
+    EchecConnexion,
     Absence,
     Acte,
     Agent,
@@ -46,7 +47,9 @@ from .models import (
     TypeFinCarriere,
 )
 from . import resume_carrieres
+from . import consultations, mots_de_passe
 from .adhesion import adhesion_complete
+from .authentification import connexion_bloquee, jeton_expire
 from .circuits_config import enregistrer, lister
 from .hors_ligne import idempotente
 from .hors_ligne_catalogue import ACTE, CONGE, DOSSIER, FICHIER, NOTIFICATION
@@ -187,6 +190,7 @@ def _me(user, request) -> dict:
         "photo_url": agent.photo.url if agent and agent.photo else "",
         "administrateur": bool(profil.administrateur),
         "adhesion_complete": adhesion_complete(user),
+        "mot_de_passe_a_changer": profil.mot_de_passe_a_changer,
         "reference_courrier": _reference_courrier(user),
         "drh": _est_drh_utilisateur(user),
         "secretariat": peut_secretariat(user),
@@ -298,12 +302,25 @@ def login(request):
     assurer_administrateur()
     matricule = str(request.data.get("matricule") or "").strip()
     password = str(request.data.get("password") or "")
+    if connexion_bloquee(matricule, request):
+        return Response(
+            {"detail": "Trop d'essais manqués. Patientez un quart d'heure, ou voyez un administrateur."},
+            status=429,
+        )
     user = authenticate(request, username=matricule, password=password)
     if user is None or not hasattr(user, "profil"):
         return Response(
             {"detail": "Matricule ou mot de passe incorrect."},
             status=401,
         )
+    EchecConnexion.objects.filter(matricule=user.username.lower()).delete()
+    # Mot de passe d'origine ou trop faible : il devra être changé avant tout autre geste.
+    if not user.profil.mot_de_passe_a_changer and mots_de_passe.refus(password, user):
+        user.profil.mot_de_passe_a_changer = True
+        user.profil.save(update_fields=["mot_de_passe_a_changer"])
+    for ancien in Token.objects.filter(user=user):
+        if jeton_expire(ancien):
+            ancien.delete()
     token, _created = Token.objects.get_or_create(user=user)
     return Response({"token": token.key, "user": _me(user, request)})
 
@@ -329,9 +346,6 @@ def changer_mot_de_passe(request):
     Le jeton est renouvelé : la session en cours continue avec le nouveau, les autres
     appareils doivent se reconnecter.
     """
-    from django.contrib.auth.password_validation import validate_password
-    from django.core.exceptions import ValidationError
-
     user = request.user
     actuel = str(request.data.get("actuel") or "")
     nouveau = str(request.data.get("nouveau") or "")
@@ -344,12 +358,12 @@ def changer_mot_de_passe(request):
         return Response({"detail": "La confirmation ne correspond pas au nouveau mot de passe."}, status=400)
     if nouveau == actuel:
         return Response({"detail": "Le nouveau mot de passe doit être différent de l'actuel."}, status=400)
-    try:
-        validate_password(nouveau, user)
-    except ValidationError as exc:
-        return Response({"detail": " ".join(exc.messages)}, status=400)
+    motif = mots_de_passe.refus(nouveau, user)
+    if motif:
+        return Response({"detail": motif}, status=400)
     user.set_password(nouveau)
     user.save(update_fields=["password"])
+    Profil.objects.filter(user=user).update(mot_de_passe_a_changer=False)
     Token.objects.filter(user=user).delete()
     token = Token.objects.create(user=user)
     Notification.objects.create(
@@ -1400,6 +1414,7 @@ def agent_detail_view(request, matricule: str):
         if erreur:
             return Response({"detail": erreur}, status=400)
         informer_situation(agent, request.user, avant)
+    consultations.noter(request, agent.matricule, "fiche")
     return Response(_detail(agent, request.user))
 
 

@@ -96,6 +96,7 @@ export type SessionUser = {
   direction?: string;
   photo_url: string;
   administrateur?: boolean;
+  mot_de_passe_a_changer?: boolean;
   adhesion_complete?: boolean;
   acces?: { modules: Record<string, string>; fonctions: Record<string, string> };
 };

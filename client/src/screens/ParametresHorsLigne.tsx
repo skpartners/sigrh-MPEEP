@@ -110,9 +110,6 @@ export function CarteHorsLigne() {
           ))}
         </dl>
       ) : null}
-      {data && !modifiable ? (
-        <p className="mt-3 font-body-sm text-body-sm text-on-surface-variant">La modification est réservée aux comptes habilités à saisir ces paramètres.</p>
-      ) : null}
     </section>
   );
 }

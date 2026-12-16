@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import type { SessionUser } from "../../api/types";
 import { AppChrome } from "../AppChrome";
 import { ACCENTS, CarteModule } from "../HubScreen";
-import { destinationModule, domainesDuMenu, moduleAutorise, NAV } from "../navigation";
+import { destinationModule, domainesDuMenu, moduleAutorise, NAV, type LienNav } from "../navigation";
 import { PAGE } from "./ui";
 
 const RESUMES: Record<string, { icone: string; resume: string }> = {
@@ -11,21 +11,21 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
     icone: "dashboard",
     resume: "Effectifs, absences, formation, visas en attente et états de tout le personnel du ministère, avec le rapport 360.",
   },
-  "I. Gestion des carrières": {
+  "II. Gestion administrative": {
     icone: "assignment",
-    resume: "Parcours fonction Publique, discipline, congés et absences, puis le bilan de la gestion de carrière.",
+    resume: "Parcours fonction Publique, discipline, congés et absences, fins de carrière, puis le bilan de la gestion de carrière.",
   },
-  "II. Action sociale": {
+  "III. Action sociale": {
     icone: "volunteer_activism",
-    resume: "Fins de carrière (limite d'âge, décès, démission, révocation, licenciement), distinctions et aides sociales.",
+    resume: "",
   },
-  "III. Formation continue": {
-    icone: "school",
-    resume: "Élaboration du plan de formation, suivi hors et en Côte d'Ivoire, et bilan de la formation.",
+  "IV. Politiques de motivation du personnel": {
+    icone: "workspace_premium",
+    resume: "Distinctions : ordre du mérite et prix d'excellence.",
   },
-  "IV. Programmation des effectifs": {
+  "I. GPEEC": {
     icone: "groups",
-    resume: "Besoins exprimés, retenus en Conférence interne puis au Catalogue, dotation et bilan de satisfaction.",
+    resume: "Plan de formation, besoins exprimés, Conférence interne, catalogue, dotation et bilans.",
   },
   "V. Documents publics & communication": {
     icone: "campaign",
@@ -41,12 +41,26 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
   },
 };
 
+/** « II. Action sociale » n'a pas encore de contenu : sa carte est montrée, grisée, pour garder sa place dans la numérotation. */
+const ACTION_SOCIALE: LienNav = {
+  to: "/app/grh",
+  icone: "volunteer_activism",
+  libelle: "III. Action sociale",
+  resume: "",
+  acces: { module: "Carrières & Actes", fonction: "Accueil" },
+  enfants: [],
+  bientot: true,
+};
+
 /** Accueil du menu GRH : une carte par domaine, comme l'accueil général. Le sidebar ne garde que le domaine ouvert. */
 export function GrhAccueilScreen() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
   const acces = me.data?.acces;
   const grh = NAV.flatMap((section) => section.liens).find((lien) => lien.to === "/app/grh");
-  const domaines = grh ? domainesDuMenu(grh, RESUMES) : [];
+  // Le tableau de bord du personnel reste dans le menu, mais n'a plus sa carte sur l'accueil.
+  const domaines = grh ? domainesDuMenu(grh, RESUMES).filter((domaine) => domaine.libelle !== "Tableau de bord") : [];
+  const rang = domaines.findIndex((domaine) => domaine.libelle.startsWith("IV."));
+  if (domaines.length && !domaines.some((domaine) => domaine.libelle === ACTION_SOCIALE.libelle)) domaines.splice(rang < 0 ? domaines.length : rang, 0, ACTION_SOCIALE);
 
   return (
     <AppChrome>
@@ -57,7 +71,8 @@ export function GrhAccueilScreen() {
               key={domaine.libelle}
               lien={domaine}
               accent={ACCENTS[index % ACCENTS.length]}
-              autorise={moduleAutorise(acces, domaine)}
+              autorise={!domaine.bientot && moduleAutorise(acces, domaine)}
+              bientot={domaine.bientot}
               vers={destinationModule(acces, domaine)}
               acces={acces}
             />

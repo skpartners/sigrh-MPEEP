@@ -8,7 +8,7 @@ import { Modale } from "./Modale";
 const CHAMP = "w-full h-10 px-3 rounded border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-70";
 
 /** Paramètres de connexion de l'utilisateur connecté : identifiant affiché, mot de passe modifiable. */
-export function EditeurMotDePasse({ user, onClose }: { user: SessionUser | undefined; onClose: () => void }) {
+export function EditeurMotDePasse({ user, onClose, obligatoire = false }: { user: SessionUser | undefined; onClose: () => void; obligatoire?: boolean }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const [actuel, setActuel] = useState("");
@@ -41,7 +41,9 @@ export function EditeurMotDePasse({ user, onClose }: { user: SessionUser | undef
       // La session en cours continue avec le jeton renouvelé.
       remplacerToken(reponse.token);
       void client.invalidateQueries({ queryKey: ["notifications"] });
-      onClose();
+      // Imposé : la session est déclarée à jour, la garde laisse alors entrer. `onClose` servirait à se déconnecter.
+      if (obligatoire) client.setQueryData<SessionUser>(["me"], (me) => (me ? { ...me, mot_de_passe_a_changer: false } : me));
+      else onClose();
     } catch (cause) {
       setErreur(cause instanceof ApiError ? cause.message : "Le mot de passe n'a pas pu être modifié.");
     } finally {
@@ -52,8 +54,8 @@ export function EditeurMotDePasse({ user, onClose }: { user: SessionUser | undef
   const type = visible ? "text" : "password";
   return (
     <Modale
-      titre="Ma connexion"
-      sousTitre="Votre identifiant et votre mot de passe pour ouvrir le SIGRH."
+      titre={obligatoire ? "Choisissez votre mot de passe" : "Ma connexion"}
+      sousTitre={obligatoire ? "Le mot de passe actuel est provisoire ou trop simple. Remplacez-le pour entrer ; fermer vous déconnecte." : "Votre identifiant et votre mot de passe pour ouvrir le SIGRH."}
       icone="lock"
       taille="md"
       onClose={onClose}
@@ -77,7 +79,7 @@ export function EditeurMotDePasse({ user, onClose }: { user: SessionUser | undef
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block space-y-1.5">
             <span className="font-label-sm text-label-sm text-on-surface-variant">Nouveau mot de passe</span>
-            <input className={CHAMP} type={type} value={nouveau} required minLength={8} autoComplete="new-password" disabled={enCours} onChange={(event) => setNouveau(event.target.value)} />
+            <input className={CHAMP} type={type} value={nouveau} required minLength={10} autoComplete="new-password" disabled={enCours} onChange={(event) => setNouveau(event.target.value)} />
           </label>
           <label className="block space-y-1.5">
             <span className="font-label-sm text-label-sm text-on-surface-variant">Confirmation</span>
@@ -89,7 +91,7 @@ export function EditeurMotDePasse({ user, onClose }: { user: SessionUser | undef
           Afficher les mots de passe
         </label>
         <p className="rounded-lg bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
-          Au moins 8 caractères, pas uniquement des chiffres, ni un mot de passe courant ou proche de votre nom.
+          Au moins 10 caractères, avec une majuscule, une minuscule et un chiffre, sans votre matricule ni un mot de passe courant ou proche de votre nom.
           Après le changement, vos autres appareils devront se reconnecter.
         </p>
       </div>

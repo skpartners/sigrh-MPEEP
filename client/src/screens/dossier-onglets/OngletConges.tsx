@@ -73,7 +73,7 @@ function DroitsParExercice({ agent }: { agent: Dossier }) {
     <section className="bg-surface-container-lowest rounded-xl p-5 shadow-sm space-y-3" aria-labelledby="droits-exercice">
       <h2 id="droits-exercice" className="font-headline-sm text-headline-sm text-on-surface">Droits par exercice</h2>
       <p className="font-body-sm text-body-sm text-on-surface-variant">
-        Les congés (N-1) se prennent aux dates arrêtées par la campagne. Le reliquat (N-2 et plus ancien) se prend aux dates choisies par l'agent, en année courante ; le DRH peut l'annuler.
+        Les congés (N-1) se prennent aux dates arrêtées de votre calendrier annuel. Le reliquat (N-2 et plus ancien) se prend aux dates choisies par l'agent, en année courante ; le DRH peut l'annuler.
       </p>
       <ul className="divide-y divide-hairline">
         {droits.map((droit) => (
@@ -564,7 +564,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
     return { ...brouillon, interim: collegues.some((item) => item.nom === brouillon.interim) ? brouillon.interim : "" };
   });
   const [enCours, setEnCours] = useState(false);
-  // Seuls les exercices qui donnent droit à un congé sont proposés. En principe N-1, aux dates de la campagne ;
+  // Seuls les exercices qui donnent droit à un congé sont proposés. En principe N-1, aux dates du calendrier arrêté ;
   // un exercice plus ancien est un reliquat, dont l'agent choisit lui-même le départ en année N.
   const droitsOuverts = agent.conges.droits.filter((droit) => droit.restant > 0);
   const anneeCourante = new Date().getFullYear();
@@ -574,7 +574,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
   const exercicesProposes = [exerciceNormal, ...droitsOuverts.map((droit) => droit.annee).filter((annee) => annee < exerciceNormal)].sort((a, b) => b - a);
   const exerciceChoisi = exerciceDemande !== null && exercicesProposes.includes(exerciceDemande) ? exerciceDemande : exerciceNormal;
   const droitChoisi = agent.conges.droits.find((droit) => droit.annee === exerciceChoisi);
-  // Les dates du congé annuel sont celles que la campagne de planification a arrêtées : l'agent active une période.
+  // Les dates du congé annuel sont celles que le calendrier annuel a arrêtées : l'agent active une période.
   const planification = useQuery({ queryKey: ["planification-conges"], queryFn: () => api<{ plans: PlanArrete[]; collegues?: Collegue[] }>("/api/v1/conges/planification/") });
   const collegues_conges = planification.data?.collegues ?? [];
   const annuel = saisie.type === "conge-annuel" || agent.types_conges.some((type) => type.enfants.some((enfant) => enfant.code === saisie.type && /annuel/i.test(enfant.libelle)));
@@ -595,7 +595,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
     const valide = disponibles.some((item) => item.debut === saisie.debut && item.fin === saisie.fin);
     if (!valide) setSaisie((actuelle) => ({ ...actuelle, debut: disponibles[0]?.debut ?? "", fin: disponibles[0]?.fin ?? "" }));
   }, [verrouille, saisie.debut, saisie.fin, disponibles.map((item) => item.debut).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Passage au reliquat : les dates de la campagne ne s'appliquent plus, l'agent choisit les siennes.
+  // Passage au reliquat : les dates du calendrier arrêté ne s'appliquent plus, l'agent choisit les siennes.
   useEffect(() => {
     if (reliquat && arretees.some((item) => item.debut === saisie.debut && item.fin === saisie.fin)) setSaisie((actuelle) => ({ ...actuelle, debut: "", fin: "" }));
   }, [reliquat]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -729,9 +729,9 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
         </label>
         {verrouille ? (
           <fieldset className="space-y-2">
-            <legend className={LIBELLE}>Période de congé arrêtée par la campagne</legend>
+            <legend className={LIBELLE}>Période de congé arrêtée dans votre calendrier</legend>
             <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Vos dates sont déjà arrêtées par la campagne{exerciceChoisi ? ` (congé de ${exerciceChoisi})` : ""} et ne peuvent pas être modifiées.
+              Vos dates sont déjà arrêtées dans votre calendrier{exerciceChoisi ? ` (congé de ${exerciceChoisi})` : ""} et ne peuvent pas être modifiées.
               {arretees.length > 1 ? " La tranche la plus ancienne se demande d'abord." : ""}
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Période de congé">
@@ -774,7 +774,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
               </p>
             ) : annuel ? (
               <p className="rounded-lg bg-surface-container-low p-3 font-body-sm text-body-sm text-on-surface-variant">
-                Aucune période n'est encore arrêtée pour vous par la campagne de planification : indiquez vos dates.
+                Aucune période n'est encore arrêtée dans votre calendrier annuel : indiquez vos dates.
               </p>
             ) : null}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

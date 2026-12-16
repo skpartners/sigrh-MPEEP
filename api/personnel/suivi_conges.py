@@ -1,6 +1,6 @@
 """Registre de suivi des congés pour la GRH : tout ce que les agents ont déposé, avec le circuit de chaque dépôt.
 
-Deux sources : les demandes de congé de l'agent (circuit de visas) et les dates choisies à la campagne de planification
+Deux sources : les demandes de congé de l'agent (circuit de visas) et les dates de son calendrier annuel
 (agent, hiérarchie, équipe RH, DRH, arrêté).
 """
 
@@ -16,7 +16,7 @@ ETAPES_PLAN = [
     (PlanConge.Palier.AGENT, "Choix de l'agent"),
     (PlanConge.Palier.HIERARCHIE, "Avis du supérieur"),
     (PlanConge.Palier.RH, "Équipe RH"),
-    (PlanConge.Palier.DRH, "Visa du DRH"),
+    (PlanConge.Palier.DRH, "Validation finale"),
     (PlanConge.Palier.PUBLIE, "Arrêté publié"),
 ]
 
@@ -74,11 +74,15 @@ def _ligne_demande(demande: Demande, portee=None) -> dict:
 
 def _ligne_plan(plan: PlanConge, agents: dict[str, Agent]) -> dict:
     agent = agents.get(plan.agent.username)
-    ordres = [code for code, _libelle in ETAPES_PLAN]
+    # L'étape du sous-directeur du personnel n'existe que tant que le DRH n'est pas nommé : elle s'ajoute quand le plan y passe.
+    etapes = list(ETAPES_PLAN)
+    if plan.palier == PlanConge.Palier.SD:
+        etapes.insert([code for code, _libelle in etapes].index(PlanConge.Palier.DRH), (PlanConge.Palier.SD, "Sous-directeur du personnel"))
+    ordres = [code for code, _libelle in etapes]
     courant = ordres.index(plan.palier) if plan.palier in ordres else 0
     publie = plan.palier == PlanConge.Palier.PUBLIE
     visas = []
-    for rang, (code, libelle) in enumerate(ETAPES_PLAN):
+    for rang, (code, libelle) in enumerate(etapes):
         fait = publie or rang < courant
         visas.append({
             "ordre": rang + 1, "instance": libelle, "titulaire": plan.chez.get_full_name() if rang == courant and not publie and plan.chez_id else "",
@@ -88,14 +92,14 @@ def _ligne_plan(plan: PlanConge, agents: dict[str, Agent]) -> dict:
     periodes = f"du {plan.debut:%d/%m/%Y} au {plan.fin:%d/%m/%Y}" + (f" et du {plan.debut2:%d/%m/%Y} au {plan.fin2:%d/%m/%Y}" if plan.debut2 and plan.fin2 else "")
     return {
         "source": "plan",
-        "reference": f"PLAN-{plan.campagne.exercice}-{plan.id}",
+        "reference": f"PLAN-{plan.exercice}-{plan.id}",
         "agent": _agent(agent) if agent else None,
         "structure": agent.structure if agent else "",
-        "intitule": f"Congés annuels {plan.campagne.exercice} {periodes}",
+        "intitule": f"Congés annuels {plan.exercice} {periodes}",
         "debut": plan.debut.isoformat(),
         "fin": (plan.fin2 or plan.fin).isoformat(),
         "depose_le": plan.creee_le.date().isoformat() if hasattr(plan, "creee_le") and plan.creee_le else plan.debut.isoformat(),
-        "etape": dict(ETAPES_PLAN)[ETAPES_PLAN[courant][0]],
+        "etape": dict(etapes)[etapes[courant][0]],
         "responsable": plan.chez.get_full_name() if plan.chez_id else "",
         "clos": publie,
         "refuse": False,
@@ -113,7 +117,7 @@ def suivi(visibles: set[str] | None) -> list[dict]:
 
     portee = PorteeValideurs()  # les valideurs et leurs périmètres, lus une fois pour toute la liste
     lignes = [_ligne_demande(item, portee) for item in demandes[:LIMITE]]
-    plans = PlanConge.objects.select_related("agent", "campagne", "chez").order_by("-campagne__exercice", "-id")
+    plans = PlanConge.objects.select_related("agent", "chez").order_by("-exercice", "-id")
     if visibles is not None:
         plans = plans.filter(agent__username__in=visibles)
     plans = list(plans[:LIMITE])

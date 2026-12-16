@@ -552,9 +552,6 @@ export function UtilisateursScreen() {
                 </span>
               ) : null}
             </label>
-            {structureChoisie && poste !== "responsable" && !chef ? (
-              <p className="sm:col-span-2 font-body-sm text-body-sm text-on-surface-variant">Cette structure n'a pas encore de premier responsable. Le compte est créé sans supérieur hiérarchique, et lui sera rattaché dès que ce poste sera désigné.</p>
-            ) : null}
             {structureChoisie && poste === "responsable" && structureChoisie.parent && structureChoisie.niveau !== "direction-generale" && !chef && formulaire.interimaire !== structureChoisie.parent ? (
               <p className="sm:col-span-2 font-body-sm text-body-sm text-on-surface-variant">En l'absence de désignation du premier responsable de {structureChoisie.parent_nom || "la structure de rattachement"}, ce compte assure les fonctions de ce poste dans la limite des compétences de {structureChoisie.nom}, jusqu'à cette désignation. Une note de service le constate.</p>
             ) : null}

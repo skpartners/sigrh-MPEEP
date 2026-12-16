@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
-import { dateCourte, fcfa, nombre } from "../../ui/format";
+import { dateCourte, nombre } from "../../ui/format";
 import { ouvreAuClic } from "../../ui/clicLigne";
 import { useFeedback } from "../../ui/Feedback";
 import { Icone } from "../../ui/Icone";
@@ -78,18 +78,17 @@ function useSuivi() {
   return useQuery({ queryKey: ["grh-formation-suivi"], queryFn: () => api<Suivi>("/api/v1/grh/formation/suivi/") });
 }
 
-/** Suivi du plan de formation : les modules regroupés selon le lieu et la nature de la formation. */
+/** Mise en œuvre du plan de formation : les modules regroupés selon le lieu et la nature de la formation. */
 export function FormationSuiviScreen() {
   const suivi = useSuivi();
   const s = suivi.data;
   return (
     <PageGrh
       rubrique="Formation continue"
-      titre="Suivi du plan de formation"
+      titre="Mise en œuvre du plan de formation"
       resume={s ? `Exercice ${s.exercice} : exécution du plan, module par module.` : undefined}
       chargement={suivi.isLoading}
       erreur={suivi.isError ? "Le suivi n'a pas pu être chargé." : undefined}
-      actions={<Link to="/app/formation" className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-surface-container-low text-primary font-label-md text-label-md">Offre de formation</Link>}
     >
       {s ? (
         <>
@@ -440,7 +439,7 @@ function CarteMinistere({ cadre, suivi }: { cadre: Cadre; suivi: Suivi }) {
   );
 }
 
-/** Bilan de la formation continue : budget, objectif, satisfaction et couverture des besoins. */
+/** Bilan de la formation continue : objectif, satisfaction et couverture des besoins. */
 export function FormationBilanScreen() {
   const suivi = useSuivi();
   const s = suivi.data;
@@ -454,22 +453,20 @@ export function FormationBilanScreen() {
     >
       {s ? (
         <>
-          <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <Kpi icone="payments" libelle="Budget engagé" valeur={pourcent(s.bilan.execution_budget)} detail={`${fcfa(s.bilan.engage)} sur ${fcfa(s.plan.dotation)} FCFA`} />
+          <section className="grid gap-4 md:grid-cols-3">
             <Kpi icone="groups" libelle="Objectif d'agents formés" valeur={pourcent(s.bilan.realisation_objectif)} detail={`${nombre(s.bilan.formes)} formés sur ${nombre(s.plan.objectif_agents)}`} />
             <Kpi icone="rate_review" libelle="Satisfaction moyenne" valeur={s.bilan.satisfaction === null ? "—" : `${nombre(s.bilan.satisfaction, 2)} / 5`} detail="Notée à l'émargement" />
             <Kpi icone="fact_check" libelle="Besoins couverts" valeur={pourcent(s.bilan.couverture_besoins)} detail={`${nombre(s.bilan.besoins_couverts)} sur ${nombre(s.bilan.besoins)} besoins recensés`} />
           </section>
-          <Section titre="Résultats par cadre de formation" icone="table_chart">
+          <Section titre="Résultats par nature de formation" icone="table_chart">
             <div className="overflow-x-auto">
               <table className="w-full text-left font-body-sm text-body-sm">
                 <thead>
                   <tr className="border-b border-hairline text-on-surface-variant font-label-sm">
-                    <th className="py-2 pr-4 font-medium">Cadre</th>
+                    <th className="py-2 pr-4 font-medium">Nature</th>
                     <th className="py-2 pr-4 font-medium text-right">Modules</th>
                     <th className="py-2 pr-4 font-medium text-right">Terminés</th>
                     <th className="py-2 pr-4 font-medium text-right">Agents formés</th>
-                    <th className="py-2 pr-4 font-medium text-right">Engagé (FCFA)</th>
                     <th className="py-2 font-medium text-right">Satisfaction</th>
                   </tr>
                 </thead>
@@ -480,7 +477,6 @@ export function FormationBilanScreen() {
                       <td className="py-2 pr-4 text-right">{nombre(c.modules)}</td>
                       <td className="py-2 pr-4 text-right">{nombre(c.termines)}</td>
                       <td className="py-2 pr-4 text-right">{nombre(c.formes)}</td>
-                      <td className="py-2 pr-4 text-right">{fcfa(c.engage)}</td>
                       <td className="py-2 text-right">{c.satisfaction === null ? "—" : `${nombre(c.satisfaction, 2)} / 5`}</td>
                     </tr>
                   ))}

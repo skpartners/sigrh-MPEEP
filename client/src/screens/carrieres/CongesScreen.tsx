@@ -4,10 +4,10 @@ import { ApiError, api, telecharger } from "../../api/client";
 import type { AgentBrief } from "../../api/types";
 import { useFeedback } from "../../ui/Feedback";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../../ui/Modale";
-import { Skeleton } from "../../ui/Motion";
 import { AppChrome } from "../AppChrome";
-import { GestionCampagnes } from "./GestionCampagnes";
 import { QuorumMensuel, type EtatQuorum } from "./QuorumMensuel";
+import { RadarConges } from "./RadarConges";
+import { PlanificationConges } from "./PlanificationConges";
 import { SuiviConges, type ElementSuivi } from "./SuiviConges";
 import { Icone } from "../../ui/Icone";
 
@@ -30,10 +30,10 @@ type Ton = "neutre" | "attention" | "sobre";
 type Registre = {
   exercice: number;
   volume: { effectifs: number; acquis: number; consommes: number; reliquats: number; alertes_reliquat: number };
-  campagne: { exercice: number; statut: string; statut_libelle: string; delai: string } | null;
+  calendriers: { exercice: number; total: number; par_palier: Record<string, number> };
   presence: { taux: number | null; seuil: number };
   quorum: EtatQuorum;
-  /** Ce que les agents ont déposé depuis leur espace : demandes de congé et dates de la campagne, avec leur circuit. */
+  /** Ce que les agents ont déposé depuis leur espace : demandes de congé et dates de leur calendrier annuel, avec leur circuit. */
   suivi: ElementSuivi[];
   trimestres: { titre: string; departs: number; texte: string; etat: string; ton: Ton }[];
   mensuel: number[];
@@ -45,7 +45,6 @@ type Registre = {
 };
 type Action = "signer" | "rejeter" | "decaler";
 
-const MOIS_COURTS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 function nombre(valeur: number): string {
   return valeur.toLocaleString("fr-FR");
@@ -106,15 +105,15 @@ export function CongesScreen() {
             </div>
           </section>
 
-          <GestionCampagnes />
-
-          {/* Ruban de campagne */}
+          {/* Ruban du calendrier annuel */}
           <div className="p-3 bg-surface-container-lowest rounded-lg shadow-sm flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4 flex-wrap">
               <div className="flex items-center gap-2">
-                <span className={`w-2.5 h-2.5 rounded-full ${donnees?.campagne && donnees.campagne.statut !== "publiee" ? "bg-primary animate-pulse" : "bg-outline-variant"}`} />
+                <span className={`w-2.5 h-2.5 rounded-full ${donnees?.calendriers.total ? "bg-primary" : "bg-outline-variant"}`} />
                 <span className="font-label-sm text-label-sm text-on-surface font-semibold uppercase tracking-wide">
-                  {donnees?.campagne ? `Campagne ${donnees.campagne.exercice} · ${donnees.campagne.statut_libelle}` : "Aucune campagne de planification ouverte"}
+                  {donnees?.calendriers.total
+                    ? `Calendriers ${donnees.calendriers.exercice} · ${donnees.calendriers.total} déposé${donnees.calendriers.total > 1 ? "s" : ""}, ${donnees.calendriers.par_palier.publie ?? 0} arrêté${(donnees.calendriers.par_palier.publie ?? 0) > 1 ? "s" : ""}`
+                    : "Aucun calendrier de congés déposé"}
                 </span>
               </div>
               {presence != null ? (
@@ -129,11 +128,6 @@ export function CongesScreen() {
                 </>
               ) : null}
             </div>
-            {donnees?.campagne && donnees.campagne.statut !== "publiee" ? (
-              <div className="flex items-center gap-2 text-on-surface-variant font-code-num text-code-num bg-surface-container-low px-2 py-1 rounded">
-                <span>Délai : {jour(donnees.campagne.delai)}</span>
-              </div>
-            ) : null}
           </div>
 
           {/* Indicateurs calculés sur les agents */}
@@ -176,77 +170,10 @@ export function CongesScreen() {
           <QuorumMensuel quorum={donnees?.quorum} />
 
           {/* Radar annuel des congés */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-12 p-5 bg-surface-container-lowest rounded-lg shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2">
-                <div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">Radar annuel des congés & périodes critiques</h2>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {registre.isPending
-                  ? [0, 1, 2, 3].map((index) => <Skeleton key={index} className="h-28 w-full" />)
-                  : (donnees?.trimestres ?? []).map((trimestre) => (
-                      <div key={trimestre.titre} className="p-3 rounded bg-surface-container-low flex flex-col justify-between space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`font-label-md text-label-md font-bold ${trimestre.ton === "attention" ? "text-secondary" : "text-on-surface"}`}>{trimestre.titre}</span>
-                          <span className={`px-2 py-0.5 rounded font-code-num text-code-num font-semibold whitespace-nowrap ${trimestre.ton === "attention" ? "bg-secondary-fixed text-on-secondary-fixed" : "bg-primary-fixed text-on-primary-fixed"}`}>
-                            {trimestre.departs} agent{trimestre.departs > 1 ? "s" : ""}
-                          </span>
-                        </div>
-                        <p className="font-body-sm text-body-sm text-on-surface-variant">{trimestre.texte}</p>
-                        <div className={`flex items-center gap-2 pt-1 font-label-sm text-label-sm font-medium ${trimestre.ton === "attention" ? "text-secondary" : "text-primary"}`}>
-                          <Icone nom={trimestre.ton === "attention" ? "warning" : "check_circle"} className="text-sm" />
-                          <span>{trimestre.etat}</span>
-                        </div>
-                      </div>
-                    ))}
-              </div>
-              <div className="p-4 rounded bg-surface-container-lowest shadow-sm space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-on-surface">
-                  <span className="font-label-md text-label-md font-semibold">Taux de présence mensuel (%)</span>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-label-sm text-label-sm">
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-3 w-3 rounded-sm bg-primary/70" aria-hidden="true" />
-                      Conforme
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-3 w-3 rounded-sm bg-attention" aria-hidden="true" />
-                      Proche du seuil{seuil != null ? ` (${seuil} % à ${seuil + 5} %)` : ""}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-3 w-3 rounded-sm bg-error" aria-hidden="true" />
-                      Sous le seuil{seuil != null ? ` (< ${seuil} %)` : ""}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-3 w-3 rounded-sm bg-primary ring-2 ring-primary ring-offset-1" aria-hidden="true" />
-                      Mois en cours
-                    </span>
-                  </div>
-                </div>
-                <div className="w-full h-36 flex items-end gap-1 sm:gap-2 pt-4 px-1 sm:px-2">
-                  {(donnees?.mensuel ?? []).map((taux, index) => {
-                    // Trois niveaux, trois couleurs franches : le mois en cours se repère à son contour et à son libellé.
-                    const niveau = seuil == null ? "ok" : taux < seuil ? "sous" : taux < seuil + 5 ? "proche" : "ok";
-                    const couleur = niveau === "sous" ? "bg-error" : niveau === "proche" ? "bg-attention" : "bg-primary/70";
-                    const texte = niveau === "sous" ? "text-error" : niveau === "proche" ? "text-attention" : "text-on-surface-variant";
-                    const courant = index === new Date().getMonth();
-                    return (
-                      <div key={MOIS_COURTS[index]} className="flex-1 min-w-0 flex flex-col items-center gap-1 h-full justify-end">
-                        <span className={`hidden sm:inline font-code-num text-code-num ${niveau === "ok" ? (courant ? "text-primary font-bold" : "text-on-surface-variant") : `${texte} font-bold`}`}>{taux}%</span>
-                        <div
-                          className={`w-full rounded-t transition-[filter] duration-200 hover:brightness-110 ${couleur} ${courant ? "ring-2 ring-primary ring-offset-1" : ""}`}
-                          style={{ height: `${taux}%` }}
-                          title={`${MOIS_COURTS[index]} : ${taux} %${niveau === "sous" ? " (sous le seuil)" : niveau === "proche" ? " (proche du seuil)" : ""}`}
-                        />
-                        <span className={`font-label-sm text-label-sm ${courant ? "text-primary font-bold underline underline-offset-2" : niveau === "ok" ? "text-on-surface-variant" : `${texte} font-bold`}`}>{MOIS_COURTS[index]}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
+          <RadarConges chargement={registre.isPending} trimestres={donnees?.trimestres} mensuel={donnees?.mensuel} seuil={seuil} />
+
+          {/* Calendriers annuels : transmission de l'équipe RH, validation du sous-directeur et arrêt final, selon le rôle */}
+          <PlanificationConges />
 
           {/* Registre d'arbitrage */}
           <SuiviConges

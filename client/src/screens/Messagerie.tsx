@@ -930,7 +930,6 @@ function VueFil({ id, onRetour }: { id: number; onRetour: () => void }) {
           <EnregistreurVocal onFichier={(fichier) => ajouter([fichier])} desactive={envoyer.isPending} />
         )}
       </form>
-      <p className="sr-only">Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Les fichiers se gardent 48 heures.</p>
     </div>
   );
 }

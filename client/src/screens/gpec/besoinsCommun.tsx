@@ -54,15 +54,6 @@ export const LIBELLE_ETAT = (campagne: CampagneBesoins | null): string => {
   return "Appel ouvert";
 };
 
-function Etat({ n }: { n: NoeudBesoins }) {
-  if (!n.a_un_responsable) return <span className="text-on-surface-variant">Sans responsable</span>;
-  return (
-    <span className={`inline-flex px-2 py-0.5 rounded font-label-sm text-label-sm font-bold ${n.repond ? "bg-primary-fixed text-on-primary-fixed" : "bg-secondary-fixed text-on-secondary-fixed"}`}>
-      {n.repond ? "A répondu" : "En attente"}
-    </span>
-  );
-}
-
 type LigneBesoin = NoeudBesoins["lignes"][number];
 
 /** La modification d'un besoin depuis le tableau ; sa suppression se fait depuis la fenêtre de modification. */
@@ -166,7 +157,6 @@ export function TableauBesoins({ arbre, emplois, actions }: { arbre: NoeudBesoin
           <tr key={n.id} className="border-b border-hairline align-top">
             <td className={`${STRUCTURE} ${FOND} py-2.5`} style={marge(profondeur)}>{intitule(n, false)}</td>
             {propres(n)}
-            <td className="py-2.5 pl-3"><Etat n={n} /></td>
           </tr>
         );
       }
@@ -176,7 +166,6 @@ export function TableauBesoins({ arbre, emplois, actions }: { arbre: NoeudBesoin
           <tr className={`border-b border-hairline align-top ${FOND_GROUPE}`}>
             <td className={`${STRUCTURE} ${FOND_GROUPE} py-2.5`} style={marge(profondeur)}>{intitule(n, true)}</td>
             {ferme ? cumul(n) : <td colSpan={colonnes.length + 1} />}
-            <td className="py-2.5 pl-3">{ferme ? null : <Etat n={n} />}</td>
           </tr>
           {ferme ? null : (
             <>
@@ -184,14 +173,12 @@ export function TableauBesoins({ arbre, emplois, actions }: { arbre: NoeudBesoin
                 <tr className="border-b border-hairline align-top">
                   <td className={`${STRUCTURE} ${FOND} py-2.5 text-on-surface`} style={marge(profondeur + 1)}><span className="inline-flex gap-1.5"><span className="w-6 shrink-0" />Besoins propres de {n.nom}</span></td>
                   {propres(n)}
-                  <td />
                 </tr>
               ) : null}
               {lignes(n.enfants, profondeur + 1)}
               <tr className={`border-b border-hairline align-top font-bold text-on-surface ${FOND_GROUPE}`}>
                 <td className={`${STRUCTURE} ${FOND_GROUPE} py-2.5`} style={marge(profondeur + 1)}><span className="inline-flex gap-1.5"><span className="w-6 shrink-0" />Total {n.nom}</span></td>
                 {cumul(n)}
-                <td />
               </tr>
             </>
           )}
@@ -216,11 +203,10 @@ export function TableauBesoins({ arbre, emplois, actions }: { arbre: NoeudBesoin
                 </th>
               ))}
               <th className="py-2 px-3 font-medium text-right">Total</th>
-              <th className="py-2 pl-3 font-medium">Réponse</th>
             </tr>
           </thead>
           <tbody>
-            {arbre.length === 0 ? <tr><td colSpan={colonnes.length + 3} className="py-6 text-on-surface-variant">Aucune structure à afficher.</td></tr> : lignes(arbre, 0)}
+            {arbre.length === 0 ? <tr><td colSpan={colonnes.length + 2} className="py-6 text-on-surface-variant">Aucune structure à afficher.</td></tr> : lignes(arbre, 0)}
           </tbody>
           {arbre.length > 1 ? (
             <tfoot>
@@ -228,7 +214,6 @@ export function TableauBesoins({ arbre, emplois, actions }: { arbre: NoeudBesoin
                 <td className={`${STRUCTURE} ${FOND} py-3`}><span className="inline-flex gap-1.5"><span className="w-6 shrink-0" />Total général</span></td>
                 {colonnes.map((c) => <td key={c.cle} className="py-3 px-3 text-right">{valeur(arbre.reduce((somme, n) => somme + (cumuls.get(n.id)?.get(c.cle) ?? 0), 0), true)}</td>)}
                 <td className="py-3 px-3 text-right">{valeur(totalGeneral, true)}</td>
-                <td />
               </tr>
             </tfoot>
           ) : null}

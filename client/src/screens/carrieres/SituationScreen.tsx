@@ -118,31 +118,6 @@ export function SituationScreen() {
   return (
     <AppChrome>
       <div className={PAGE}>
-        <section className="bg-surface-container-lowest p-6 rounded-xl relative overflow-hidden">
-          <div className="relative z-10 flex flex-col gap-3">
-            <p className="flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
-              <span className="font-semibold text-primary">Carrières</span>
-              <Icone nom="chevron_right" className="text-xs" />
-              <span>Gestion administrative et postes</span>
-              <Icone nom="chevron_right" className="text-xs" />
-              <span className="text-secondary font-bold">Positions statutaires</span>
-            </p>
-            <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">
-              Gestion des situations administratives, postes et affectations
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-low text-primary font-label-sm text-label-sm rounded-lg font-semibold">
-                <span className="w-2 h-2 rounded-full bg-primary-container" aria-hidden="true" />
-                Régime général et conventions d'État
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-low text-secondary font-label-sm text-label-sm rounded-lg font-bold">
-                <Icone nom="event_repeat" className="text-sm" />
-                Exercice réglementaire 2026
-              </span>
-            </div>
-          </div>
-        </section>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {POSITIONS.map((item) => {
             const nombre = comptes[item.id];

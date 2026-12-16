@@ -79,7 +79,7 @@ A_SUPPRIMER = (
     "Agent", "SituationSociale", "Notification", "Conversation", "Participation", "Message", "Publication", "LecturePublication",
     "Communication", "ConsultationFlash", "ReponseSondage", "SessionFormation", "Prestataire", "PlanFormation", "CollecteBesoinFormation",
     "BesoinFormation", "EnveloppeSociale", "DemandeDotation", "AlertePoste", "Passerelle", "JournalEffectif", "CampagneBesoin",
-    "SessionParitaire", "PilotageFinCarriere", "ActionAccompagnement", "DistinctionCarriere", "CampagnePlanConge", "RappelRetour",
+    "SessionParitaire", "PilotageFinCarriere", "ActionAccompagnement", "DistinctionCarriere", "RappelRetour",
     "CompositionStatistique", "AlerteReleve", "MouvementStrategique", "Demande", "Acte", "VisaEnAttente",
     "EtapeCircuit", "DispositifSocial",
 )

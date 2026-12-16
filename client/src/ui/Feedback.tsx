@@ -84,7 +84,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         if (options.success) toast(options.success.title, options.success.message);
         return result;
       } catch (cause) {
-        if (options.error) toast(options.error, cause instanceof Error ? cause.message : undefined, "error");
+        // Une saisie mise en file hors ligne n'est pas un échec : elle est annoncée à part.
+        if (options.error && !(cause as { differee?: boolean }).differee) toast(options.error, cause instanceof Error ? cause.message : undefined, "error");
         throw cause;
       } finally {
         clearTimeout(timer);
@@ -272,13 +273,7 @@ function ConfirmDialog({ title, message, confirmLabel = "Confirmer", onClose }: 
 }
 
 function BusyOverlay({ label, detail }: { label: string; detail?: string }) {
-  // Au-delà de quelques secondes, on rassure : l'attente est normale, la page n'est pas figée.
-  const [longue, setLongue] = useState(false);
   const carte = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const minuteur = setTimeout(() => setLongue(true), 8000);
-    return () => clearTimeout(minuteur);
-  }, []);
   // Attente non interruptible : le focus reste sur la carte, Tab et Échap n'atteignent rien derrière.
   useEffect(() => {
     const precedent = document.activeElement as HTMLElement | null;
@@ -314,9 +309,6 @@ function BusyOverlay({ label, detail }: { label: string; detail?: string }) {
         </p>
         {detail ? <p className="mt-1.5 font-body-sm text-body-sm text-on-surface-variant">{detail}</p> : null}
         <div className="attente-piste mt-6 w-full max-w-[13rem]" aria-hidden="true" />
-        {longue ? (
-          <p className="mt-5 font-body-sm text-body-sm text-on-surface-variant">Cela prend un peu plus de temps que prévu. Merci de patienter, ne fermez pas cette page.</p>
-        ) : null}
       </div>
     </div>,
     document.body,

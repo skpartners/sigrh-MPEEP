@@ -5,7 +5,8 @@ def verser_le_ministre(apps, schema_editor):
     from personnel.models import ParametresMinistere
     from personnel.parametres import assurer_compte_ministre
 
-    objet = ParametresMinistere.objects.filter(pk=1).first()
+    # Le modèle actuel a des colonnes que la base n'a pas encore à ce stade : on ne lit que celles qui existent.
+    objet = ParametresMinistere.objects.filter(pk=1).only("nom", "ministre_matricule").first()
     if objet is None or not (objet.nom or "").strip():
         return
     if not (objet.ministre_matricule or "").strip():

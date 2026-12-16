@@ -143,7 +143,6 @@ function FicheCirculation({ acte, onClose }: { acte: Acte; onClose: () => void }
           <dd>{acte.date_effet ? dateFr(acte.date_effet) : "À fixer"}</dd>
         </dl>
 
-        {acte.resume ? <p className="mt-6 text-sm leading-relaxed">{acte.resume}</p> : null}
 
         <section className="mt-8">
           <h3 className="text-sm font-bold uppercase tracking-wider">Visas</h3>

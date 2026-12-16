@@ -46,7 +46,6 @@ export function TicketDsiModale({ onClose }: { onClose: () => void }) {
           ) : (
             <p>Votre demande a été transmise.</p>
           )}
-          <p className="text-on-surface-variant">Un ingénieur vous répondra par le courriel ou le téléphone que vous avez indiqué, du lundi au vendredi.</p>
         </div>
       </Modale>
     );
@@ -82,7 +81,6 @@ export function TicketDsiModale({ onClose }: { onClose: () => void }) {
           <span className="font-label-sm text-label-sm text-on-surface-variant">Téléphone</span>
           <input type="tel" className={CHAMP} maxLength={40} value={saisie.telephone} onChange={champ("telephone")} autoComplete="tel" />
         </label>
-        <p className="sm:col-span-2 -mt-2 font-body-sm text-body-sm text-on-surface-variant">Un courriel ou un téléphone, au moins : c'est ainsi que la DSI vous répond.</p>
         <label className="block space-y-1 sm:col-span-2">
           <span className="font-label-sm text-label-sm text-on-surface-variant">Nature de la difficulté</span>
           <Select className={CHAMP} required value={saisie.categorie} onChange={champ("categorie")}>

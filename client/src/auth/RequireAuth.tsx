@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api, getToken } from "../api/client";
+import { useEnLigne } from "../hors-ligne/connexion";
 import type { SessionUser } from "../api/types";
 
 /**
@@ -29,6 +30,8 @@ export function RequireAuth({ children, sansAdhesion = false }: { children: Reac
   }, [connecte, sansAdhesion, adhesionConfirmee, me.data?.adhesion_complete, me.refetch]);
 
   if (!connecte) return <Navigate to="/connexion" replace />;
+  // Le mot de passe passe avant l'adhésion : le serveur refuse tout le reste tant qu'il n'est pas changé.
+  if (me.data?.mot_de_passe_a_changer) return <Navigate to="/mot-de-passe" replace />;
   if (sansAdhesion) return children;
   if (me.isPending || (me.data?.adhesion_complete === false && !adhesionConfirmee)) return <OuvertureEspace />;
   if (me.isError && !me.data) return <OuvertureEspace erreur onRetry={() => void me.refetch()} />;
@@ -37,10 +40,11 @@ export function RequireAuth({ children, sansAdhesion = false }: { children: Reac
 }
 
 function OuvertureEspace({ erreur = false, onRetry }: { erreur?: boolean; onRetry?: () => void }) {
+  const connecte = useEnLigne();
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center">
       <p className="font-body-md text-body-md text-on-surface-variant">
-        {erreur ? "La session n'a pas pu être ouverte." : "Ouverture de votre espace…"}
+        {!connecte ? "Aucune connexion : votre espace s'ouvrira au retour du réseau." : erreur ? "La session n'a pas pu être ouverte." : "Ouverture de votre espace…"}
       </p>
       {erreur && onRetry ? (
         <button type="button" className="rounded-xl bg-primary px-5 py-3 font-label-md text-label-md font-semibold text-on-primary" onClick={onRetry}>

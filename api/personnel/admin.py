@@ -48,12 +48,10 @@ from .models import (
     CampagneBesoin,
     FicheBesoin,
     CompositionStatistique,
-    CampagnePlanConge,
     ConsultationFlash,
     LecturePublication,
     Publication,
     PlanConge,
-    RappelEcheance,
     RepriseConge,
 )
 
@@ -107,7 +105,5 @@ admin.site.register(CompositionStatistique)
 admin.site.register(Publication)
 admin.site.register(LecturePublication)
 admin.site.register(ConsultationFlash)
-admin.site.register(CampagnePlanConge)
 admin.site.register(PlanConge)
 admin.site.register(RepriseConge)
-admin.site.register(RappelEcheance)

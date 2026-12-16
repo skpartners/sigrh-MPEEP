@@ -396,20 +396,20 @@ def rendre_consultation(bilan: dict | None) -> bytes:
     )
 
 
-def rendre_etat_conges(annee: int, totaux: dict, campagne, plans, demandes) -> bytes:
-    """État des congés : soldes, campagne et demandes encore ouvertes."""
+def rendre_etat_conges(annee: int, totaux: dict, plans, demandes) -> bytes:
+    """État des congés : soldes, calendriers de l'exercice et demandes encore ouvertes."""
     return assembler(
         _meta_drh(
             f"CONGES-{annee}",
             f"État des congés {annee}",
-            "Soldes, campagne de planification et demandes en cours",
+            "Soldes, calendriers de congés et demandes en cours",
             "état des congés",
             "État des congés",
             CARRIERES,
             gabarit="etat",
             bandeau=f"ETAT DES CONGES {annee}",
         ),
-        lambda feuille: _corps_etat_conges(feuille, annee, totaux, campagne, plans, demandes),
+        lambda feuille: _corps_etat_conges(feuille, annee, totaux, plans, demandes),
         _signataire(),
     )
 
@@ -1037,7 +1037,7 @@ def _corps_consultation(feuille, bilan) -> list:
     ]
 
 
-def _corps_etat_conges(feuille, annee, totaux, campagne, plans, demandes) -> list:
+def _corps_etat_conges(feuille, annee, totaux, plans, demandes) -> list:
     histoire = [
         metriques(feuille, [
             ("Exercice", str(annee)),
@@ -1046,41 +1046,25 @@ def _corps_etat_conges(feuille, annee, totaux, campagne, plans, demandes) -> lis
             ("Reliquats", str(totaux.get("reports") or 0)),
         ]),
         Spacer(1, 4 * mm),
-        *section(feuille, "Campagne de planification"),
-    ]
-    if campagne is None:
-        histoire += texte(feuille, "Aucune campagne de planification n'est ouverte.")
-    else:
-        histoire += [
-            fiche(feuille, [
-                ("Exercice", str(campagne.exercice)),
-                ("Statut", campagne.get_statut_display()),
-                ("Délai de la campagne", _jour(campagne.delai)),
-                ("Échéance des agents", _jour(campagne.limite_agents)),
-                ("Échéance des responsables", _jour(campagne.limite_hierarchie)),
-                ("Échéance de l'équipe RH", _jour(campagne.limite_rh)),
-                ("Échéance du DRH", _jour(campagne.limite_drh)),
-            ]),
-            Spacer(1, 4 * mm),
-            *section(feuille, "Plans déposés"),
-            tableau(
-                feuille,
-                ["Agent", "Matricule", "Du", "Au", "Palier"],
+        *section(feuille, "Calendriers de congés de l'exercice"),
+        tableau(
+            feuille,
+            ["Agent", "Matricule", "Du", "Au", "Palier"],
+            [
                 [
-                    [
-                        _personne(plan.agent), plan.agent.username,
-                        _jour(plan.debut) + (f" ; {_jour(plan.debut2)}" if plan.debut2 else ""),
-                        _jour(plan.fin) + (f" ; {_jour(plan.fin2)}" if plan.fin2 else ""),
-                        plan.get_palier_display(),
-                    ]
-                    for plan in plans
-                ],
-                [2.2, 1.2, 1.3, 1.3, 1.6],
-                compact=True,
-            ),
-        ]
-        if not plans:
-            histoire += [Spacer(1, 2 * mm), *texte(feuille, "Aucun plan n'est déposé.")]
+                    _personne(plan.agent), plan.agent.username,
+                    _jour(plan.debut) + (f" ; {_jour(plan.debut2)}" if plan.debut2 else ""),
+                    _jour(plan.fin) + (f" ; {_jour(plan.fin2)}" if plan.fin2 else ""),
+                    plan.get_palier_display(),
+                ]
+                for plan in plans
+            ],
+            [2.2, 1.2, 1.3, 1.3, 1.6],
+            compact=True,
+        ),
+    ]
+    if not plans:
+        histoire += [Spacer(1, 2 * mm), *texte(feuille, "Aucun calendrier n'est déposé.")]
     histoire += [
         Spacer(1, 4 * mm),
         *section(feuille, "Demandes encore ouvertes"),

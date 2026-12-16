@@ -11,7 +11,7 @@ import { FormulaireConge } from "./dossier-onglets/OngletConges";
 export function DemandesConges({ agent }: { agent: Dossier }) {
   const [formulaire, setFormulaire] = useState(false);
   const modifiable = agent.modifiable !== false;
-  // La campagne de planification concerne le compte connecté : elle ne s'affiche que sur son propre profil.
+  // Le calendrier annuel concerne le compte connecté : elle ne s'affiche que sur son propre profil.
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
   const monProfil = me.data?.matricule === agent.matricule;
   const demandes = agent.demandes.filter((item) => item.categorie === "conge");
@@ -47,7 +47,7 @@ export function DemandesConges({ agent }: { agent: Dossier }) {
           ) : null}
         </div>
         <dl className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Solde libelle={`Congés ${exerciceConges}`} valeur={pluriel(congesRestants, "jour")} detail="Aux dates de la campagne" fort />
+          <Solde libelle={`Congés ${exerciceConges}`} valeur={pluriel(congesRestants, "jour")} detail="Aux dates de votre calendrier" fort />
           <Solde libelle="Reliquat" valeur={pluriel(reliquatRestant, "jour")} detail={exercicesReliquat || "Aucun reliquat"} />
           <Solde libelle="Droits annuels acquis" valeur={pluriel(conges.acquis, "jour")} />
           <Solde libelle="Jours consommés" valeur={pluriel(conges.consommes, "jour")} />

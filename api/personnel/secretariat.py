@@ -112,6 +112,7 @@ def _conge(demande: Demande, types: list[TypeConge] | None = None) -> dict:
 
 
 def _ligne(demande: Demande, administrateur: bool = False, types: list[TypeConge] | None = None, portee=None) -> dict:
+    from .acte_conge import a_un_parcours
     from .demande_acte import chaine_affichee
 
     # La chaîne de validation : les personnes concernées, nommées, sans les étapes passées.
@@ -140,6 +141,8 @@ def _ligne(demande: Demande, administrateur: bool = False, types: list[TypeConge
         "signe_par": demande.signe_par,
         "document": None,
         # Imprimable une fois toute la chaîne validée ; l'administrateur imprime à tout moment, pour juger du rendu.
+        # Un congé suivi étape par étape : le versement du scan revient au service courrier, pas au secrétariat.
+        "parcours": demande.categorie == "conge" and a_un_parcours(demande),
         "imprimable": etat in {"a_signer", "signe"} or (administrateur and etat != "refusee"),
     }
     # Tant que le circuit n'est pas complet, le secrétariat ne voit qu'une prévisualisation.
@@ -159,10 +162,15 @@ def liste(request):
         demandes = demandes.filter(agent__matricule__in=perimetre)
     administrateur = bool(request.user.profil.administrateur)
     types = list(TypeConge.objects.all())
+    from .acte_conge import demandes_pour
     from .demande_acte import PorteeValideurs
 
     portee = PorteeValideurs()  # les valideurs et leurs périmètres, lus une fois pour toute la liste
-    return Response({"demandes": [_ligne(demande, administrateur, types, portee) for demande in demandes.order_by("-depose_le", "-id")[:500]]})
+    lues = list(demandes.order_by("-depose_le", "-id")[:500])
+    # Les secrétaires du parcours de l'acte de congé (RH, signataire) voient les actes en circulation, quel que soit l'agent.
+    deja = {demande.id for demande in lues}
+    lues += [demande for demande in demandes_pour(request.user) if demande.id not in deja]
+    return Response({"demandes": [_ligne(demande, administrateur, types, portee) for demande in lues]})
 
 
 def _reponse_fichier(demande: Demande) -> FileResponse:
@@ -193,6 +201,10 @@ def verser_signe(request, reference: str):
     demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie__in=CATEGORIES)
     if not (peut_secretariat(request.user) and _dans_le_perimetre(request.user, demande.agent.matricule)):
         return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
+    from .acte_conge import a_un_parcours
+
+    if demande.categorie == "conge" and a_un_parcours(demande):
+        return Response({"detail": "L'acte de ce congé est suivi étape par étape : le service courrier verse l'acte scanné."}, status=409)
     if statut(demande) not in {"a_signer", "signe"}:
         return Response({"detail": "Cette demande n'a pas encore reçu toutes les validations."}, status=409)
     fichier = request.FILES.get("fichier")

@@ -312,3 +312,11 @@ function feuilleSynthese(nom: string, etat: ConfigEtat, donnees: DonneesBloc[]):
     quadrillage: false,
   };
 }
+
+/** Classeur d'un seul bloc : sa feuille (graphique, tableau, points à retenir), puis les agents concernés avec leurs informations. */
+export function exporterBloc(etat: ConfigEtat, donnees: DonneesBloc, agents: FeuilleX | null): void {
+  const seul: ConfigEtat = { ...etat, titre: donnees.bloc.kicker, sous_titre: "", synthese: false, blocs: [donnees.bloc] };
+  const feuilles = feuillesEtat(seul, [donnees]);
+  if (agents) feuilles.push({ ...agents, nom: nomFeuille("Agents concernés", new Set(feuilles.map((feuille) => feuille.nom))) });
+  telechargerClasseur(feuilles, nomFichierGraphique(donnees.bloc.kicker || "bloc"));
+}

@@ -622,7 +622,6 @@ function ActeFascicule({ acte, matricule }: { acte: Acte; matricule: string }) {
           <span className="font-code-num text-code-num text-on-surface-variant">Date d'effet : {dateLongue(acte.date_effet)}</span>
         </div>
         <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-2">{acte.titre}</h3>
-        {acte.resume ? <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">{acte.resume}</p> : null}
         <SuiviActe acte={acte} matricule={matricule} />
         <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 bg-surface-container-lowest/60 p-3 rounded">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-on-surface-variant font-label-sm text-label-sm">

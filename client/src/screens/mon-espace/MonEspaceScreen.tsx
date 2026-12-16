@@ -4,9 +4,8 @@ import { api } from "../../api/client";
 import type { SessionUser } from "../../api/types";
 import { Chargement } from "../../ui/Chargement";
 import { AppChrome } from "../AppChrome";
-import type { Catalogue } from "../DemandesActes";
 import { ACCENTS, CarteModule } from "../HubScreen";
-import { destinationModule, domainesDuMenu, menuAutorise, moduleAutorise, MON_EQUIPE, NAV, type LienNav } from "../navigation";
+import { ACCES_EQUIPE, destinationModule, domainesDuMenu, menuAutorise, moduleAutorise, MON_EQUIPE, NAV, type LienNav } from "../navigation";
 import { PAGE } from "../grh/ui";
 
 const RESUMES: Record<string, { icone: string; resume: string }> = {
@@ -16,25 +15,14 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
   },
 };
 
-const TABLEAU_DE_BORD = { module: "Statistiques & RBAC", fonction: "Tableau de bord" };
-
 /**
- * Qui voit « Mon équipe » : celui qui encadre quelqu'un ou tient un rôle de visa (`encadrant`, servi par /me/),
- * celui qui a accès au tableau de bord, et celui qui a des demandes à viser.
+ * Qui voit « Mon équipe » : seule la matrice des habilitations (RBAC) en décide, par la rubrique « Tableau de bord ».
+ * Ni le rôle affiché, ni les collaborateurs rattachés, ni une file de visas ne donnent cet accès.
  */
 export function useMonEquipe(): { pret: boolean; visible: boolean } {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
-  const acquis = Boolean(me.data && (me.data.encadrant || menuAutorise(me.data.acces, TABLEAU_DE_BORD)));
-  // La file des visas n'est interrogée que pour ceux qui ne sont ni encadrants ni au tableau de bord.
-  const catalogue = useQuery({
-    queryKey: ["demandes-actes"],
-    queryFn: () => api<Catalogue>("/api/v1/demandes-actes/"),
-    enabled: Boolean(me.data) && !acquis,
-  });
   if (!me.data) return { pret: false, visible: false };
-  if (acquis) return { pret: true, visible: true };
-  if (catalogue.isPending) return { pret: false, visible: false };
-  return { pret: true, visible: (catalogue.data?.a_traiter.length ?? 0) > 0 };
+  return { pret: true, visible: menuAutorise(me.data.acces, ACCES_EQUIPE) };
 }
 
 /** Accueil de Mon espace : Profil agent, Dossiers en cours et Mon équipe. Sans équipe ni dossier, l'agent arrive sur son profil. */
@@ -63,7 +51,8 @@ export function MonEspaceScreen() {
           acces: boussole.acces,
         }]
       : []),
-    ...(espace ? domainesDuMenu(espace, RESUMES) : []),
+    // « Mon équipe » n'est proposé qu'à qui encadre, vise des demandes ou lit le tableau de bord, même s'il a des dossiers en cours.
+    ...(espace && equipe.visible ? domainesDuMenu(espace, RESUMES) : []),
   ];
 
   return (

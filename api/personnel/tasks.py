@@ -25,7 +25,7 @@ def synchroniser_positions() -> int:
 
 @shared_task(name="personnel.surveiller_echeances")
 def surveiller_echeances() -> int:
-    """Rappels d'échéances de la campagne de congés et veille des retours. Retourne le nombre de rappels créés."""
+    """Veille des retours de congé et des dossiers à relancer. Retourne le nombre de rappels créés."""
     from .echeances import surveiller
 
     return surveiller()

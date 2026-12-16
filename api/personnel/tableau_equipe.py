@@ -23,7 +23,6 @@ from .formation import ETAT_INSCRIPTION, etat_inscription
 from .models import (
     Absence,
     Agent,
-    CampagnePlanConge,
     CollecteBesoinFormation,
     CollecteReponseFormation,
     Demande,
@@ -169,13 +168,11 @@ def _soldes(agents: list[Agent], fiche: _Fiches) -> list[dict]:
 
 
 def _plan_conges(agents: list[Agent], fiche: _Fiches, user) -> dict | None:
-    """Où en est chaque agent dans le plan de congés de la dernière campagne."""
-    campagne = CampagnePlanConge.objects.order_by("-exercice").first()
-    if campagne is None:
-        return None
+    """Où en est chaque agent dans son calendrier de congés de l'année en cours."""
+    exercice = date.today().year
     plans = {
         plan.agent.username: plan
-        for plan in PlanConge.objects.filter(campagne=campagne, agent__username__in=[agent.matricule for agent in agents]).select_related("agent", "chez")
+        for plan in PlanConge.objects.filter(exercice=exercice, agent__username__in=[agent.matricule for agent in agents]).select_related("agent", "chez")
     }
     lignes = []
     for agent in agents:
@@ -191,10 +188,7 @@ def _plan_conges(agents: list[Agent], fiche: _Fiches, user) -> dict | None:
             fiche(agent, etat=plan.get_palier_display(), saisi=True, chez_moi=plan.chez_id == user.id, chez=chez, periodes=periodes)
         )
     return {
-        "exercice": campagne.exercice,
-        "statut": campagne.get_statut_display(),
-        "limite_agents": _iso(campagne.limite_agents),
-        "limite_hierarchie": _iso(campagne.limite_hierarchie),
+        "exercice": exercice,
         "saisis": sum(1 for ligne in lignes if ligne["saisi"]),
         "chez_moi": sum(1 for ligne in lignes if ligne["chez_moi"]),
         "agents": lignes,
@@ -305,3 +299,22 @@ def tableau_equipe(request):
             "formation": _formation(agents, fiche, jour),
         }
     )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def suivi_conges(request):
+    """Le suivi des congés de la seule équipe : radar annuel de présence, demandes et calendriers avec l'avancement de chaque circuit.
+
+    Le responsable suit son équipe ici, sans entrer dans le module GRH. La route est gardée par la rubrique « Tableau de bord ».
+    """
+    from django.utils import timezone
+
+    from .absences import radar_presence
+    from .parametres import quorum_presence
+    from .suivi_conges import suivi
+
+    equipe = {agent.matricule for agent in _equipe(request.user)}
+    aujourd_hui, seuil = timezone.localdate(), quorum_presence()
+    radar = radar_presence(aujourd_hui.year, seuil, aujourd_hui, equipe)
+    return Response({"suivi": suivi(equipe), "seuil": seuil, "trimestres": radar["trimestres"], "mensuel": radar["mensuel"]})

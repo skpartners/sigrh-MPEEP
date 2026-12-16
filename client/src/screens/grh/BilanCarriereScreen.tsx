@@ -20,7 +20,7 @@ export function BilanCarriereScreen() {
   const b = bilan.data;
   return (
     <PageGrh
-      rubrique="Gestion des carrières"
+      rubrique="Gestion administrative"
       titre="Bilan de la gestion de carrière"
       resume={b ? `Exercice ${b.exercice} : effectifs, mouvements, discipline, congés, absences et sorties.` : undefined}
       chargement={bilan.isLoading}

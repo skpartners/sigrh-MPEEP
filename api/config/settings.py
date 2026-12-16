@@ -181,11 +181,26 @@ else:
     }
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    # Le matricule est contrôlé par MotDePasseRobuste : la ressemblance porte sur le nom, pas sur des chiffres communs.
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "OPTIONS": {"user_attributes": ("first_name", "last_name", "email")},
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "personnel.mots_de_passe.MotDePasseRobuste"},
 ]
+
+# La limite d'essais passe avant le contrôle du mot de passe.
+AUTHENTICATION_BACKENDS = ["personnel.authentification.ConnexionLimitee", "django.contrib.auth.backends.ModelBackend"]
+# Durée de vie d'une session ouverte, en heures.
+JETON_HEURES = int(_env("SIGRH_JETON_HEURES", "12"))
+# Les fichiers déposés ne s'ouvrent qu'avec l'autorisation portée par leur adresse (personnel/fichiers.py).
+STORAGES = {
+    "default": {"BACKEND": "personnel.fichiers.StockageSigne"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = "Africa/Abidjan"
@@ -218,6 +233,7 @@ CORS_ALLOW_HEADERS = [
     "idempotency-key",
     "x-saisi-le",
     "x-hors-ligne",
+    "x-prechargement",
 ]
 CORS_EXPOSE_HEADERS = ["content-disposition", "idempotent-replayed"]
 

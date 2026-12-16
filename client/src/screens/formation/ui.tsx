@@ -45,7 +45,7 @@ export function BadgeCandidature({ etat, libelle }: { etat: EtatCandidature; lib
 
 // --- Mise en page ----------------------------------------------------------------
 
-export function EnTeteSection({ icone, titre, sousTitre, action }: { icone: string; titre: string; sousTitre?: string; action?: ReactNode }) {
+export function EnTeteSection({ icone, titre, action }: { icone: string; titre: string; sousTitre?: string; action?: ReactNode }) {
   return (
     <div className={`${CARTE} p-4 sm:p-5 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
       <div>
@@ -53,7 +53,6 @@ export function EnTeteSection({ icone, titre, sousTitre, action }: { icone: stri
           <Icone nom={icone} className="text-primary text-xl" />
           {titre}
         </h2>
-        {sousTitre ? <p className="font-body-sm text-body-sm text-on-surface mt-0.5">{sousTitre}</p> : null}
       </div>
       {action}
     </div>

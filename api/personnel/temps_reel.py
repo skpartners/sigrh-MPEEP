@@ -22,6 +22,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from rest_framework.authtoken.models import Token
 
+from .authentification import jeton_expire
 from .messagerie import PRESENCE_S, cle_presence, personne
 from .models import (
     Absence,
@@ -31,7 +32,6 @@ from .models import (
     AyantDroit,
     BranchePlafond,
     CampagneBesoin,
-    CampagnePlanConge,
     Communication,
     CompositionStatistique,
     Demande,
@@ -129,9 +129,13 @@ def _autres_participants(conversation_id: int, user_id: int) -> list[int]:
 @database_sync_to_async
 def _utilisateur_du_jeton(cle: str):
     try:
-        return Token.objects.select_related("user").get(key=cle).user
+        jeton = Token.objects.select_related("user__profil").get(key=cle)
     except Token.DoesNotExist:
         return None
+    profil = getattr(jeton.user, "profil", None)
+    if jeton_expire(jeton) or (profil is not None and profil.mot_de_passe_a_changer):
+        return None
+    return jeton.user
 
 
 class TempsReelConsumer(AsyncJsonWebsocketConsumer):
@@ -263,7 +267,7 @@ def _profil_droits_changes(sender, instance: Profil, **kwargs):
 
 # Registres affichés à l'écran : toute écriture prévient les sessions ouvertes.
 _REGISTRES = (
-    Absence, Acte, Agent, AlertePoste, AyantDroit, BranchePlafond, CampagneBesoin, CampagnePlanConge,
+    Absence, Acte, Agent, AlertePoste, AyantDroit, BranchePlafond, CampagneBesoin,
     Communication, CompositionStatistique, Demande, DemandeDotation, DossierRetraite, EmploiReferentiel,
     EntiteTutelle, FicheBesoin, GradeReferentiel, InscriptionFormation, MouvementPlanConge, ParametresMinistere,
     Passerelle, PieceJointe, PlanConge, PoleMinisteriel, PrestationSociale, ProcedureDisciplinaire, Profil,

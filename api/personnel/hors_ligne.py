@@ -27,6 +27,8 @@ from .models import CleIdempotence
 
 ENTETE_SAISIE = "X-Saisi-Le"
 ENTETE_CLE = "Idempotency-Key"
+# Vues qui posent elles-mêmes `idempotente` : la garantie posée à l'entrée des routes ne s'y ajoute pas.
+AVEC_IDEMPOTENCE_PROPRE: set[tuple[str, str]] = set()
 
 # Une action saisie hors ligne reste rejouable pendant ce délai ; au-delà, la saisie est refusée (données trop anciennes).
 SAISIE_MAX = timedelta(days=30)
@@ -101,6 +103,8 @@ def idempotente(vue):
     Une erreur serveur (5xx) n'est pas mémorisée : l'action peut être retentée.
     """
 
+    AVEC_IDEMPOTENCE_PROPRE.add((vue.__module__, vue.__name__))
+
     @wraps(vue)
     def enveloppe(request, *args, **kwargs):
         cle = request.headers.get(ENTETE_CLE, "").strip()
@@ -117,7 +121,7 @@ def idempotente(vue):
         except IntegrityError:
             ligne = CleIdempotence.objects.filter(utilisateur=request.user.username, cle=cle).first()
             if ligne is None:  # supprimée entre-temps : on laisse le client réessayer
-                return Response({"detail": "Action en cours de traitement, réessayez."}, status=409)
+                return Response({"detail": "Action en cours de traitement, réessayez.", "code": "en_cours"}, status=409)
             if ligne.empreinte != empreinte:
                 return Response({"detail": "Cette clé d'idempotence a déjà servi pour une autre action.", "code": "cle_reutilisee"}, status=422)
             if ligne.statut is None:

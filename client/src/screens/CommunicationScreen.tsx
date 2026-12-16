@@ -413,9 +413,7 @@ export function CommunicationScreen() {
                   <p className="font-label-sm text-label-sm text-on-surface-variant">{item.etape_visa || "Attente du visa du DRH"}</p>
                   {data?.peut_viser ? (
                     <button type="button" className="font-label-md text-label-md text-primary hover:underline" onClick={() => viser.mutate(item.id)}>Viser et diffuser</button>
-                  ) : (
-                    <p className="font-label-sm text-label-sm text-on-surface-variant">La diffusion attend le visa du DRH.</p>
-                  )}
+                  ) : null}
                 </div>
               ))}
               {(data?.visas.length ?? 0) === 0 && <p className="font-body-sm text-body-sm text-on-surface-variant">Aucun projet en attente du DRH.</p>}

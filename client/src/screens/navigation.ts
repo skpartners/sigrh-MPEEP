@@ -1,7 +1,10 @@
 import type { SessionUser } from "../api/types";
 
 export type AccesMenu = { module: string; fonction?: string };
-export type EnfantNav = { to: string; libelle: string; end?: boolean; icone: string; acces: AccesMenu; groupe?: string };
+export type EnfantNav = { to: string; libelle: string; end?: boolean; icone: string; acces: AccesMenu; groupe?: string; sousGroupe?: string };
+/** Sous-rubriques prévues mais sans page pour l'instant : elles s'affichent juste avant la sous-rubrique indiquée. */
+export const SOUS_RUBRIQUES_A_VENIR: Record<string, string[]> = {};
+
 export type LienNav = {
   to: string;
   end?: boolean;
@@ -20,6 +23,8 @@ export type LienNav = {
 export type SectionNav = { groupe: string; liens: LienNav[] };
 
 /** Ouvert à tout agent : son propre dossier, et ce qui relève de son équipe. */
+/** « Mon équipe » (tableau de bord, demandes à valider, Ma team) : la rubrique « Tableau de bord » de la matrice des habilitations décide, rien d'autre. */
+export const ACCES_EQUIPE: AccesMenu = { module: "Statistiques & RBAC", fonction: "Tableau de bord" };
 const ACCES_PROFIL: AccesMenu = { module: "Dossier Agent", fonction: "Consultation du dossier" };
 /** Groupe des rubriques d'encadrement dans Mon espace. */
 export const MON_EQUIPE = "Mon équipe";
@@ -38,28 +43,31 @@ export const NAV: SectionNav[] = [
         end: true,
         icone: "hub",
         libelle: "GRH",
-        resume: "Gestion des ressources humaines : carrières, action sociale, formation continue, programmation des effectifs, documents publics et communication, projets et études RH, statistiques.",
-        accroche: "Carrières, formation, programmation des effectifs, projets RH et statistiques du personnel.",
+        resume: "Gestion des ressources humaines : carrières, action sociale, formation continue, recrutement, documents publics et communication, projets et études RH, statistiques.",
+        accroche: "Carrières, formation, recrutement, projets RH et statistiques du personnel.",
         acces: { module: "Carrières & Actes", fonction: "Accueil" },
         enfants: [
           { to: "/app/grh", end: true, icone: "hub", libelle: "Accueil GRH", acces: { module: "Carrières & Actes", fonction: "Accueil" } },
           // Le tableau de bord de Mon espace, mais sur tout le personnel : réservé aux gestionnaires du personnel.
           { to: "/app/grh/tableau-de-bord", icone: "dashboard", libelle: "Tableau de bord du personnel", acces: { module: "Carrières & Actes", fonction: "Accueil" }, groupe: "Tableau de bord" },
-          { to: "/app/carrieres/situation-administrative", icone: "badge", libelle: "Situation administrative", acces: { module: "Carrières & Actes", fonction: "Situation administrative" }, groupe: "I. Gestion des carrières" },
-          { to: "/app/carrieres/procedures-disciplinaires", icone: "gavel", libelle: "Procédures disciplinaires", acces: { module: "Carrières & Actes", fonction: "Procédures disciplinaires" }, groupe: "I. Gestion des carrières" },
-          { to: "/app/carrieres/conges", icone: "beach_access", libelle: "Suivi des congés", acces: { module: "Carrières & Actes", fonction: "Congés" }, groupe: "I. Gestion des carrières" },
-          { to: "/app/carrieres/absences", icone: "event_busy", libelle: "Suivi des absences", acces: { module: "Carrières & Actes", fonction: "Absences" }, groupe: "I. Gestion des carrières" },
-          { to: "/app/grh/bilan-carriere", icone: "analytics", libelle: "Bilan de la gestion de carrière", acces: { module: "Carrières & Actes", fonction: "Bilan de carrière" }, groupe: "I. Gestion des carrières" },
-          { to: "/app/carrieres/fin-de-carriere", icone: "military_tech", libelle: "Gestion des fins de carrière", acces: { module: "Carrières & Actes", fonction: "Fin de carrière" }, groupe: "II. Action sociale" },
-          { to: "/app/grh/distinctions", icone: "workspace_premium", libelle: "Distinctions", acces: { module: "Carrières & Actes", fonction: "Distinctions" }, groupe: "II. Action sociale" },
-          { to: "/app/formation", icone: "edit_calendar", libelle: "Élaboration du plan de formation", acces: { module: "Formations", fonction: "Formation continue" }, groupe: "III. Formation continue" },
-          { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Suivi du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "III. Formation continue" },
-          { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "III. Formation continue" },
-          { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins exprimés", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "IV. Programmation des effectifs" },
-          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "IV. Programmation des effectifs" },
-          { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "IV. Programmation des effectifs" },
-          { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "IV. Programmation des effectifs" },
-          { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "IV. Programmation des effectifs" },
+          { to: "/app/gpec/cartographie", icone: "account_tree", libelle: "Cartographie des postes de travail", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Cartographie" },
+          { to: "/app/gpec/situation-optimale", icone: "compare_arrows", libelle: "Écarts avec la situation actuelle", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Situation optimale" },
+          { to: "/app/gpec/mobilite-interne", icone: "swap_horiz", libelle: "Mutations et positions", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Mobilité interne" },
+          { to: "/app/formation", icone: "edit_calendar", libelle: "Élaboration du plan de formation", acces: { module: "Formations", fonction: "Formation continue" }, groupe: "I. GPEEC", sousGroupe: "Formation" },
+          { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Mise en œuvre du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "I. GPEEC", sousGroupe: "Formation" },
+          { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "I. GPEEC", sousGroupe: "Formation" },
+          { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins en personnel exprimés par les structures", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
+          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
+          { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
+          { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
+          { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
+          { to: "/app/carrieres/situation-administrative", icone: "badge", libelle: "Situation administrative", acces: { module: "Carrières & Actes", fonction: "Situation administrative" }, groupe: "II. Gestion administrative" },
+          { to: "/app/carrieres/procedures-disciplinaires", icone: "gavel", libelle: "Procédures disciplinaires", acces: { module: "Carrières & Actes", fonction: "Procédures disciplinaires" }, groupe: "II. Gestion administrative" },
+          { to: "/app/carrieres/conges", icone: "beach_access", libelle: "Suivi des congés", acces: { module: "Carrières & Actes", fonction: "Congés" }, groupe: "II. Gestion administrative" },
+          { to: "/app/carrieres/absences", icone: "event_busy", libelle: "Suivi des absences", acces: { module: "Carrières & Actes", fonction: "Absences" }, groupe: "II. Gestion administrative" },
+          { to: "/app/carrieres/fin-de-carriere", icone: "military_tech", libelle: "Gestion des fins de carrière", acces: { module: "Carrières & Actes", fonction: "Fin de carrière" }, groupe: "II. Gestion administrative" },
+          { to: "/app/grh/bilan-carriere", icone: "analytics", libelle: "Bilan de la gestion de carrière", acces: { module: "Carrières & Actes", fonction: "Bilan de carrière" }, groupe: "II. Gestion administrative" },
+          { to: "/app/grh/distinctions", icone: "workspace_premium", libelle: "Distinctions", acces: { module: "Carrières & Actes", fonction: "Distinctions" }, groupe: "IV. Politiques de motivation du personnel" },
           { to: "/app/communication", icone: "campaign", libelle: "Documents publics & communication", acces: { module: "Statistiques & RBAC", fonction: "Communication" }, groupe: "V. Documents publics & communication" },
           { to: "/app/projets-etudes-rh", icone: "assignment", libelle: "Projets et études RH", acces: { module: "Projets et études RH", fonction: "Projets et études" }, groupe: "VI. Projets et études RH" },
           { to: "/app/statistiques", icone: "bar_chart", libelle: "Statistiques", acces: { module: "Statistiques & RBAC", fonction: "Statistiques" }, groupe: "VII. Statistiques" },
@@ -71,6 +79,14 @@ export const NAV: SectionNav[] = [
         libelle: "Secrétariat",
         resume: "Les secrétaires impriment les documents validés, les font signer et versent l'original.",
         acces: { module: "Carrières & Actes", fonction: "Secrétariat" },
+        horsAccueil: true,
+      },
+      {
+        to: "/app/courrier",
+        icone: "local_post_office",
+        libelle: "Service courrier",
+        resume: "Le service courrier reçoit l'acte de congé signé, le date, le scanne pour l'archivage et le remet à l'agent.",
+        acces: { module: "Carrières & Actes", fonction: "Courrier" },
         horsAccueil: true,
       },
       {
@@ -109,9 +125,9 @@ export const NAV: SectionNav[] = [
           { to: "/app/agents", icone: "badge", libelle: "Profil agent", acces: ACCES_PROFIL },
           // La boussole du travail : le courrier reçu, imputé, suivi. Ouverte à tout agent à qui un dossier est imputé.
           { to: "/app/mon-espace/dossiers", icone: "folder_open", libelle: "Dossiers en cours", acces: ACCES_PROFIL },
-          { to: "/app/tableau-de-bord", end: true, icone: "dashboard", libelle: "Tableau de bord", acces: { module: "Statistiques & RBAC", fonction: "Tableau de bord" }, groupe: MON_EQUIPE },
-          { to: "/app/mon-equipe/validations", icone: "rule", libelle: "Demandes en attente de validation", acces: ACCES_PROFIL, groupe: MON_EQUIPE },
-          { to: "/app/mon-equipe/ma-team", icone: "groups", libelle: "Ma team", acces: ACCES_PROFIL, groupe: MON_EQUIPE },
+          { to: "/app/tableau-de-bord", end: true, icone: "dashboard", libelle: "Tableau de bord", acces: ACCES_EQUIPE, groupe: MON_EQUIPE },
+          { to: "/app/mon-equipe/validations", icone: "rule", libelle: "Demandes en attente de validation", acces: ACCES_EQUIPE, groupe: MON_EQUIPE },
+          { to: "/app/mon-equipe/ma-team", icone: "groups", libelle: "Ma team", acces: ACCES_EQUIPE, groupe: MON_EQUIPE },
         ],
       },
     ],
@@ -179,8 +195,13 @@ function pageCourante(pathname: string, hash: string): { acces: AccesMenu; libel
   return actifs[0] ?? null;
 }
 
+/** Pages hors menu dont l'accès suit tout de même une rubrique de la matrice (RBAC). */
+const PAGES_HORS_MENU: { chemin: string; acces: AccesMenu }[] = [{ chemin: "/app/dossiers", acces: ACCES_PROFIL }];
+
 export function pageHorsHabilitation(pathname: string, hash: string, acces: SessionUser["acces"]): boolean {
   if (!acces) return false;
+  const hors = PAGES_HORS_MENU.find((page) => pathname === page.chemin || pathname.startsWith(`${page.chemin}/`));
+  if (hors) return !menuAutorise(acces, hors.acces);
   const choisi = pageCourante(pathname, hash);
   return choisi ? !menuAutorise(acces, choisi.acces) : false;
 }

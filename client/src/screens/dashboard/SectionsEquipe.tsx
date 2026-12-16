@@ -21,9 +21,6 @@ type Equipe = {
   soldes: (Fiche & { restant: number; reliquat: number; exercices: { annee: number; restant: number; reliquat: boolean }[] })[];
   plan_conges: null | {
     exercice: number;
-    statut: string;
-    limite_agents: string | null;
-    limite_hierarchie: string | null;
     saisis: number;
     chez_moi: number;
     agents: (Fiche & { etat: string; saisi: boolean; chez_moi: boolean; chez: string; periodes: { debut: string; fin: string }[] })[];
@@ -88,7 +85,6 @@ export function SectionsEquipe() {
       <div className={`${CARTE} text-center`}>
         <Icone nom="groups" className="text-3xl text-primary" />
         <p className="font-label-lg text-label-lg text-on-surface mt-1">Aucun agent n'est rattaché à votre équipe</p>
-        <p className={NOTE}>Les agents de la structure que vous dirigez apparaîtront ici.</p>
       </div>
     );
   }
@@ -151,7 +147,6 @@ function AVenir({ lignes }: { lignes: Equipe["a_venir"] }) {
   const page = usePagination(lignes, "a-venir");
   return (
     <Etat titre="Congés et permissions des 30 prochains jours">
-      <p className={`${NOTE} mb-4`}>Les départs accordés et ceux encore en circuit de validation, pour organiser le service.</p>
       <TableauListe colonnes={["Agent", "Nature", "Période", "Statut"]} vide={lignes.length ? null : "Aucun congé ni permission ne commence dans les 30 prochains jours."} page={{ ...page, libelle: "départ" }}>
         {page.visibles.map((ligne, index) => (
           <tr key={`${ligne.matricule}-${ligne.debut}-${index}`} className="border-b border-hairline text-on-surface align-top">
@@ -216,9 +211,7 @@ function PlanConges({ plan }: { plan: Equipe["plan_conges"] }) {
             {plan.chez_moi ? <> · <span className="font-bold text-error">{nombre(plan.chez_moi)}</span> attendent votre avis</> : null}
           </p>
           <p className={NOTE}>
-            Campagne : {plan.statut}
-            {plan.limite_agents ? ` · saisie des agents jusqu'au ${dateCourte(plan.limite_agents)}` : ""}
-            {plan.limite_hierarchie ? ` · avis des responsables jusqu'au ${dateCourte(plan.limite_hierarchie)}` : ""}
+            Calendrier annuel {plan.exercice} : les agents le renseignent quand ils veulent, vous le validez pour toute l'équipe.
           </p>
         </div>
         <Vues
@@ -256,7 +249,6 @@ function Echeances({ lignes }: { lignes: Equipe["echeances"] }) {
   const page = usePagination(lignes, "echeances");
   return (
     <Etat titre="Échéances de position des 90 prochains jours">
-      <p className={`${NOTE} mb-4`}>Détachements, mises à disposition, disponibilités et positions hors-cadre qui prennent fin : préparez le retour ou le renouvellement.</p>
       <TableauListe colonnes={["Agent", "Position", "Fin", "Reste"]} vide={lignes.length ? null : "Aucune position ne prend fin dans les 90 prochains jours."} page={{ ...page, libelle: "échéance" }}>
         {page.visibles.map((ligne) => (
           <tr key={`${ligne.matricule}-${ligne.fin}`} className="border-b border-hairline text-on-surface align-top">
@@ -275,7 +267,6 @@ function Departs({ lignes }: { lignes: Equipe["departs"] }) {
   const page = usePagination(lignes, "departs");
   return (
     <Etat titre="Départs à la retraite dans les 3 ans">
-      <p className={`${NOTE} mb-4`}>Les agents qui atteignent la limite d'âge : la relève et la passation sont à préparer.</p>
       <TableauListe colonnes={["Agent", "Fonction", "Limite d'âge", "Date de départ", "Dossier de retraite"]} vide={lignes.length ? null : "Aucun départ à la retraite dans les 3 prochaines années."} page={{ ...page, libelle: "agent" }}>
         {page.visibles.map((ligne) => (
           <tr key={ligne.matricule} className="border-b border-hairline text-on-surface align-top">

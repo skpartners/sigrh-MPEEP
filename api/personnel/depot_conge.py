@@ -38,8 +38,8 @@ def deposer(agent, payload: dict) -> str | None:
     jours = _decompte(debut, fin, annuel=type_conge is not None and _annuel(type_conge))
     if jours <= 0:
         return "Cette période ne compte aucun jour ouvrable."
-    # Le congé annuel suit les dates arrêtées par la campagne de planification : l'agent n'en donne pas d'autres,
-    # il active l'une de ses périodes. Sans plan arrêté (pas de campagne), la saisie des dates reste libre.
+    # Le congé annuel suit les dates arrêtées de son calendrier annuel : l'agent n'en donne pas d'autres,
+    # il active l'une de ses périodes. Sans calendrier arrêté, la saisie des dates reste libre.
     exercice = None
     if type_conge is not None and _annuel(type_conge):
         erreur, exercice = _controler_exercice(agent, payload, debut, fin, jours)
@@ -78,7 +78,7 @@ def deposer(agent, payload: dict) -> str | None:
             fin=fin,
             exercice=exercice,
         )
-        _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees)
+        _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees, avec_acte=type_conge is not None)
         adresser_au_superieur(demande, superieur)
         from .demande_acte import _prevenir_suivants
 
@@ -118,7 +118,7 @@ def periodes_arretees(agent) -> list[tuple[date, date]]:
     """Périodes de congé annuel arrêtées pour l'agent (début, jour de reprise), dans l'ordre du calendrier."""
     from .models import PlanConge
 
-    plan = PlanConge.objects.filter(agent__username=agent.matricule, palier=PlanConge.Palier.PUBLIE).order_by("-campagne__exercice").first()
+    plan = PlanConge.objects.filter(agent__username=agent.matricule, palier=PlanConge.Palier.PUBLIE).order_by("-exercice").first()
     if plan is None:
         return []
     periodes = [(plan.debut, plan.fin + timedelta(days=1))]
@@ -136,7 +136,7 @@ def _controler_plan_arrete(agent, debut: date, fin: date) -> str | None:
     if not arretees:
         return None
     if (debut, fin) not in arretees:
-        return "Votre congé annuel suit les dates arrêtées par la campagne : choisissez l'une de vos périodes."
+        return "Votre congé annuel suit les dates arrêtées de votre calendrier : choisissez l'une de vos périodes."
     if _periode_demandee(agent, debut, fin):
         return "Cette période a déjà été demandée."
     # Deux tranches : la plus ancienne se demande d'abord.
@@ -153,7 +153,7 @@ def _controler_exercice(agent, payload: dict, debut: date, fin: date, jours: int
 
     droits = list(DroitConge.objects.filter(agent=agent))
     if not droits:
-        # Droits non chargés pour cet agent : seule la règle de la campagne s'applique.
+        # Droits non chargés pour cet agent : seule la règle du calendrier arrêté s'applique.
         return _controler_plan_arrete(agent, debut, fin), None
     ouverts = {droit.annee: droit for droit in droits if droit.restant > 0}
     if not ouverts:
@@ -218,6 +218,17 @@ def _ouvrables(debut: date, fin: date) -> int:
     return compte
 
 
+def _circuit_conge(configurees: list[tuple[str, str]] | None) -> list[tuple[str, str]]:
+    """Visas en ligne d'un congé : le N+1, puis l'équipe RH (ou le sous-directeur du personnel). Le DRH ne vise pas : il signe l'acte."""
+    from .demande_acte import INSTANCE_RH
+
+    ecartes = {"Visa DRH", "Scan versé", "Visa de la sous-direction", INSTANCE_RH}
+    gardees = [(instance, fonction) for instance, fonction in (configurees or []) if instance not in ecartes]
+    if not gardees:
+        gardees = [("Visa du chef de service", "Supérieur hiérarchique")]
+    return [*gardees, (INSTANCE_RH, "Responsable RH ou sous-directeur du personnel")]
+
+
 def _visas(
     demande: Demande,
     aujourd_hui: date,
@@ -226,6 +237,7 @@ def _visas(
     interim: str,
     observations: str,
     configurees: list[tuple[str, str]] | None,
+    avec_acte: bool = False,
 ) -> None:
     agent = demande.agent
     commentaire = f"Demande déposée du {debut.strftime('%d/%m/%Y')} au {fin.strftime('%d/%m/%Y')}."
@@ -236,16 +248,26 @@ def _visas(
     etapes = [
         (1, "Requête déposée", agent.nom_complet, agent.fonction or "Agent demandeur", "Déposée", commentaire, aujourd_hui),
     ]
-    suite = configurees or [
-        ("Visa du chef de service", "Supérieur hiérarchique"),
-        ("Visa de la sous-direction", "SD Carrières et Actes"),
-        ("Visa DRH", "Directeur des Ressources Humaines"),
-        ("Scan versé", "Versement du papier à en-tête"),
-    ]
+    if avec_acte:
+        suite = _circuit_conge(configurees)
+    else:
+        suite = configurees or [
+            ("Visa du chef de service", "Supérieur hiérarchique"),
+            ("Visa de la sous-direction", "SD Carrières et Actes"),
+            ("Visa DRH", "Directeur des Ressources Humaines"),
+            ("Scan versé", "Versement du papier à en-tête"),
+        ]
     etapes.extend(
         (ordre, instance, "", fonction or "Validation", "En attente", "", None)
         for ordre, (instance, fonction) in enumerate(suite, start=2)
     )
+    if avec_acte:
+        # Après les visas en ligne, l'acte original suit son parcours papier (rédaction, signature, courrier, remise).
+        from .acte_conge import ETAPES, LIBELLE_ACTEUR
+
+        etapes.extend(
+            (len(etapes) + 1, libelle, "", LIBELLE_ACTEUR[acteur], "En attente", "", None) for _code, libelle, acteur in ETAPES
+        )
     VisaDemande.objects.bulk_create(
         [
             VisaDemande(

@@ -45,7 +45,6 @@ export function PageJuridique({ document }: { document: DocumentJuridique }) {
               Document juridique
             </p>
             <h1 className="font-headline-lg text-headline-lg text-on-surface">{document.titre}</h1>
-            <p className="mt-2 max-w-3xl font-body-lg text-body-lg text-on-surface-variant">{document.resume}</p>
             <dl className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {document.tuiles.map((tuile) => (
                 <div key={tuile.libelle} className="rounded-lg border border-hairline bg-surface-container-lowest px-3 py-2">

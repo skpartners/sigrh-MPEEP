@@ -152,7 +152,6 @@ export function HabilitationsScreen() {
                 </div>
               </div>
             </div>
-            <p className="lg:hidden font-body-sm text-body-sm text-on-surface-variant">Faites défiler le tableau pour voir chaque entrée du menu.</p>
             <div className={`${CARD} overflow-x-auto`}>
               <table className="tableau-fixe w-max min-w-full text-left border-collapse">
                 <thead>

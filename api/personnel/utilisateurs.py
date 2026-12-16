@@ -8,6 +8,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from . import mots_de_passe
 from .effectifs import _ligne_structure
 from .models import Agent, EntiteTutelle, ModuleHabilitation, Profil, RoleMatrice
 from .roles import ROLE_SECRETAIRE, ROLES_SIMPLES
@@ -620,10 +621,11 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
     if mot_de_passe or confirmation:
         if mot_de_passe != confirmation:
             return None, Response({"detail": "La confirmation du mot de passe ne correspond pas."}, status=400)
-    if creation or mot_de_passe:
-        if len(mot_de_passe) < 8:
-            return None, Response({"detail": "Le mot de passe doit compter au moins 8 caractères."}, status=400)
     matricule = _texte(data.get("matricule"))
+    if creation or mot_de_passe:
+        motif = mots_de_passe.refus(mot_de_passe, User(username=matricule, first_name=prenoms, last_name=nom))
+        if motif:
+            return None, Response({"detail": motif}, status=400)
     matricule_superieur = _texte(data.get("superieur"))
     structure = EntiteTutelle.objects.select_related("pole", "parent").filter(code=structure_code).first()
     if structure is None:
@@ -787,6 +789,7 @@ def utilisateurs(request):
         structure=saisie["structure"],
         superieur=saisie["superieur"],
         interim=saisie["interim"],
+        mot_de_passe_a_changer=True,
         acces_personnel=saisie["acces_personnel"],
         habilitations=saisie["habilitations"],
         precisions=saisie["precisions"],
@@ -828,6 +831,10 @@ def utilisateur(request, matricule: str):
     if saisie["mot_de_passe"]:
         user.set_password(saisie["mot_de_passe"])
     user.save()
+    # Un mot de passe choisi par un tiers est provisoire.
+    if saisie["mot_de_passe"] and user.pk != request.user.pk:
+        Profil.objects.filter(user=user).update(mot_de_passe_a_changer=True)
+        user.profil.mot_de_passe_a_changer = True
     profil = user.profil
     profil.fonction = saisie["fonction"]
     profil.role = saisie["role"]
@@ -877,6 +884,55 @@ def _actuel(user: User) -> dict:
     }
 
 
+# La GRH est réservée aux services des ressources humaines : modules entiers, et rubriques de « Statistiques & RBAC » qui en relèvent.
+MODULES_GRH = ("Carrières & Actes", "Social & Santé", "Formations", "GPEC", "Projets et études RH")
+RUBRIQUES_GRH_STATISTIQUES = ("Statistiques", "Communication", "Exports", "Compositions")
+
+
+def _dans_les_rh(profil: Profil) -> bool:
+    """Rattaché (ou intérimaire) à la DRH ; tant qu'elle n'a pas de titulaire, à la sous-direction du personnel de la DAAF."""
+    from .planification import STRUCTURE_SD_PERSONNEL, _titulaires_drh
+    from .rattachement import structures_sous
+
+    nomme = bool(_titulaires_drh())
+    interim = profil.interim_id
+    # Une fois le DRH nommé, l'intérim de son poste tombe : le DAAF ne le garde pas, même resté inscrit sur son compte.
+    if nomme and interim and profil.interim.code == "drh":
+        interim = None
+    postes = {profil.structure_id, interim} - {None}
+    if not postes:
+        return False
+    codes = ["drh"] if nomme else ["drh", STRUCTURE_SD_PERSONNEL]
+    return bool(postes & structures_sous(list(EntiteTutelle.objects.filter(code__in=codes))))
+
+
+def _borner_a_la_structure(profil: Profil, acces: dict) -> dict:
+    """La matrice raisonne par rôle ; pour la GRH, la structure de rattachement compte aussi.
+
+    Côté direction, la GRH revient au DRH, ou au DAAF qui assume son intérim tant qu'il n'est pas nommé. Un autre directeur, ou un
+    sous-directeur hors des services RH, n'y entre pas ; un chef de service des RH y garde les congés et les absences.
+    Des habilitations personnalisées sur un compte restent telles que l'administrateur les a posées.
+    """
+    if profil.administrateur or profil.habilitations is not None or profil.role not in {"Directeur", "Sous directeur", "Chef de service"}:
+        return acces
+    rh = _dans_les_rh(profil)
+    if profil.role in {"Directeur", "Sous directeur"} and not rh:
+        for cle in acces["fonctions"]:
+            module, _, fonction = cle.partition("|")
+            if module in MODULES_GRH or (module == "Statistiques & RBAC" and fonction in RUBRIQUES_GRH_STATISTIQUES):
+                acces["fonctions"][cle] = "refus"
+        for module in MODULES_GRH:
+            if module in acces["modules"]:
+                acces["modules"][module] = "refus"
+    elif profil.role == "Chef de service" and rh:
+        for fonction, droit in (("Congés", "validation"), ("Absences", "lecture")):
+            cle = f"Carrières & Actes|{fonction}"
+            if cle in acces["fonctions"]:
+                acces["fonctions"][cle] = droit
+                acces["modules"]["Carrières & Actes"] = "lecture" if acces["modules"].get("Carrières & Actes") == "refus" else acces["modules"]["Carrières & Actes"]
+    return acces
+
+
 def acces_menu(profil: Profil) -> dict:
     """Droits effectifs du compte, pour griser les entrées de menu hors habilitation."""
     modules = _modules()
@@ -891,7 +947,7 @@ def acces_menu(profil: Profil) -> dict:
             return "refus"
         return droit
 
-    return {
+    acces = {
         "modules": {module.libelle: droit_module(index, module) for index, module in enumerate(modules)},
         "fonctions": {
             f"{module.libelle}|{fonction.libelle}": resolues.get(
@@ -901,3 +957,4 @@ def acces_menu(profil: Profil) -> dict:
             for fonction in module.fonctions.all()
         },
     }
+    return _borner_a_la_structure(profil, acces)

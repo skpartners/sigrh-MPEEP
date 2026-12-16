@@ -156,3 +156,71 @@ def test_un_enfant_avec_acte_differe_passe_quand_les_deux_capacites_sont_accorde
     auth = _connexion(api, "340188P")
     reponse = api.post(ROUTE_ENFANTS, {**ENFANT, "fichier": _acte()}, format="multipart", HTTP_X_HORS_LIGNE="1", HTTP_IDEMPOTENCY_KEY="e-2", **auth)
     assert reponse.status_code == 201, reponse.content
+
+
+def test_le_calendrier_de_conges_saisi_hors_ligne_part_une_seule_fois(api):
+    from django.utils import timezone
+
+    from personnel.models import MouvementPlanConge, PlanConge
+
+    auth = _connexion(api, "340188P")
+    annee = timezone.localdate().year + 1
+    corps = {"exercice": annee, "debut": f"{annee}-07-05", "fin": f"{annee}-07-16"}
+    entetes = {**auth, "HTTP_IDEMPOTENCY_KEY": "calendrier-hors-ligne-1", "HTTP_X_HORS_LIGNE": "1", "HTTP_X_SAISI_LE": timezone.now().isoformat()}
+    route = "/api/v1/conges/planification/deposer/"
+
+    premier = api.post(route, corps, format="json", **entetes)
+    assert premier.status_code == 200, premier.content
+    rejeu = api.post(route, corps, format="json", **entetes)
+    assert rejeu.status_code == 200
+    plan = PlanConge.objects.get(exercice=annee, agent__username="340188P")
+    assert MouvementPlanConge.objects.filter(plan=plan).count() == 1
+
+    # Le droit retiré au rôle vaut aussi pour une saisie déjà en attente sur un appareil.
+    _retirer(api, "Agent", "conge")
+    Profil.objects.filter(user__username="340188P").update(role="Agent")
+    refus = api.post(route, corps, format="json", **{**entetes, **_connexion(api, "340188P"), "HTTP_IDEMPOTENCY_KEY": "calendrier-hors-ligne-2"})
+    assert refus.status_code == 403
+
+
+def test_toute_saisie_est_rejouable_une_seule_fois_et_soumise_au_droit_du_role(api):
+    from django.utils import timezone
+
+    from personnel.models import ProjetRH
+
+    Profil.objects.filter(user__username="DRH-2018-044").update(administrateur=True)
+    auth = _connexion(api, "DRH-2018-044")
+    entetes = {**auth, "HTTP_IDEMPOTENCY_KEY": "projet-1", "HTTP_X_HORS_LIGNE": "1", "HTTP_X_SAISI_LE": timezone.now().isoformat()}
+    corps = {"intitule": "Saisi sans réseau", "nature": "projet", "echeance": "2027-03-31"}
+    # Une route qui n'avait rien de prévu pour le hors ligne ne crée qu'une fois, et rend la même réponse au rejeu.
+    premier = api.post("/api/v1/projets/", corps, format="json", **entetes)
+    rejeu = api.post("/api/v1/projets/", corps, format="json", **entetes)
+    assert premier.status_code == rejeu.status_code == 201
+    assert rejeu["Idempotent-Replayed"] == "true" and rejeu.json()["id"] == premier.json()["id"]
+    assert ProjetRH.objects.filter(intitule="Saisi sans réseau").count() == 1
+    # Les réglages et les comptes ne se diffèrent jamais.
+    assert api.patch(ROUTE_MATRICE, {}, format="json", **{**entetes, "HTTP_IDEMPOTENCY_KEY": "reglage-1"}).status_code == 403
+
+
+def test_sans_le_droit_validations_et_gestion_la_saisie_differee_est_refusee(api):
+    _retirer(api, "Agent", "saisie")
+    Profil.objects.filter(user__username="340188P").update(role="Agent")
+    auth = _connexion(api, "340188P")
+    route = "/api/v1/notifications/tout-lu/"
+    differe = {**auth, "HTTP_X_HORS_LIGNE": "1", "HTTP_IDEMPOTENCY_KEY": "refus-1"}
+    assert api.post("/api/v1/sondage/", {}, format="json", **differe).status_code == 403
+    # Les actions qui ont leur propre case ne sont pas concernées.
+    assert api.post(route, {}, format="json", **{**differe, "HTTP_IDEMPOTENCY_KEY": "lu-1"}).status_code == 200
+
+
+
+def test_le_delai_de_session_hors_connexion_est_plus_court_que_le_delai_en_ligne(api):
+    Profil.objects.filter(user__username="DRH-2018-044").update(administrateur=True)
+    auth = _connexion(api, "DRH-2018-044")
+    reglages = api.get("/api/v1/parametres/", **auth).json()
+    assert reglages["inactivite_hors_ligne_minutes"] == 5 < reglages["inactivite_minutes"]
+    route = "/api/v1/parametres/inactivite/"
+    assert api.post(route, {"minutes": 20, "minutes_hors_ligne": 30}, format="json", **auth).status_code == 400
+    assert api.post(route, {"minutes": 20, "minutes_hors_ligne": 3}, format="json", **auth).json()["inactivite_hors_ligne_minutes"] == 3
+    # Un délai en ligne ramené sous le délai hors ligne s'impose aux deux.
+    assert api.post(route, {"minutes": 2}, format="json", **auth).json()["inactivite_hors_ligne_minutes"] == 2

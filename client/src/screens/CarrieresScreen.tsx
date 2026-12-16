@@ -525,7 +525,6 @@ function AlertesReleve({ alertes }: { alertes: Alerte[] | undefined }) {
           Relève des postes clés
         </h2>
       </div>
-      <p className="font-body-sm text-body-sm text-on-surface-variant">Postes de direction dont le titulaire atteint bientôt la limite d'âge.</p>
       <ul className="space-y-3">
         {alertes === undefined ? [0, 1, 2].map((index) => <li key={index}><Skeleton className="h-32 rounded-lg" /></li>) : null}
         {alertes?.map((alerte) => {

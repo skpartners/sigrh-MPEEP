@@ -9,7 +9,7 @@ import { Icone } from "../ui/Icone";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../ui/Modale";
 import { SelectEmploi, useNomenclature } from "../ui/Nomenclature";
 import { Pagination, usePagination } from "../ui/Pagination";
-import { LIBELLE_ETAT, type CampagneBesoins, type EmploiBesoins, type FicheBesoins, type NoeudBesoins, type TotauxBesoins } from "./gpec/besoinsCommun";
+import { type CampagneBesoins, type EmploiBesoins, type FicheBesoins, type NoeudBesoins, type TotauxBesoins } from "./gpec/besoinsCommun";
 import { Select } from "../ui/Select";
 
 export type MesBesoins =
@@ -80,9 +80,6 @@ function VersementFichier({ actif }: { actif: boolean }) {
       <h3 id="titre-fichier-besoins" className="flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface font-bold">
         <Icone nom="upload_file" className="text-primary text-xl" />Exprimer mes besoins par fichier
       </h3>
-      <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
-        Renseignez le modèle reçu à l'ouverture de l'appel (ou téléchargez-le ici), puis versez-le : vos besoins sont enregistrés d'un coup.
-      </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-outline-variant px-4 py-2.5 font-label-md text-label-md text-on-surface hover:bg-surface-container-low"
           onClick={() => void telecharger("/api/v1/besoins/modele/", "modele-expression-besoins.xlsx")}>
@@ -96,7 +93,6 @@ function VersementFichier({ actif }: { actif: boolean }) {
           <Icone nom={enCours ? "progress_activity" : "cloud_upload"} className={`text-lg ${enCours ? "motion-spin" : ""}`} />Verser le fichier renseigné
         </button>
       </div>
-      {!actif ? <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Le versement est possible tant que l'appel est ouvert.</p> : null}
       {erreur ? <p role="alert" className="mt-3 text-sm text-error">{erreur}</p> : null}
       {lignes.length > 0 ? (
         <ul className="mt-2 max-h-48 overflow-auto rounded-lg bg-error-container/50 px-3 py-2 space-y-1" aria-label="Lignes incorrectes">
@@ -110,7 +106,7 @@ function VersementFichier({ actif }: { actif: boolean }) {
   );
 }
 
-/** Onglet du profil d'un gestionnaire RH : il répond à l'appel et suit la remontée de ses structures. */
+/** Onglet du profil d'un gestionnaire RH : ses besoins et ceux de ses structures. */
 export function BesoinsResponsable() {
   const client = useQueryClient();
   const feedback = useFeedback();
@@ -159,10 +155,6 @@ export function BesoinsResponsable() {
                 {passe ? <span className="font-body-sm text-body-sm text-on-surface-variant">Consultation seule</span> : null}
               </label>
             ) : null}
-            <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
-              {LIBELLE_ETAT(campagne)}{campagne?.limite ? ` · réponse avant le ${dateCourte(campagne.limite)}` : ""}
-            </p>
-            {campagne?.cadrage ? <p className="mt-2 font-body-md text-body-md text-on-surface">{campagne.cadrage}</p> : null}
           </div>
         </div>
       </section>
@@ -184,7 +176,7 @@ export function BesoinsResponsable() {
             </thead>
             <tbody>
               {fiches.length === 0 ? (
-                <tr><td colSpan={5} className="py-6 text-on-surface-variant">{campagne ? "Vous n'avez pas encore exprimé de besoin." : "Aucun appel n'a été lancé."}</td></tr>
+                <tr><td colSpan={5} className="py-6 text-on-surface-variant">{campagne ? "Vous n'avez pas encore exprimé de besoin." : "Aucun besoin exprimé."}</td></tr>
               ) : page.visibles.map((f) => (
                 <tr key={f.reference} title={saisissable ? `Modifier ${f.profil}` : undefined} onClick={saisissable ? ouvreAuClic(() => setEdition(f)) : undefined} className={`border-b border-hairline text-on-surface align-top ${saisissable ? "cursor-pointer hover:bg-surface-container-low/70" : ""}`}>
                   <td className="py-3 pr-4">{f.entite.nom}</td>

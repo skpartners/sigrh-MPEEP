@@ -1,7 +1,8 @@
-"""Expression des besoins par fichier : le gestionnaire RH télécharge le modèle, le renseigne, puis le verse.
+"""Expression des besoins par fichier : on télécharge le modèle, on le renseigne, puis on le verse.
 
-Le modèle est le classeur que la DRH adresse aux gestionnaires à l'ouverture de l'appel. Le versement est tout ou rien :
-une seule ligne incorrecte et rien n'est enregistré ; les lignes à corriger sont listées.
+La DRH (et l'administrateur) charge les classeurs de toutes les structures, sans appel ni réponse : les besoins alimentent
+directement le système, sur l'exercice de l'année en cours. Le versement est tout ou rien : une seule ligne incorrecte et
+rien n'est enregistré ; les lignes à corriger sont listées.
 """
 
 from django.db import transaction
@@ -12,15 +13,33 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .besoins import PLAFOND_AGENTS, _campagne, _ouverte, _structures_du_responsable
+from .besoins import PLAFOND_AGENTS, _campagne, _est_pilote, _ouverte, _structures_du_responsable
 from .classeur import habiller
 from .effectifs import _reference
 from .import_agents import _lire_feuille, _norm
-from .models import EmploiReferentiel, EntiteTutelle, FicheBesoin
+from .models import CampagneBesoin, EmploiReferentiel, EntiteTutelle, FicheBesoin
 
 TAILLE_MAX = 5 * 1024 * 1024
 COLONNES = ("Structure", "Emploi", "Fonctionnaires", "Motif")
 LIGNES_A_RENSEIGNER = 40
+
+
+def _structures_de_saisie(user) -> list[EntiteTutelle]:
+    """Les structures que le compte peut renseigner : la sienne (gestionnaire RH), ou toutes (DRH, administrateur)."""
+    structures = _structures_du_responsable(user)
+    if structures or not _est_pilote(user):
+        return structures
+    return list(EntiteTutelle.objects.exclude(niveau=EntiteTutelle.Niveau.MINISTERE).order_by("ordre", "nom"))
+
+
+def _campagne_de_chargement() -> CampagneBesoin:
+    """L'exercice de l'année en cours, créé ou rouvert au besoin : charger un fichier n'exige aucun appel."""
+    aujourd_hui = timezone.localdate()
+    campagne, _ = CampagneBesoin.objects.get_or_create(exercice=aujourd_hui.year, defaults={"ouverte_le": aujourd_hui})
+    if not campagne.ouverte or campagne.limite:
+        campagne.ouverte, campagne.limite = True, None
+        campagne.save(update_fields=["ouverte", "limite"])
+    return campagne
 
 
 def modele(structures: list[EntiteTutelle]) -> bytes:
@@ -126,9 +145,9 @@ def lire(contenu: bytes, structures: list[EntiteTutelle]) -> tuple[list[dict], l
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def modele_besoins(request):
-    structures = _structures_du_responsable(request.user)
+    structures = _structures_de_saisie(request.user)
     if not structures:
-        return Response({"detail": "Seul un gestionnaire RH exprime les besoins de sa structure."}, status=403)
+        return Response({"detail": "Seuls la DRH et les gestionnaires RH chargent des besoins."}, status=403)
     reponse = HttpResponse(modele(structures), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     reponse["Content-Disposition"] = 'attachment; filename="modele-expression-besoins.xlsx"'
     return reponse
@@ -139,13 +158,16 @@ def modele_besoins(request):
 @parser_classes([MultiPartParser, FormParser])
 def verser_besoins(request):
     """Enregistre les besoins du classeur renseigné, tout ou rien ; un emploi déjà demandé est corrigé."""
-    structures = _structures_du_responsable(request.user)
+    structures = _structures_de_saisie(request.user)
     if not structures:
-        return Response({"detail": "Seul un gestionnaire RH exprime les besoins de sa structure."}, status=403)
-    campagne = _campagne()
-    refus = _ouverte(campagne)
-    if refus:
-        return refus
+        return Response({"detail": "Seuls la DRH et les gestionnaires RH chargent des besoins."}, status=403)
+    if _est_pilote(request.user):
+        campagne = _campagne_de_chargement()
+    else:
+        campagne = _campagne()
+        refus = _ouverte(campagne)
+        if refus:
+            return refus
     fichier = request.FILES.get("fichier")
     if fichier is None:
         return Response({"detail": "Choisissez le classeur Excel renseigné (.xlsx)."}, status=400)

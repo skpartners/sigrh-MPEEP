@@ -395,7 +395,6 @@ function EnfantsACharge({ agent }: { agent: Dossier }) {
             <input key={cleActe} id="enfant-acte" type="file" required accept=".pdf,.png,.jpg,.jpeg,.webp"
               onChange={(e) => setActe(e.target.files?.[0] ?? null)}
               className="block w-full text-sm text-on-surface file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-on-primary" />
-            <p className="mt-1 text-sm text-on-surface-variant">PDF ou image, 15 Mo maximum. Il est classé dans Mes documents.</p>
           </div>
         </div>
         {erreur ? <p role="alert" className="text-sm text-error">{erreur}</p> : null}
@@ -555,7 +554,6 @@ function ParcoursAcademique({ agent }: { agent: Dossier }) {
             <input key={cleFichier} id="diplome-fichier" type="file" required={!pieceId} accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={Boolean(pieceId)}
               onChange={(e) => setFichier(e.target.files?.[0] ?? null)}
               className="block w-full text-sm text-on-surface file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-on-primary disabled:opacity-60" />
-            <p className="mt-1 text-sm text-on-surface-variant">PDF ou image, 15 Mo maximum. Il est classé dans Mes documents.</p>
           </div>
           {piecesLibres.length ? (
             <div className="sm:col-span-3">
@@ -731,14 +729,14 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
   const [photoOuverte, setPhotoOuverte] = useState(false);
   const modifiable = agent.modifiable !== false;
   const mobilite = useQuery({ queryKey: ["mobilite"], queryFn: () => api<{ mes_mutations: { statut: string }[] }>("/api/v1/mobilite/"), enabled: modifiable });
-  // Campagne de congés ouverte aux agents : tant que l'agent n'a pas déposé ses dates, la pastille de l'onglet reste affichée.
+  // Calendrier de congés ouvert chez l’agent : tant qu’il n’a pas déposé ses dates, la pastille de l’onglet reste affichée.
   const moi = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity });
   const campagneConges = useQuery({
     queryKey: ["planification-conges"],
-    queryFn: () => api<{ campagne: { formulaire: boolean } | null }>("/api/v1/conges/planification/"),
+    queryFn: () => api<{ formulaire: boolean; plans: { moi: boolean }[] }>("/api/v1/conges/planification/"),
     enabled: moi.data?.matricule === agent.matricule,
   });
-  const campagneAttendue = Boolean(campagneConges.data?.campagne?.formulaire);
+  const campagneAttendue = Boolean(campagneConges.data?.formulaire && !campagneConges.data.plans.some((plan) => plan.moi));
   // « Événements » sont ceux de la personne connectée : ils n'ont pas de sens sur le dossier d'un autre agent.
   const estMoi = moi.data?.matricule === agent.matricule;
   // Le profil ne montre que mes propres demandes : celles de mes agents se suivent dans Mon espace › Mon équipe.

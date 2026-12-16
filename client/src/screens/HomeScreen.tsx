@@ -102,7 +102,7 @@ export function HomeScreen() {
                   style={{ "--delay": "160ms" } as React.CSSProperties}
                 >
 
-            Un outil unique, au service des agents et des structures du ministère, pour suivre les carrières et les dossiers du personnel, les congés et les absences, le plan de formation, la programmation des effectifs et le courrier, avec les statistiques de pilotage.
+            Un outil unique, au service des agents et des structures du ministère, pour suivre les carrières et les dossiers du personnel, les congés et les absences, le plan de formation, la recrutement et le courrier, avec les statistiques de pilotage.
 
                 </p>
                 {/* Groupe de CTAs */}

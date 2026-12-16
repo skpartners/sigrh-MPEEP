@@ -32,8 +32,7 @@ export function Besoins({ data }: { data: TableauFormation }) {
     <section aria-labelledby="titre-besoins">
       <EnTeteSection
         icone="analytics"
-        titre="Collecte des besoins"
-        sousTitre="Le ministère envoie la demande à chaque agent. L'agent renseigne ses besoins dans son profil, ou indique RAS."
+        titre="Collecte des besoins des agents"
         action={
           collecte?.ouverte ? (
             <button type="button" className="h-10 px-3 rounded border border-outline-variant font-label-md text-label-md hover:bg-surface-container" onClick={cloturer}>
@@ -58,16 +57,8 @@ export function Besoins({ data }: { data: TableauFormation }) {
       ) : (
         <div className={`${CARTE} p-5 mb-5`}>
           <p className="font-body-sm text-body-sm text-on-surface">Aucune collecte n'a encore été lancée pour l'exercice {data.exercice}.</p>
-          <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">Lancez-la : chaque agent reçoit une alerte et une notification jusqu'à ce qu'il renseigne ses besoins ou dise RAS.</p>
         </div>
       )}
-
-      {collecte ? (
-        <p className="font-body-sm text-body-sm text-on-surface mb-4">
-          {collecte.ouverte ? "Collecte ouverte" : "Collecte close"} jusqu'au {dateCourte(collecte.date_limite)}
-          {collecte.communique ? ` · ${collecte.communique}` : ""}
-        </p>
-      ) : null}
 
       {data.besoins.length === 0 ? (
         <Vide icone="analytics" titre="Aucun besoin exprimé" texte={collecte?.ouverte ? "Les réponses des agents apparaîtront ici." : "Lancez une collecte pour recevoir les besoins des agents."} />

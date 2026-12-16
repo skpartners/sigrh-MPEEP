@@ -57,6 +57,11 @@ def dans_le_perimetre(vue):
         agent = Agent.objects.filter(matricule=matricule).first()
         if agent is not None and not agent_visible(request.user, agent):
             return refus_hors_perimetre()
-        return vue(request, matricule, *args, **kwargs)
+        reponse = vue(request, matricule, *args, **kwargs)
+        if agent is not None and reponse.status_code < 300:
+            from .consultations import noter
+
+            noter(request, matricule, vue.__name__)
+        return reponse
 
     return enveloppe

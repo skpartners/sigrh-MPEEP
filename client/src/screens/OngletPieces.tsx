@@ -221,7 +221,6 @@ export function OngletPieces({ agent }: { agent: Dossier }) {
               <Icone nom="policy" className="text-primary text-xl" />
               <h3 className="font-headline-sm text-headline-sm font-bold text-on-surface">Derniers versements</h3>
             </div>
-            <p className="font-body-sm text-body-sm text-on-surface-variant">Les pièces les plus récemment déposées dans ce coffre.</p>
             {recentes.length === 0 ? (
               <p className="font-body-sm text-body-sm text-on-surface-variant">Aucun versement.</p>
             ) : (
@@ -444,7 +443,6 @@ function DepotPiece({ agent, onClose, onEnregistre }: {
               parcourez vos fichiers
             </button>
           </p>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">PDF, PNG, JPG ou WEBP · 15 Mo par document</p>
           {fichier ? <p className="font-label-md text-label-md text-primary font-semibold">{fichier.name}</p> : null}
           <input
             ref={fichierRef}

@@ -20,6 +20,8 @@ from .parametres import _droit, _peut_modifier
 from .utilisateurs import RANG
 
 ENTETE_DIFFERE = "X-Hors-Ligne"
+# Vues qui contrôlent elles-mêmes leur capacité hors ligne : le contrôle général « Validations et gestion » ne s'y ajoute pas.
+AVEC_CAPACITE_PROPRE: set[tuple[str, str]] = set()
 REFUS_DIFFERE = "Votre rôle n'est pas autorisé à faire cette action hors ligne. Elle n'a pas été enregistrée."
 
 
@@ -48,6 +50,8 @@ def exiger_hors_ligne(*capacites: str):
     (une action qui modifie le dossier et joint un fichier demande « Dossier » et « Pièces jointes »)."""
 
     def decorateur(vue):
+        AVEC_CAPACITE_PROPRE.add((vue.__module__, vue.__name__))
+
         @wraps(vue)
         def enveloppe(request, *args, **kwargs):
             if request.headers.get(ENTETE_DIFFERE):

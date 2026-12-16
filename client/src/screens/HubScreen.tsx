@@ -173,7 +173,7 @@ export function HubScreen() {
 const TUILE = "flex h-full flex-col items-center gap-1 rounded-lg bg-surface-container-low px-1 py-2 text-center font-label-sm text-label-sm text-on-surface-variant";
 
 /**
- * La carte d'un module : une pastille et le titre, une phrase, les premiers sous-menus en tuiles d'icônes, puis « Ouvrir ».
+ * La carte d'un module : une pastille et le titre, les premiers sous-menus en tuiles d'icônes, puis « Ouvrir ».
  * Toute la carte ouvre le module (le titre porte le lien, étendu sur la carte) ; chaque tuile ouvre directement sa page.
  */
 export function CarteModule({
@@ -199,8 +199,23 @@ export function CarteModule({
   const tuiles = enfants.length <= TUILES_MAX ? enfants : enfants.slice(0, TUILES_MAX - 1);
   const reste = enfants.length - tuiles.length;
   const detail = enfants.length > 0 ? `${enfants.length} sous-menu${enfants.length > 1 ? "s" : ""}` : "Accès direct";
-  const phrase = lien.accroche ?? lien.resume;
   const titre = "block font-headline-sm text-headline-sm font-bold leading-snug text-on-surface";
+
+  const tuile = (enfant: (typeof enfants)[number]) => (
+    <li key={enfant.to}>
+      {autorise ? (
+        <Link to={enfant.to} title={enfant.libelle} className={`${TUILE} relative z-10 transition-colors hover:bg-surface-container hover:text-on-surface`}>
+          <Icone nom={enfant.icone} className={`text-xl ${accent.icone}`} />
+          <span className="line-clamp-2 break-words leading-tight">{enfant.libelle}</span>
+        </Link>
+      ) : (
+        <span title={enfant.libelle} className={TUILE}>
+          <Icone nom={enfant.icone} className={`text-xl ${accent.icone}`} />
+          <span className="line-clamp-2 break-words leading-tight">{enfant.libelle}</span>
+        </span>
+      )}
+    </li>
+  );
 
   const classe = `group relative flex min-h-44 flex-col rounded-2xl border border-hairline bg-white p-4 shadow-sm transition-[border-color,transform] duration-200 ${
     autorise ? `${accent.contour} hover:z-10 hover:scale-[1.01] motion-reduce:hover:scale-100` : ""
@@ -228,25 +243,9 @@ export function CarteModule({
           </div>
         </div>
 
-        {phrase ? <p className="line-clamp-3 font-body-sm text-body-sm leading-relaxed text-on-surface-variant">{phrase}</p> : null}
-
         {tuiles.length > 0 ? (
           <ul className="grid grid-cols-4 gap-2">
-            {tuiles.map((enfant) => (
-              <li key={enfant.to}>
-                {autorise ? (
-                  <Link to={enfant.to} title={enfant.libelle} className={`${TUILE} relative z-10 transition-colors hover:bg-surface-container hover:text-on-surface`}>
-                    <Icone nom={enfant.icone} className={`text-xl ${accent.icone}`} />
-                    <span className="line-clamp-2 break-words leading-tight">{enfant.libelle}</span>
-                  </Link>
-                ) : (
-                  <span title={enfant.libelle} className={TUILE}>
-                    <Icone nom={enfant.icone} className={`text-xl ${accent.icone}`} />
-                    <span className="line-clamp-2 break-words leading-tight">{enfant.libelle}</span>
-                  </span>
-                )}
-              </li>
-            ))}
+            {tuiles.map(tuile)}
             {reste > 0 ? (
               <li>
                 <span title={enfants.slice(tuiles.length).map((enfant) => enfant.libelle).join(", ")} className={TUILE}>

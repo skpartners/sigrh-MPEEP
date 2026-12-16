@@ -1,5 +1,7 @@
 import { purgerLecture } from "../hors-ligne/lecture";
-import { signalerCoupure } from "../hors-ligne/connexion";
+import { etatConnexion, signalerCoupure } from "../hors-ligne/connexion";
+import { ENTETE_CLE, entetesRejeu, estDifferable } from "../hors-ligne/entetes";
+import { nouvelIdentifiant } from "../hors-ligne/outbox";
 import { RACINE, TOKEN_KEY, adresseApi, apiBaseUrl } from "./adresse";
 import { attendreTache, type SuiviTache } from "./taches";
 
@@ -47,6 +49,8 @@ export type ErreurLigne = { ligne: number; message: string };
 export class ApiError extends Error {
   status: number;
   erreurs: ErreurLigne[];
+  /** Code stable du refus, quand le serveur en donne un (« en_cours », « hors_ligne_refuse »…). */
+  code?: string;
 
   constructor(status: number, message: string, erreurs: ErreurLigne[] = []) {
     super(message);
@@ -71,11 +75,24 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const token = getToken();
   if (token) headers.set("Authorization", `Token ${token}`);
 
+  // Toute saisie porte sa clé d'idempotence ; sans réseau, elle rejoint la file d'attente (voir hors-ligne/differe.ts).
+  const methode = (options.method ?? "GET").toUpperCase();
+  const rejouable = methode !== "GET" && Boolean(token) && !headers.has(ENTETE_CLE) && estDifferable(path);
+  const id = rejouable ? nouvelIdentifiant() : "";
+  const saisieLe = new Date().toISOString();
+  if (rejouable) Object.entries(entetesRejeu(id, saisieLe)).forEach(([nom, valeur]) => headers.set(nom, valeur));
+  const differerLaSaisie = async () => (await import("../hors-ligne/differe")).differer(path, methode, options.body, id, saisieLe);
+  if (rejouable && !etatConnexion()) return differerLaSaisie();
+
   let response: Response;
   try {
     response = await fetch(adresseApi(path), { ...options, headers });
   } catch {
     signalerCoupure();
+    if (rejouable) return differerLaSaisie();
+    // Sans réseau, la dernière copie gardée sur le poste répond à la place du serveur.
+    const copie = methode === "GET" && token ? await (await import("../hors-ligne/archive")).reponseGardee(path) : null;
+    if (copie) return copie.reponse as T;
     throw new ErreurReseau();
   }
   // Jeton expiré ou révoqué : on repart de la connexion plutôt que de laisser l'écran en erreur.
@@ -86,16 +103,21 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (!response.ok) {
     let detail = "La requête n'a pas abouti.";
     let erreurs: ErreurLigne[] = [];
+    let code: string | undefined;
     try {
-      const payload = (await response.json()) as { detail?: string; erreurs?: ErreurLigne[] };
+      const payload = (await response.json()) as { detail?: string; erreurs?: ErreurLigne[]; code?: string };
       if (payload.detail) detail = payload.detail;
+      code = payload.code;
       if (Array.isArray(payload.erreurs)) {
         erreurs = payload.erreurs.filter((item) => item && typeof item.ligne === "number" && typeof item.message === "string");
       }
     } catch {
       detail = response.statusText || detail;
     }
-    throw new ApiError(response.status, detail, erreurs);
+    // Mot de passe devenu provisoire pendant la session : le serveur n'accepte plus que son changement.
+    const pageChangement = `${import.meta.env.BASE_URL}mot-de-passe`;
+    if (code === "mot_de_passe_a_changer" && window.location.pathname !== pageChangement) window.location.replace(pageChangement);
+    throw Object.assign(new ApiError(response.status, detail, erreurs), { code });
   }
   // 204 (suppression) : pas de corps à lire.
   if (response.status === 204) return undefined as T;
@@ -110,17 +132,38 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     }
     return suivi.resultat as T;
   }
+  if (methode === "GET" && token) void import("../hors-ligne/archive").then((archive) => archive.garderReponse(path, corps));
   return corps;
 }
 
 const lireTache = (id: string) => api<SuiviTache>(`/api/v1/taches/${id}/`);
 
-/** Télécharge un fichier binaire authentifié (archive ZIP, par exemple). */
+/** Télécharge un fichier binaire authentifié (archive ZIP, par exemple). Sans réseau, la copie gardée sur le poste sert. */
 export async function telecharger(path: string, nom: string): Promise<void> {
+  const archive = await import("../hors-ligne/archive");
+  let fichier: { blob: Blob; nom: string };
+  try {
+    fichier = await obtenirFichier(path, nom);
+    void archive.garderFichier(path, fichier.blob, fichier.nom);
+  } catch (cause) {
+    const copie = cause instanceof ErreurReseau ? await archive.fichierGarde(path) : null;
+    if (!copie) throw cause;
+    fichier = copie;
+  }
+  enregistrerFichier(fichier.blob, fichier.nom);
+}
+
+async function obtenirFichier(path: string, nom: string): Promise<{ blob: Blob; nom: string }> {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Token ${token}`);
-  const response = await fetch(adresseApi(path), { headers });
+  let response: Response;
+  try {
+    response = await fetch(adresseApi(path), { headers });
+  } catch {
+    signalerCoupure();
+    throw new ErreurReseau();
+  }
   if (response.status === 401 && token) {
     setToken(null);
     window.location.replace(pageConnexion());
@@ -140,18 +183,17 @@ export async function telecharger(path: string, nom: string): Promise<void> {
     const { tache, libelle } = (await response.json()) as { tache: string; libelle?: string };
     const suivi = await attendreTache(tache, libelle ?? nom, lireTache);
     if (suivi.statut === "echec") throw new ApiError(suivi.code || 500, ((suivi.resultat ?? {}) as { detail?: string }).detail || suivi.message || "Le traitement a échoué.");
-    await telecharger(`/api/v1/taches/${tache}/fichier/`, suivi.nom_fichier || nom);
-    return;
+    return obtenirFichier(`/api/v1/taches/${tache}/fichier/`, suivi.nom_fichier || nom);
   }
-  enregistrerFichier(await response.blob(), response.headers.get("Content-Disposition") ?? "", nom);
+  const serveur = (response.headers.get("Content-Disposition") ?? "").match(/filename="([^"]+)"/)?.[1];
+  return { blob: await response.blob(), nom: serveur || nom };
 }
 
-function enregistrerFichier(blob: Blob, disposition: string, nom: string) {
-  const serveur = disposition.match(/filename="([^"]+)"/)?.[1];
+export function enregistrerFichier(blob: Blob, nom: string) {
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
   lien.href = url;
-  lien.download = serveur || nom;
+  lien.download = nom;
   lien.click();
   URL.revokeObjectURL(url);
 }
@@ -192,7 +234,16 @@ export async function chargerMedia(path: string): Promise<Blob> {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Token ${token}`);
-  const reponse = await fetch(adresseApi(path), { headers });
+  const archive = await import("../hors-ligne/archive");
+  let reponse: Response;
+  try {
+    reponse = await fetch(adresseApi(path), { headers });
+  } catch {
+    signalerCoupure();
+    const copie = await archive.fichierGarde(path);
+    if (copie) return copie.blob;
+    throw new ErreurReseau();
+  }
   if (!reponse.ok) {
     let detail = "Le fichier n'a pas pu être chargé.";
     try {
@@ -202,5 +253,7 @@ export async function chargerMedia(path: string): Promise<Blob> {
     }
     throw new ApiError(reponse.status, detail);
   }
-  return reponse.blob();
+  const blob = await reponse.blob();
+  void archive.garderFichier(path, blob, decodeURIComponent(path.split("?")[0].split("/").pop() || "document"));
+  return blob;
 }

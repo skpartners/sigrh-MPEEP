@@ -65,6 +65,7 @@ RUBRIQUES = {
 DROITS_MODULES = {
     "Agent": {"Dossier Agent": "lecture"},
     "Secrétaire": {"Dossier Agent": "lecture"},
+    "Courrier": {"Dossier Agent": "lecture"},
     "Gestionnaire RH": {"Dossier Agent": "lecture"},
     "Chef de service": {"Dossier Agent": "lecture"},
     "Sous directeur": {
@@ -93,10 +94,10 @@ FONCTION_PROJETS = "Projets et études"
 # Exceptions par fonction : (module, fonction) → niveau, seulement s'il diffère du module.
 PRECISIONS = {
     "Secrétaire": {("Carrières & Actes", "Secrétariat"): "saisie"},
+    "Courrier": {("Carrières & Actes", "Courrier"): "saisie"},
     "Gestionnaire RH": {("GPEC", "Expression des besoins"): "saisie"},
     "Chef de service": {
-        ("Carrières & Actes", "Congés"): "validation",
-        ("Carrières & Actes", "Absences"): "lecture",
+        # Aucune rubrique de la GRH : le chef de service suit son équipe dans Mon espace › Mon équipe.
         ("Statistiques & RBAC", "Tableau de bord"): "lecture",
         ("Statistiques & RBAC", "Circuits et habilitations"): "lecture",
         ("Statistiques & RBAC", "Structures du ministère"): "lecture",
@@ -155,6 +156,9 @@ def repartir(Role=RoleMatrice, Fonction=FonctionHabilitation, Module=ModuleHabil
         carriere = index.get("Carrières & Actes")
         if secretariat is not None and carriere is not None and role.role != "Secrétaire" and droits[carriere] != "refus":
             precisions[str(secretariat.pk)] = "refus"
+        courrier = fonctions.get(("Carrières & Actes", "Courrier"))
+        if courrier is not None and carriere is not None and role.role != "Courrier" and droits[carriere] != "refus":
+            precisions[str(courrier.pk)] = "refus"
         role.droits = droits
         role.precisions = precisions
         role.save(update_fields=["droits", "precisions"])
@@ -247,3 +251,53 @@ def appliquer_secretariat(Module, Fonction, Role) -> None:
             superieurs=list(modele.superieurs),
             precisions=precisions,
         )
+
+
+FONCTION_COURRIER = "Courrier"
+ROLE_COURRIER = "Courrier"
+
+
+def appliquer_courrier(Module, Fonction, Role, Compte=Profil) -> None:
+    """Fonction « Courrier » : fermée à tous les rôles, ouverte au rôle « Courrier » (service courrier, rattaché à la DAAF)."""
+    module = Module.objects.filter(libelle=MODULE_SECRETARIAT).first()
+    if module is None:
+        return
+    dernier = Fonction.objects.filter(module=module).order_by("-ordre").values_list("ordre", flat=True).first() or 0
+    fonction, _cree = Fonction.objects.get_or_create(module=module, libelle=FONCTION_COURRIER, defaults={"ordre": dernier + 1})
+    for role in Role.objects.exclude(role=ROLE_COURRIER):
+        precisions = dict(role.precisions or {})
+        precisions.setdefault(str(fonction.pk), "refus")
+        role.precisions = precisions
+        role.save(update_fields=["precisions"])
+    # Un compte aux habilitations personnalisées (le DRH, par exemple) n'hérite pas de la matrice du rôle : la rubrique lui est fermée aussi.
+    for compte in Compte.objects.filter(habilitations__isnull=False).exclude(role=ROLE_COURRIER):
+        precisions = dict(compte.precisions or {})
+        precisions.setdefault(str(fonction.pk), "refus")
+        compte.precisions = precisions
+        compte.save(update_fields=["precisions"])
+    modele = Role.objects.filter(role="Agent").first()
+    if modele is not None and not Role.objects.filter(role=ROLE_COURRIER).exists():
+        ordre = (Role.objects.order_by("-ordre").values_list("ordre", flat=True).first() or 0) + 1
+        precisions = dict(modele.precisions or {})
+        precisions[str(fonction.pk)] = "saisie"
+        Role.objects.create(
+            ordre=ordre,
+            role=ROLE_COURRIER,
+            description="Service courrier : reçoit l'acte de congé signé, le date, le scanne et le remet à l'agent",
+            icone="local_post_office",
+            droits=list(modele.droits),
+            superieurs=list(modele.superieurs),
+            precisions=precisions,
+        )
+
+
+def fermer_grh_au_chef_de_service(Fonction, Role) -> None:
+    """Retire au rôle « Chef de service » les rubriques Congés et Absences, qui lui ouvraient le module GRH."""
+    role = Role.objects.filter(role="Chef de service").first()
+    if role is None:
+        return
+    precisions = dict(role.precisions or {})
+    for fonction in Fonction.objects.filter(module__libelle="Carrières & Actes", libelle__in=["Congés", "Absences"]):
+        precisions[str(fonction.pk)] = "refus"
+    role.precisions = precisions
+    role.save(update_fields=["precisions"])

@@ -1,7 +1,8 @@
 from django.urls import path
 
 from .garde_habilitations import proteger
-from . import absences, adhesion, secretariat, taches, besoins, besoins_fichier, etats_statistiques, dotation_agents, etats_rh, tableau_equipe, action_sociale, rattachements, actions, communication, communications, relais, projets, dossiers_en_cours, discipline, effectifs, equipe, evenements, fin_carriere, formation, grh, hors_ligne_droits, parcours, positions, import_communications, import_structures, messagerie, parametres, planification, tickets, utilisateurs, views
+from .hors_ligne_rejeu import rendre_rejouables
+from . import consultations, acte_conge, absences, adhesion, secretariat, taches, besoins, besoins_fichier, cartographie, situation_optimale, mobilite_interne, etats_statistiques, dotation_agents, etats_rh, tableau_equipe, action_sociale, rattachements, actions, communication, communications, relais, projets, dossiers_en_cours, discipline, effectifs, equipe, evenements, fin_carriere, formation, grh, hors_ligne_droits, parcours, positions, import_communications, import_structures, messagerie, parametres, planification, tickets, utilisateurs, views
 
 urlpatterns = [
     path("health/", views.health, name="health"),
@@ -29,6 +30,7 @@ urlpatterns = [
     path("parametres/signataire/", parametres.enregistrer_signataire, name="parametres-signataire"),
     path("parametres/signataire/chercher/", parametres.chercher_signataire, name="parametres-signataire-chercher"),
     path("parametres/inactivite/", parametres.enregistrer_inactivite, name="parametres-inactivite"),
+    path("parametres/consultations/", consultations.journal, name="parametres-consultations"),
     path("parametres/delais/", parametres.enregistrer_delais, name="parametres-delais"),
     path("parametres/couleurs/", parametres.enregistrer_couleurs, name="parametres-couleurs"),
     path("parametres/photo/", parametres.deposer_photo_ministre, name="parametres-photo"),
@@ -40,6 +42,7 @@ urlpatterns = [
     path("dashboard/rapport/", views.exporter_pilotage, name="dashboard-rapport"),
     path("dashboard/etats/", etats_rh.etats_personnel, name="dashboard-etats"),
     path("dashboard/equipe/", tableau_equipe.tableau_equipe, name="dashboard-equipe"),
+    path("dashboard/equipe/conges/", tableau_equipe.suivi_conges, name="dashboard-equipe-conges"),
     path("dashboard/", views.dashboard, name="dashboard"),
     # Le même tableau de bord sur tout le personnel, dans le menu GRH.
     path("grh/tableau-de-bord/rapport/", views.exporter_pilotage_grh, name="grh-tableau-de-bord-rapport"),
@@ -98,6 +101,9 @@ urlpatterns = [
     path("taches/", taches.mes_taches, name="taches"),
     path("taches/<uuid:identifiant>/", taches.tache, name="tache"),
     path("taches/<uuid:identifiant>/fichier/", taches.fichier_tache, name="tache-fichier"),
+    path("conges/actes/", acte_conge.liste, name="conges-actes"),
+    path("conges/actes/<str:reference>/etape/", acte_conge.etape, name="conges-actes-etape"),
+    path("conges/actes/<str:reference>/fichier/", acte_conge.fichier, name="conges-actes-fichier"),
     path("secretariat/", secretariat.liste, name="secretariat"),
     path("secretariat/<str:reference>/signe/", secretariat.fichier_signe, name="secretariat-signe"),
     path("secretariat/<str:reference>/signe/verser/", secretariat.verser_signe, name="secretariat-verser"),
@@ -138,14 +144,11 @@ urlpatterns = [
     path("conges/mes-quorums/", absences.mes_quorums, name="conges-mes-quorums"),
     path("conges/planification/", planification.tableau, name="conges-planification"),
     path("conges/planification/export/", planification.exporter, name="conges-planification-export"),
-    path("conges/planification/campagnes/", planification.campagnes, name="planification-campagnes"),
-    path("conges/planification/campagnes/<int:pk>/", planification.campagne_detail, name="planification-campagne"),
-    path("conges/planification/campagnes/<int:pk>/cloturer/", planification.cloturer_campagne, name="planification-campagne-cloturer"),
-    path("conges/planification/ouvrir/", planification.ouvrir, name="conges-planification-ouvrir"),
-    path("conges/planification/accorder/", planification.accorder, name="conges-planification-accorder"),
     path("conges/planification/deposer/", planification.deposer, name="conges-planification-deposer"),
     path("conges/planification/fixer/", planification.fixer, name="conges-planification-fixer"),
+    path("conges/planification/valider-equipe/", planification.valider_equipe, name="conges-planification-valider-equipe"),
     path("conges/planification/soumettre/", planification.soumettre, name="conges-planification-soumettre"),
+    path("conges/planification/transmettre-final/", planification.transmettre_final, name="conges-planification-transmettre-final"),
     path("conges/planification/publier/", planification.publier, name="conges-planification-publier"),
     path("conges/planification/<int:pk>/transmettre/", planification.transmettre, name="conges-planification-transmettre"),
     path("conges/planification/<int:pk>/renvoyer/", planification.renvoyer, name="conges-planification-renvoyer"),
@@ -204,6 +207,13 @@ urlpatterns = [
     path("besoins/mes-fiches/", besoins.mes_fiches, name="besoins-mes-fiches"),
     path("besoins/fiches/", besoins.creer_fiche, name="besoins-fiche"),
     path("besoins/modele/", besoins_fichier.modele_besoins, name="besoins-modele"),
+    path("cartographie/", cartographie.cartographie, name="cartographie"),
+    path("cartographie/postes/", cartographie.creer_poste, name="cartographie-poste-creer"),
+    path("cartographie/postes/<int:pk>/", cartographie.poste, name="cartographie-poste"),
+    path("cartographie/modele/", cartographie.modele_cartographie, name="cartographie-modele"),
+    path("cartographie/fichier/", cartographie.verser_cartographie, name="cartographie-fichier"),
+    path("gpeec/situation-optimale/", situation_optimale.situation_optimale, name="situation-optimale"),
+    path("gpeec/mobilite-interne/", mobilite_interne.mobilite_interne, name="mobilite-interne"),
     path("besoins/fichier/", besoins_fichier.verser_besoins, name="besoins-fichier"),
     path("besoins/fiches/<str:reference>/", besoins.fiche, name="besoins-fiche-detail"),
     path("besoins/export/", besoins.exporter, name="besoins-export"),
@@ -308,5 +318,5 @@ urlpatterns = [
 ]
 
 
-urlpatterns = proteger(urlpatterns)
+urlpatterns = rendre_rejouables(proteger(urlpatterns))
 

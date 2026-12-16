@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { useEnLigne } from "../hors-ligne/connexion";
 
 /**
  * Langage d'attente unique de l'application : l'orbite.
@@ -37,6 +38,15 @@ export function PointsAttente() {
 /** Chargement d'une page ou d'un panneau. `enLigne` : une rangée discrète, pour les listes et les menus. */
 export function Chargement({ libelle = "Chargement", detail, enLigne = false, className = "" }: { libelle?: string; detail?: string; enLigne?: boolean; className?: string }) {
   const texte = libelle.replace(/[….]+$/, "");
+  // Sans réseau, rien n'arrivera : on le dit au lieu de faire tourner l'attente.
+  const connecte = useEnLigne();
+  if (!connecte) {
+    return (
+      <p className={`px-4 py-6 text-center font-body-sm text-body-sm text-on-surface-variant ${className}`} role="status">
+        Indisponible hors ligne. L'affichage reprendra au retour de la connexion.
+      </p>
+    );
+  }
   if (enLigne) {
     return (
       <p className={`flex items-center justify-center gap-2.5 px-4 py-6 font-body-sm text-body-sm text-on-surface-variant ${className}`} role="status" aria-busy="true">

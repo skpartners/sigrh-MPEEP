@@ -1,6 +1,8 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { etatConnexion, useEnLigne } from "./hors-ligne/connexion";
 import { useEffect, useRef, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { MotDePasseObligatoireScreen } from "./screens/MotDePasseObligatoireScreen";
 import { RequireAuth } from "./auth/RequireAuth";
 import { AbsencesScreen, CongesScreen, DisciplineScreen, FinCarriereScreen, SituationScreen } from "./screens/carrieres/Rubriques";
 import { DotationScreen } from "./screens/dotation/DotationScreen";
@@ -11,6 +13,7 @@ import { CommunicationScreen } from "./screens/CommunicationScreen";
 import { SondageScreen } from "./screens/SondageScreen";
 import { ParametresScreen } from "./screens/ParametresScreen";
 import { ImpressionScreen } from "./screens/secretariat/ImpressionScreen";
+import { CourrierScreen } from "./screens/secretariat/CourrierScreen";
 import { SecretariatScreen } from "./screens/secretariat/SecretariatScreen";
 import { StructuresScreen } from "./screens/StructuresScreen";
 import { UtilisateursScreen } from "./screens/UtilisateursScreen";
@@ -23,6 +26,9 @@ import { MaTeamScreen } from "./screens/mon-espace/MaTeamScreen";
 import { MonEspaceScreen } from "./screens/mon-espace/MonEspaceScreen";
 import { ValidationsScreen } from "./screens/mon-espace/ValidationsScreen";
 import { BesoinsScreen } from "./screens/ModuleScreens";
+import { CartographieScreen } from "./screens/gpec/CartographieScreen";
+import { SituationOptimaleScreen } from "./screens/gpec/SituationOptimaleScreen";
+import { MobiliteInterneScreen } from "./screens/gpec/MobiliteInterneScreen";
 import { FormationScreen } from "./screens/formation/FormationScreen";
 import { CguScreen } from "./screens/CguScreen";
 import { ConfidentialiteScreen } from "./screens/ConfidentialiteScreen";
@@ -67,6 +73,7 @@ export function App() {
               <Route path="/conditions-generales" element={<CguScreen />} />
               <Route path="/confidentialite" element={<ConfidentialiteScreen />} />
               <Route path="/protection-des-donnees" element={<ProtectionDonneesScreen />} />
+              <Route path="/mot-de-passe" element={<MotDePasseObligatoireScreen />} />
               <Route path="/app/adhesion" element={<RequireAuth sansAdhesion><AdhesionScreen /></RequireAuth>} />
               <Route path="/app" element={<RequireAuth><HubScreen /></RequireAuth>} />
               <Route path="/app/vue-densemble" element={<Navigate to="/app/tableau-de-bord" replace />} />
@@ -89,6 +96,9 @@ export function App() {
               <Route path="/app/carrieres/fin-de-carriere" element={<RequireAuth><FinCarriereScreen /></RequireAuth>} />
               <Route path="/app/formation" element={<RequireAuth><FormationScreen /></RequireAuth>} />
               <Route path="/app/gpec" element={<Navigate to="/app/gpec/expression-des-besoins" replace />} />
+              <Route path="/app/gpec/cartographie" element={<RequireAuth><CartographieScreen /></RequireAuth>} />
+              <Route path="/app/gpec/situation-optimale" element={<RequireAuth><SituationOptimaleScreen /></RequireAuth>} />
+              <Route path="/app/gpec/mobilite-interne" element={<RequireAuth><MobiliteInterneScreen /></RequireAuth>} />
               <Route path="/app/gpec/expression-des-besoins" element={<RequireAuth><BesoinsScreen /></RequireAuth>} />
               <Route path="/app/grh/dotation/*" element={<Navigate to="/app/gpec/recrutement" replace />} />
               <Route path="/app/gpec/recrutement" element={<RequireAuth><DotationScreen /></RequireAuth>} />
@@ -107,6 +117,7 @@ export function App() {
               <Route path="/app/utilisateurs" element={<RequireAuth><UtilisateursScreen /></RequireAuth>} />
               <Route path="/app/structures" element={<RequireAuth><StructuresScreen /></RequireAuth>} />
               <Route path="/app/parametres" element={<RequireAuth><ParametresScreen /></RequireAuth>} />
+              <Route path="/app/courrier" element={<RequireAuth><CourrierScreen /></RequireAuth>} />
               <Route path="/app/secretariat" element={<RequireAuth><SecretariatScreen /></RequireAuth>} />
               <Route path="/app/secretariat/imprimer/:reference" element={<RequireAuth><ImpressionScreen /></RequireAuth>} />
               <Route path="/app/communication" element={<RequireAuth><CommunicationScreen /></RequireAuth>} />
@@ -136,6 +147,7 @@ function PublicMotion({ children }: { children: ReactNode }) {
  * Actifs seulement dans l'application (/app), avec une session ouverte.
  */
 const INACTIVITE_DEFAUT_MIN = 15;
+const INACTIVITE_HORS_LIGNE_DEFAUT_MIN = 5;
 const CLE_ACTIVITE = "sigrh_derniere_activite";
 
 function SessionApplicative({ children }: { children: ReactNode }) {
@@ -146,12 +158,15 @@ function SessionApplicative({ children }: { children: ReactNode }) {
   const actif = pathname.startsWith("/app") && Boolean(getToken());
   const reglages = useQuery({
     queryKey: ["parametres"],
-    queryFn: () => api<{ inactivite_minutes: number }>("/api/v1/parametres/"),
+    queryFn: () => api<{ inactivite_minutes: number; inactivite_hors_ligne_minutes: number }>("/api/v1/parametres/"),
     enabled: actif,
     staleTime: 30_000,
   });
-  const minutes = reglages.data?.inactivite_minutes ?? INACTIVITE_DEFAUT_MIN;
-  const inactiviteMs = (Number.isFinite(minutes) && minutes > 0 ? minutes : INACTIVITE_DEFAUT_MIN) * 60 * 1000;
+  // Sans connexion, le serveur ne peut plus fermer la session ni révoquer un jeton : elle se ferme plus vite.
+  const connecte = useEnLigne();
+  const enLigneMinutes = reglages.data?.inactivite_minutes || INACTIVITE_DEFAUT_MIN;
+  const minutes = connecte ? enLigneMinutes : Math.min(enLigneMinutes, reglages.data?.inactivite_hors_ligne_minutes || INACTIVITE_HORS_LIGNE_DEFAUT_MIN);
+  const inactiviteMs = minutes * 60 * 1000;
 
   useEffect(() => {
     if (!actif) return;
@@ -176,7 +191,9 @@ function SessionApplicative({ children }: { children: ReactNode }) {
       window.clearTimeout(delai);
       delai = window.setTimeout(expirer, inactiviteMs);
     };
-    armer();
+    // Hors connexion, le temps déjà écoulé compte : la coupure (ou la réouverture du poste) ne remet pas le délai à zéro.
+    if (etatConnexion()) armer();
+    else expirer();
     const evenements = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"] as const;
     evenements.forEach((nom) => window.addEventListener(nom, armer, { passive: true, capture: true }));
     return () => {
@@ -187,7 +204,7 @@ function SessionApplicative({ children }: { children: ReactNode }) {
 
   return (
     <TempsReelProvider actif={actif}>
-      <MessagerieProvider actif={actif && pathname !== "/app/adhesion"}>{children}</MessagerieProvider>
+      <MessagerieProvider actif={actif && pathname !== "/app/adhesion" && pathname !== "/mot-de-passe"}>{children}</MessagerieProvider>
       <HorsLigne actif={actif} />
     </TempsReelProvider>
   );

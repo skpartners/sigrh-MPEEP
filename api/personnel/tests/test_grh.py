@@ -308,7 +308,7 @@ def test_positions_administratives_pilotent_la_situation(api, settings, tmp_path
     assert Agent.objects.get(matricule="318490K").situation == "En activité"
 
 
-def test_l_administrateur_lance_la_campagne_des_conges(api):
+def test_l_administrateur_valide_en_dernier_ressort_les_calendriers_de_conges(api):
     from django.contrib.auth.models import User
 
     from personnel.models import Profil
@@ -317,13 +317,8 @@ def test_l_administrateur_lance_la_campagne_des_conges(api):
     Profil.objects.create(user=admin, fonction="Administrateur", role="Administrateur", administrateur=True)
     client = APIClient()
     client.force_authenticate(admin)
-    assert client.get("/api/v1/conges/planification/").json()["role"] == "drh"
-    corps = {
-        "exercice": 2026, "delai": "2026-12-31", "limite_agents": "2026-11-15", "limite_hierarchie": "2026-11-30",
-        "limite_rh": "2026-12-10", "limite_drh": "2026-12-20", "communique": "Ouverture de la campagne.",
-    }
-    lancement = client.post("/api/v1/conges/planification/ouvrir/", corps, format="json")
-    assert lancement.status_code == 201, lancement.content
+    vue = client.get("/api/v1/conges/planification/")
+    assert vue.json()["role"] == "final" and "campagne" not in vue.json()
 
 
 def test_quorums_calcules_par_structure_des_parametres(api):
@@ -373,7 +368,7 @@ def test_registre_des_conges_n_affiche_que_des_structures_des_parametres(api):
     for demande in corps["demandes"]:
         # La structure du registre est celle des paramètres, jamais la société employeuse.
         assert demande["structure"] in noms, demande["structure"]
-    assert "reliquats" not in corps and corps["campagne"] is None  # aucune campagne ouverte, aucun texte figé
+    assert "reliquats" not in corps and corps["calendriers"]["total"] == 0  # aucun calendrier déposé, aucun texte figé
 
 
 def test_le_quorum_de_presence_est_un_parametre(api):

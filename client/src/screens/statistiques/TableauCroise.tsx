@@ -889,9 +889,6 @@ function PanneauGraphique({ feuille, resultat, source, modifier }: {
       {circulaire && series.length > 1 && (
         <p className="mt-1 text-center font-body-sm text-body-sm text-on-surface-variant">Ce graphique montre la série « {series[series.length - 1]?.nom} ». Intervertissez lignes et colonnes pour changer de série.</p>
       )}
-      {!forage ? (
-        <p className="mt-3 text-center font-body-sm text-body-sm text-on-surface-variant">Cliquez sur une barre ou une part pour afficher les agents concernés.</p>
-      ) : null}
       <Toile
         forme={reglages.forme}
         series={series}

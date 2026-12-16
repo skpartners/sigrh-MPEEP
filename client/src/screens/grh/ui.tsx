@@ -20,7 +20,7 @@ export const ENTETE_PAGE = `${CARTE} mb-6 p-5`;
 export const LISTE_FIXE = "space-y-2 lg:sticky lg:top-[calc(var(--haut-entete)+4rem)] lg:self-start lg:max-h-[calc(var(--haut-zone)-5rem)] lg:overflow-y-auto lg:-m-1 lg:p-1";
 
 /** Cadre commun des écrans GRH : fil d'Ariane, titre, résumé, actions. */
-export function PageGrh({ rubrique, titre, resume, actions, children, chargement, erreur }: {
+export function PageGrh({ rubrique, titre, actions, children, chargement, erreur }: {
   rubrique: string;
   titre: string;
   resume?: string;
@@ -33,19 +33,18 @@ export function PageGrh({ rubrique, titre, resume, actions, children, chargement
     <AppChrome>
       <div className={PAGE}>
         {/* Le titre de la page est celui du cadre d'en-tête (AppChrome) : ici, seulement le fil d'Ariane, le résumé et les actions. */}
-        <section aria-label={titre} className={`${CARTE} p-6 motion-rise`}>
-          <p className="flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
-            <span>GRH</span>
-            <Icone nom="chevron_right" className="text-xs" />
-            <span className="font-bold text-primary">{rubrique}</span>
-          </p>
-          {resume || actions ? (
+        {actions ? (
+          <section aria-label={titre} className={`${CARTE} p-6 motion-rise`}>
+            <p className="flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
+              <span>GRH</span>
+              <Icone nom="chevron_right" className="text-xs" />
+              <span className="font-bold text-primary">{rubrique}</span>
+            </p>
             <div className="mt-3 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-              {resume ? <p className="max-w-3xl font-body-md text-body-md text-on-surface-variant">{resume}</p> : null}
-              {actions ? <div className="flex flex-wrap gap-2 xl:ml-auto">{actions}</div> : null}
+              <div className="flex flex-wrap gap-2 xl:ml-auto">{actions}</div>
             </div>
-          ) : null}
-        </section>
+          </section>
+        ) : null}
         {chargement ? <Chargement libelle="Chargement…" /> : erreur ? <p role="alert" className="text-error">{erreur}</p> : children}
       </div>
     </AppChrome>

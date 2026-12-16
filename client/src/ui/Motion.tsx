@@ -1,3 +1,4 @@
+import { useEnLigne } from "../hors-ligne/connexion";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -186,7 +187,9 @@ export function TopProgress() {
 
 /** Bloc de substitution animé pendant un chargement. */
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <span className={`motion-skeleton block rounded ${className}`} aria-hidden="true" />;
+  // Hors ligne, l'emplacement reste immobile : une animation laisserait croire que les données arrivent.
+  const connecte = useEnLigne();
+  return <span className={`${connecte ? "motion-skeleton" : "bg-surface-container-low"} block rounded ${className}`} aria-hidden="true" />;
 }
 
 export type SlideDirection = "forward" | "back";

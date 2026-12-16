@@ -265,7 +265,6 @@ export function StatistiquesScreen() {
           <section className="rounded-xl border border-dashed border-outline-variant bg-surface-container-lowest p-8 text-center">
             <Icone nom="table" className="text-3xl text-primary" />
             <p className="mt-3 font-label-md text-label-md text-on-surface">Aucun tableau croisé pour l'instant</p>
-            <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">Créez-en un : choisissez une source, placez des champs en lignes et en colonnes, puis une mesure en valeurs.</p>
             <button type="button" className={`${BOUTON_PRIMAIRE} mt-4`} onClick={nouveau}>
               <Icone nom="add" className="text-lg" />
               Nouveau tableau

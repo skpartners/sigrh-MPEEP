@@ -35,7 +35,12 @@ class Profil(models.Model):
     habilitations = models.JSONField(null=True, blank=True)
     # Exceptions par fonction, seulement si les habilitations sont personnalisées.
     precisions = models.JSONField(null=True, blank=True)
+    # Posé quand le mot de passe est celui d'origine, trop faible, ou choisi par un administrateur.
+    mot_de_passe_a_changer = models.BooleanField(default=False)
     signature = models.FileField(upload_to="signatures/%Y/%m", blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["role"], name="profil_role")]
 
     def __str__(self) -> str:
         return self.user.get_full_name() or self.user.username
@@ -129,6 +134,7 @@ class Agent(models.Model):
     photo = models.FileField(upload_to="portraits/%Y/%m", blank=True)
 
     class Meta:
+        indexes = [models.Index(fields=["nom", "prenoms"], name="agent_nom_prenoms")]
         ordering = ["nom", "prenoms"]
 
     def save(self, *args, **kwargs):
@@ -179,6 +185,7 @@ class Acte(models.Model):
     scan = models.FileField(upload_to="entetes/%Y/%m", blank=True)
 
     class Meta:
+        indexes = [models.Index(fields=["date_enregistrement", "id"], name="acte_enregistrement"), models.Index(fields=["reference"], name="acte_reference")]
         ordering = ["-date_enregistrement", "-id"]
 
 
@@ -265,6 +272,7 @@ class Demande(models.Model):
     exercice = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
+        indexes = [models.Index(fields=["depose_le"], name="demande_depot"), models.Index(fields=["categorie"], name="demande_categorie")]
         ordering = ["-depose_le"]
 
 
@@ -798,6 +806,7 @@ class Absence(models.Model):
     demande = models.OneToOneField("Demande", null=True, blank=True, on_delete=models.SET_NULL, related_name="absence_liee")
 
     class Meta:
+        indexes = [models.Index(fields=["debut", "fin"], name="absence_periode")]
         ordering = ["-debut"]
 
 
@@ -1021,6 +1030,7 @@ class Notification(models.Model):
     creee_le = models.DateTimeField()
 
     class Meta:
+        indexes = [models.Index(fields=["destinataire", "lue", "-creee_le"], name="notification_boite")]
         ordering = ["lue", "-creee_le"]
 
 
@@ -1721,6 +1731,29 @@ class EmploiReferentiel(models.Model):
         return self.libelle
 
 
+class PosteTravail(models.Model):
+    """Poste de travail d'une structure, avec l'emploi attendu et, s'il est occupé, l'agent qui le tient.
+
+    La cartographie des postes sert de référence : la situation optimale la rapproche des agents réellement en place.
+    """
+
+    structure = models.ForeignKey("EntiteTutelle", on_delete=models.CASCADE, related_name="postes_travail")
+    intitule = models.CharField(max_length=200)
+    emploi = models.ForeignKey(EmploiReferentiel, null=True, blank=True, on_delete=models.SET_NULL, related_name="postes_travail")
+    titulaire = models.ForeignKey(Agent, null=True, blank=True, on_delete=models.SET_NULL, related_name="postes_travail")
+    ordre = models.PositiveSmallIntegerField(default=0)
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["structure__ordre", "structure__nom", "ordre", "intitule", "id"]
+        verbose_name = "poste de travail"
+        verbose_name_plural = "postes de travail"
+        indexes = [models.Index(fields=["structure"], name="poste_travail_structure")]
+
+    def __str__(self) -> str:
+        return f"{self.intitule} ({self.structure})"
+
+
 class Publication(models.Model):
     """Note, circulaire ou communiqué diffusé par la DRH."""
 
@@ -2047,44 +2080,8 @@ class ConsultationFlash(models.Model):
         return self.question
 
 
-class CampagnePlanConge(models.Model):
-    """Ouverture annuelle de la planification des congés, visée par le DRH."""
-
-    class Statut(models.TextChoices):
-        ACCORD = "accord", "En attente de l'accord du DRH"
-        OUVERTE = "ouverte", "Ouverte aux agents"
-        REMONTEE = "remontee", "Chez les responsables hiérarchiques"
-        SOUMIS = "soumis", "Soumise au DRH"
-        PUBLIEE = "publiee", "Arrêté publié"
-
-    exercice = models.PositiveSmallIntegerField(unique=True)
-    delai = models.DateField()
-    limite_agents = models.DateField()
-    limite_hierarchie = models.DateField()
-    limite_rh = models.DateField()
-    limite_drh = models.DateField()
-    communique = models.TextField()
-    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.ACCORD)
-    ouverte_par = models.ForeignKey(
-        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="campagnes_conges_ouvertes",
-    )
-    accordee_par = models.ForeignKey(
-        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="campagnes_conges_accordees",
-    )
-    creee_le = models.DateTimeField(auto_now_add=True)
-    # Clôture anticipée par l'équipe RH : la campagne n'est plus proposée aux agents, sans attendre l'arrêté.
-    cloturee_le = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        ordering = ["-exercice"]
-        verbose_name = "campagne de planification des congés"
-
-    def __str__(self) -> str:
-        return f"Planification {self.exercice}"
-
-
 class PlanConge(models.Model):
-    """Dates de congé d'un agent pour une campagne, au fil de la hiérarchie."""
+    """Calendrier de congés d'un agent pour un exercice : choisi par l'agent, harmonisé par son N+1, puis arrêté."""
 
     class Origine(models.TextChoices):
         SAISIE = "saisie", "Choix de l'agent"
@@ -2094,10 +2091,13 @@ class PlanConge(models.Model):
         AGENT = "agent", "Chez l'agent"
         HIERARCHIE = "hierarchie", "Chez le supérieur"
         RH = "rh", "Équipe RH"
-        DRH = "drh", "DRH"
+        # Étape du sous-directeur du personnel (DAAF), seulement tant que le DRH n'est pas nommé.
+        SD = "sd", "Sous-directeur du personnel"
+        # Le DRH, ou le DAAF qui assume son intérim tant qu'il n'est pas nommé.
+        DRH = "drh", "Validation finale"
         PUBLIE = "publie", "Arrêté publié"
 
-    campagne = models.ForeignKey(CampagnePlanConge, on_delete=models.CASCADE, related_name="plans")
+    exercice = models.PositiveSmallIntegerField()
     agent = models.ForeignKey(User, on_delete=models.CASCADE, related_name="plans_conges")
     debut = models.DateField()
     fin = models.DateField()
@@ -2106,14 +2106,13 @@ class PlanConge(models.Model):
     fin2 = models.DateField(null=True, blank=True)
     origine = models.CharField(max_length=20, choices=Origine.choices, default=Origine.SAISIE)
     palier = models.CharField(max_length=20, choices=Palier.choices, default=Palier.AGENT)
-    echeance = models.DateField(null=True, blank=True)
     chez = models.ForeignKey(
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="plans_conges_a_voir",
     )
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["campagne", "agent"], name="plan_conge_agent_unique"),
+            models.UniqueConstraint(fields=["exercice", "agent"], name="plan_conge_agent_exercice_unique"),
         ]
         ordering = ["agent__last_name", "agent__first_name"]
         verbose_name = "plan de congé"
@@ -2146,7 +2145,8 @@ class RepriseConge(models.Model):
     class Palier(models.TextChoices):
         HIERARCHIE = "hierarchie", "Chez le supérieur"
         RH = "rh", "Équipe RH"
-        DRH = "drh", "DRH"
+        SD = "sd", "Sous-directeur du personnel"
+        DRH = "drh", "Validation finale"
         ACCEPTEE = "acceptee", "Acceptée"
         REFUSEE = "refusee", "Refusée"
 
@@ -2168,21 +2168,6 @@ class RepriseConge(models.Model):
         verbose_name = "reprise de congé"
 
 
-class RappelEcheance(models.Model):
-    """Rappel déjà envoyé pour une échéance, afin de ne prévenir qu'une fois."""
-
-    campagne = models.ForeignKey(CampagnePlanConge, on_delete=models.CASCADE, related_name="rappels")
-    destinataire = models.ForeignKey(User, on_delete=models.CASCADE, related_name="rappels_echeances")
-    cle = models.CharField(max_length=80)
-    cree_le = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["campagne", "destinataire", "cle"], name="rappel_echeance_unique"),
-        ]
-        verbose_name = "rappel d'échéance"
-
-
 class ParametresMinistere(models.Model):
     """Réglages uniques du ministère : identité et portrait officiel de la ministre."""
 
@@ -2202,6 +2187,8 @@ class ParametresMinistere(models.Model):
     connexion_active = models.BooleanField(default=False)
     admin_matricule = models.CharField(max_length=150, blank=True)
     inactivite_minutes = models.PositiveSmallIntegerField(default=15)
+    # Sans connexion, le poste n'est plus surveillé par le serveur : la session se ferme plus vite.
+    inactivite_hors_ligne_minutes = models.PositiveSmallIntegerField(default=5)
     quorum_presence_pourcent = models.PositiveSmallIntegerField(default=65)
     # Vrai : le quorum du ministère est la moyenne de ceux que les responsables ont définis dans leurs structures (65 % faute d'en trouver).
     quorum_automatique = models.BooleanField(default=True)
@@ -2458,3 +2445,25 @@ class TicketDsi(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference} — {self.objet}"
+
+
+class EchecConnexion(models.Model):
+    """Essai de connexion manqué : au-delà d'un seuil, le compte ou l'adresse attend un quart d'heure."""
+
+    matricule = models.CharField(max_length=150, db_index=True)
+    adresse = models.CharField(max_length=45, blank=True, db_index=True)
+    le = models.DateTimeField(auto_now_add=True)
+
+
+class Consultation(models.Model):
+    """Lecture d'un dossier par un autre que son titulaire. Les matricules sont écrits en clair : la trace survit au compte."""
+
+    lecteur = models.CharField(max_length=150)
+    matricule = models.CharField(max_length=150, db_index=True)
+    rubrique = models.CharField(max_length=80)
+    prechargement = models.BooleanField(default=False)
+    adresse = models.CharField(max_length=45, blank=True)
+    le = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["lecteur", "matricule", "le"], name="consultation_lecteur")]

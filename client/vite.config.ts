@@ -67,7 +67,7 @@ export default defineConfig(({ command }) => ({
         skipWaiting: true,
         clientsClaim: true,
         runtimeCaching: [
-          { urlPattern: ({ url }) => /\.(jpe?g|webp)$/i.test(url.pathname) && url.pathname.startsWith("/sigrh/"), handler: "CacheFirst", options: { cacheName: "sigrh-photos", expiration: { maxEntries: 20, maxAgeSeconds: 30 * 24 * 3600 } } },
+          { urlPattern: ({ url }) => /\.(jpe?g|webp)$/i.test(url.pathname) && url.pathname.startsWith("/sigrh/") && !url.pathname.startsWith("/sigrh/media/"), handler: "CacheFirst", options: { cacheName: "sigrh-photos", expiration: { maxEntries: 20, maxAgeSeconds: 30 * 24 * 3600 } } },
         ],
       },
     }),

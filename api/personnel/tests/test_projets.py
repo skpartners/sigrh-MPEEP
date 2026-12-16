@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
-from personnel.models import Agent, Notification, Profil, ProjetRH
+from personnel.models import Agent, EntiteTutelle, Notification, PoleMinisteriel, Profil, ProjetRH
 
 pytestmark = pytest.mark.django_db
 
@@ -23,7 +23,14 @@ def _compte(matricule: str, role: str, avec_compte: bool = True) -> User | None:
     if not avec_compte:
         return None
     user = User.objects.create_user(username=matricule, password="x", first_name=matricule, last_name="Test")
-    Profil.objects.create(user=user, fonction=role, role=role)
+    # La GRH revient au DRH : le directeur des tests dirige la DRH.
+    structure = None
+    if role == "Directeur":
+        structure = EntiteTutelle.objects.filter(code="drh").first()
+        if structure is None:
+            pole = PoleMinisteriel.objects.first() or PoleMinisteriel.objects.create(code="pole-test", nom="Pôle de test", ordre=1)
+            structure = EntiteTutelle.objects.create(code="drh", nom="Direction des Ressources Humaines", pole=pole, niveau="direction-centrale")
+    Profil.objects.create(user=user, fonction=role, role=role, structure=structure)
     return user
 
 

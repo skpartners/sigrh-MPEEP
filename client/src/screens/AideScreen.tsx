@@ -300,7 +300,7 @@ const MODULES: ModuleAide[] = [
     chemin: "/app/carrieres/conges",
     resume: "La planification des congés annuels et l'arbitrage des demandes.",
     fait: [
-      "Il organise les congés annuels : la campagne, le plan du service et chaque demande jusqu'à l'arrêté.",
+      "Il organise les congés annuels : le calendrier de chaque agent, la situation centralisée et chaque demande jusqu'à l'arrêté.",
       "Il sert à faire partir les agents sans casser le quorum, et à ouvrir le droit une fois l'arrêté visé et le scan versé.",
     ],
     cas: [
@@ -308,7 +308,7 @@ const MODULES: ModuleAide[] = [
       "Le reliquat couvre 21 jours, l'intérim est nommé, les visas sont là. Vous signez l'arrêté, puis le scan versé au dossier ouvre le droit.",
     ],
     circuit: [
-      "La campagne suit l'accord du DRH, l'ouverture aux agents, la remontée chez les responsables, la soumission au DRH, puis l'arrêté publié.",
+      "Le calendrier annuel reste ouvert chez l'agent. Son N+1 voit les calendriers de son équipe et leurs chevauchements, harmonise et valide l'année ; l'équipe RH les transmet au DRH, qui arrête le calendrier et englobe les fonctions du sous-directeur du personnel. Tant que le DRH n'est pas nommé, le sous-directeur du personnel valide d'abord, puis le DAAF, qui assume l'intérim, arrête en dernier.",
       "Une demande déposée suit le circuit attribué à son type de congé. Sans circuit attribué : chef de service, sous-direction des carrières, visa du DRH, puis scan du papier.",
       "Sur cet écran, une demande prête se signe, se rejette ou se décale. La signature exige la signature électronique. Un conflit de quorum empêche de signer.",
     ],
@@ -318,12 +318,12 @@ const MODULES: ModuleAide[] = [
       "Les droits acquis, le consommé et le reliquat du dossier font foi.",
     ],
     fonctionnement: [
-      "La campagne fixe le cadrage et les échéances de l'exercice.",
+      "Il n'y a plus de campagne lancée : le calendrier de l'exercice reste ouvert chez chaque agent.",
       "Chaque demande est en instruction : prête pour signature, approbation automatique, remplacement, conflit de quorum, signée, rejetée ou à décaler.",
       "Le relevé individuel se télécharge depuis le dossier de l'agent.",
     ],
     fonctionnalites: [
-      "Suivre la campagne et le plan de service.",
+      "Suivre les calendriers de congés et leurs chevauchements.",
       "Arbitrer une demande et son intérim.",
       "Repérer les conflits de quorum.",
       "Consulter le reliquat dans le dossier.",

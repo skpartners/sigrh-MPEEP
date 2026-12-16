@@ -11,6 +11,7 @@ import { CarteEmplois } from "./ParametresReferentiel";
 import { Icone } from "../ui/Icone";
 import { Select } from "../ui/Select";
 import type { Signataire } from "../ui/DocumentOfficiel";
+import { JournalConsultations } from "./parametres/JournalConsultations";
 
 type Parametres = {
   photo_url: string;
@@ -21,6 +22,7 @@ type Parametres = {
   nom: string;
   matricule: string;
   inactivite_minutes: number;
+  inactivite_hors_ligne_minutes: number;
   delais: {
     visa_acte_jours: number;
     validation_hierarchie_jours: number;
@@ -48,6 +50,7 @@ export function ParametresScreen() {
   const [matricule, setMatricule] = useState("");
   const [erreurIdentite, setErreurIdentite] = useState("");
   const [inactivite, setInactivite] = useState("15");
+  const [inactiviteHorsLigne, setInactiviteHorsLigne] = useState("5");
   const [delaiVisa, setDelaiVisa] = useState("2");
   const [delaiHierarchie, setDelaiHierarchie] = useState("3");
   const [quorum, setQuorum] = useState("65");
@@ -70,6 +73,7 @@ export function ParametresScreen() {
     setNom(page.data.nom);
     setMatricule(page.data.matricule ?? "");
     setInactivite(String(page.data.inactivite_minutes ?? 15));
+    setInactiviteHorsLigne(String(page.data.inactivite_hors_ligne_minutes ?? 5));
     setDelaiVisa(String(page.data.delais?.visa_acte_jours ?? 2));
     setDelaiHierarchie(String(page.data.delais?.validation_hierarchie_jours ?? 3));
     setQuorum(String(page.data.delais?.quorum_presence_pourcent ?? 65));
@@ -111,6 +115,11 @@ export function ParametresScreen() {
       setErreurDelais("Indiquez une durée d'inactivité entre 1 et 240 minutes.");
       return;
     }
+    const horsLigne = Number(inactiviteHorsLigne);
+    if (!Number.isInteger(horsLigne) || horsLigne < 1 || horsLigne > minutes) {
+      setErreurDelais("Hors connexion, le délai va de 1 minute au délai en ligne, pas plus.");
+      return;
+    }
     if (!Number.isInteger(visa) || visa < 1 || visa > 90 || !Number.isInteger(hierarchie) || hierarchie < 1 || hierarchie > 90) {
       setErreurDelais("Indiquez une durée de visa ou de validation entre 1 et 90 jours.");
       return;
@@ -127,7 +136,7 @@ export function ParametresScreen() {
         async () => {
           await api<Parametres>("/api/v1/parametres/inactivite/", {
             method: "POST",
-            body: JSON.stringify({ minutes }),
+            body: JSON.stringify({ minutes, minutes_hors_ligne: horsLigne }),
           });
           return api<Parametres>("/api/v1/parametres/delais/", {
             method: "POST",
@@ -358,7 +367,7 @@ export function ParametresScreen() {
           <h2 id="titre-delais" className="font-headline-sm text-headline-sm text-on-surface">Délais</h2>
           {data && !data.peut_modifier ? (
             <p className="mt-6 font-body-md text-body-md text-on-surface">
-              Inactivité : {data.inactivite_minutes} minute{data.inactivite_minutes > 1 ? "s" : ""}.
+              Inactivité : {data.inactivite_minutes} minute{data.inactivite_minutes > 1 ? "s" : ""} ({data.inactivite_hors_ligne_minutes} hors connexion).
               Visa d'un acte : {data.delais?.visa_acte_jours ?? 2} jour{(data.delais?.visa_acte_jours ?? 2) > 1 ? "s" : ""}.
               Validation par la hiérarchie : {data.delais?.validation_hierarchie_jours ?? 3} jour{(data.delais?.validation_hierarchie_jours ?? 3) > 1 ? "s" : ""}.
               Quorum de présence : {data.delais?.quorum_presence_pourcent ?? 65} %.
@@ -384,6 +393,20 @@ export function ParametresScreen() {
                   value={inactivite}
                   disabled={enCours || !data}
                   onChange={(event) => setInactivite(event.target.value)}
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="font-label-sm text-label-sm text-on-surface-variant">Inactivité hors connexion (minutes)</span>
+                <input
+                  className={`${CHAMP} w-28`}
+                  type="number"
+                  min={1}
+                  max={240}
+                  step={1}
+                  inputMode="numeric"
+                  value={inactiviteHorsLigne}
+                  disabled={enCours || !data}
+                  onChange={(event) => setInactiviteHorsLigne(event.target.value)}
                 />
               </label>
               <label className="block space-y-1.5">
@@ -440,6 +463,8 @@ export function ParametresScreen() {
         <SectionSignataire peutModifier={Boolean(data?.peut_modifier)} pret={Boolean(data)} enregistre={data?.signataire?.matricule ?? ""} />
 
         <SectionCouleurs />
+
+        {data?.peut_modifier ? <JournalConsultations /> : null}
 
         <CarteHorsLigne />
       </div>

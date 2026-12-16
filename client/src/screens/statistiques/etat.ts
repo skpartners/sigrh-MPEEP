@@ -18,7 +18,7 @@ import {
  */
 
 /** « programme » est la rédaction historique du bloc des structures ; « programmes » rédige l'effectif par programme. */
-export type Redaction = "programme" | "programmes" | "types_agents" | "grade" | "age" | "famille" | "emploi" | "retraite" | "statut" | "libre";
+export type Redaction = "registre" | "programme" | "programmes" | "types_agents" | "grade" | "age" | "famille" | "emploi" | "retraite" | "statut" | "libre";
 
 export type BlocEtat = {
   id: string;
@@ -29,6 +29,8 @@ export type BlocEtat = {
   /** Tant qu'il est vrai, le titre est rédigé à partir des données. */
   titre_auto: boolean;
   sous_titre: string;
+  /** Source affichée au pied du bloc, quand elle diffère de celle de l'état (un registre autre que les dossiers agents). */
+  source_libelle?: string;
   /** null : points à retenir rédigés à partir des données ; une liste : texte de l'utilisateur. */
   commentaires: string[] | null;
   /** Anneau d'accompagnement : la répartition des totaux, à gauche du graphique. */
@@ -49,14 +51,16 @@ export const BLEU_MARINE = "#FF8200";
 export const VERT_EAU = "#009A44";
 export const COULEURS_GENRE = ["#FF8200", "#009A44"];
 export const COULEURS_ANNEAU = ["#FF8200", "#009A44", "#B95E00", "#04532A"];
+/** Huit teintes pour les blocs dont la colonne compte plus de deux valeurs (natures, mentions, statuts). */
+export const PALETTE_REGISTRE = ["#FF8200", "#009A44", "#B95E00", "#04532A", "#F5A623", "#5CB85C", "#7F7F7F", "#262626"];
 
 export const MODELE_PERSONNEL = "etat-du-personnel";
 export const MAX_BLOCS = 24;
 
 const SOURCE_DEFAUT = "Dossiers agents du SIGRH — état du personnel. Parts calculées sur l'effectif total.";
 
-function config(partiel: Partial<ConfigTcd>, graphique: Partial<ConfigTcd["graphique"]>): ConfigTcd {
-  const base = configVide("agents");
+function config(partiel: Partial<ConfigTcd>, graphique: Partial<ConfigTcd["graphique"]>, source = "agents"): ConfigTcd {
+  const base = configVide(source);
   return configComplete({
     ...base,
     ...partiel,
@@ -72,6 +76,8 @@ export function etatDuPersonnel(): ConfigEtat {
   // Les départs à la retraite se lisent sur les dix années qui viennent, à compter de l'année en cours.
   const annee = new Date().getFullYear();
   const prochaines = Array.from({ length: 10 }, (_, rang) => String(annee + rang));
+  // Les agents admis à faire valoir leurs droits se comptent sur la période de la liste des départs : l'année en cours et les quatre suivantes.
+  const periode = prochaines.slice(0, 5);
   return {
     titre: "État du personnel — analyse graphique",
     sous_titre: "Hommes / femmes : orange = hommes, vert = femmes. Les titres et les points à retenir se recalculent à partir des données.",
@@ -201,6 +207,152 @@ export function etatDuPersonnel(): ConfigEtat {
           { forme: "empilee-horizontale" },
         ),
       },
+      {
+        id: "projection-limite-age",
+        redaction: "retraite",
+        kicker: "GRAPHIQUE 10  ·  PROJECTION DE SORTIE DE CARRIÈRE POUR MOTIF DE LIMITE D'ÂGE",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee_depart_retraite"], colonnes: ["categorie_statutaire"], selections: { annee_depart_retraite: { inclus: prochaines } } },
+          { forme: "empilee", couleurs: COULEURS_ANNEAU },
+        ),
+      },
+      {
+        id: "admis-retraite",
+        redaction: "libre",
+        kicker: "GRAPHIQUE 11  ·  AGENTS ADMIS À FAIRE VALOIR LEUR DROIT À LA RETRAITE SUR LA PÉRIODE",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          {
+            lignes: ["direction_generale", "direction_cabinet"],
+            colonnes: ["sexe"],
+            filtres: ["annee_depart_retraite"],
+            selections: { annee_depart_retraite: { inclus: periode } },
+            tri: { par: "valeur", sens: "desc" },
+          },
+          { forme: "empilee-horizontale", niveau: 1 },
+        ),
+      },
+      {
+        id: "registre-absences",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 12  ·  ABSENCES ET PERMISSIONS PAR ANNÉE ET PAR NATURE",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Registre des absences et permissions du SIGRH. Chaque chiffre compte des absences.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee"], colonnes: ["nature"] },
+          { forme: "empilee", couleurs: PALETTE_REGISTRE },
+          "absences",
+        ),
+      },
+      {
+        id: "registre-formations",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 13  ·  FORMATIONS SUIVIES PAR ANNÉE ET PAR STATUT",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Formations suivies par les agents, d'après le SIGRH. Chaque chiffre compte des formations.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee"], colonnes: ["statut"] },
+          { forme: "empilee", couleurs: PALETTE_REGISTRE },
+          "formations",
+        ),
+      },
+      {
+        id: "registre-notations",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 14  ·  NOTATIONS PAR ANNÉE ET PAR MENTION",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Notations des agents, d'après le SIGRH. Chaque chiffre compte des notations.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee"], colonnes: ["mention"] },
+          { forme: "empilee", couleurs: PALETTE_REGISTRE },
+          "notations",
+        ),
+      },
+      {
+        id: "registre-procedures",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 15  ·  PROCÉDURES DISCIPLINAIRES PAR ANNÉE ET PAR AVIS",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Procédures disciplinaires, d'après le SIGRH. Chaque chiffre compte des procédures.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee"], colonnes: ["avis"] },
+          { forme: "empilee", couleurs: PALETTE_REGISTRE },
+          "procedures",
+        ),
+      },
+      {
+        id: "registre-sanctions",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 16  ·  SANCTIONS DISCIPLINAIRES PAR ANNÉE ET PAR NATURE",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Sanctions disciplinaires prononcées, d'après le SIGRH. Chaque chiffre compte des sanctions.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee"], colonnes: ["nature"] },
+          { forme: "empilee", couleurs: PALETTE_REGISTRE },
+          "sanctions",
+        ),
+      },
+      {
+        id: "registre-prestations",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 17  ·  PRESTATIONS SOCIALES PAR ANNÉE ET PAR NATURE",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Prestations sociales demandées, d'après le SIGRH. Chaque chiffre compte des demandes.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["annee"], colonnes: ["nature"] },
+          { forme: "empilee", couleurs: PALETTE_REGISTRE },
+          "prestations",
+        ),
+      },
+      {
+        id: "registre-retraites",
+        redaction: "registre",
+        kicker: "GRAPHIQUE 18  ·  DOSSIERS DE RETRAITE PAR STATUT",
+        titre: "",
+        titre_auto: true,
+        sous_titre: "",
+        source_libelle: "Dossiers de retraite instruits par la sous-direction des carrières. Chaque chiffre compte des dossiers.",
+        commentaires: null,
+        anneau: false,
+        config: config(
+          { lignes: ["statut"] },
+          { forme: "horizontale" },
+          "retraites",
+        ),
+      },
     ],
   };
 }
@@ -254,6 +406,8 @@ export type LigneVue = {
 export type VueBloc = {
   vide: boolean;
   colonnes: string[];
+  /** Le chemin de chaque colonne (une valeur par champ de colonnes), pour retrouver les agents d'une cellule. */
+  cheminsColonnes: string[][];
   lignes: LigneVue[];
   /** Lignes sans enfant : celles qui se comptent une fois chacune. */
   feuilles: LigneVue[];
@@ -308,6 +462,7 @@ export function vueDepuisResultat(resultat: ResultatTcd, cfg: ConfigTcd, source:
   return {
     vide: resultat.vide || total === 0,
     colonnes: colonnes.map((colonne) => colonne.chemin.join(" · ")),
+    cheminsColonnes: colonnes.map((colonne) => colonne.chemin),
     lignes,
     feuilles,
     total,
@@ -438,6 +593,21 @@ export function rediger(bloc: BlocEtat, vue: VueBloc): Redigee {
       ...(tete.length ? [`Structure « ${tete[0].libelle} » : ${agents(tete[0].total)} (${pct(tete[0].part ?? 0)})${tete[1] ? ` ; « ${tete[1].libelle} » : ${agents(tete[1].total)} (${pct(tete[1].part ?? 0)})` : ""}.`] : []),
       ...(femmes !== null ? [`Les femmes représentent ${pct(femmes)} de l'effectif de ces structures (${agents(vue.totaux[colonneFemmes(vue)])} sur ${fr(vue.total)}).`] : []),
       ...(ecartsGenre(vue) ? [ecartsGenre(vue) as string] : []),
+    ];
+    return { titre, commentaires };
+  }
+
+  if (bloc.redaction === "registre") {
+    const rubriques = vue.feuilles.filter((ligne) => ligne.total > 0);
+    const pic = [...rubriques].sort((a, b) => b.total - a.total)[0];
+    const dominante = vue.colonnes
+      .map((nom, rang) => ({ nom, total: vue.totaux[rang] ?? 0 }))
+      .sort((a, b) => b.total - a.total)[0];
+    const titre = vue.total ? `${fr(vue.total)} au total${pic && rubriques.length > 1 ? `, dont ${fr(pic.total)} en « ${pic.libelle} »` : ""}` : "Aucun enregistrement";
+    const commentaires = [
+      ...(vue.total ? [`Total : ${fr(vue.total)}.`] : []),
+      ...(pic && rubriques.length > 1 ? [`Rubrique la plus chargée : « ${pic.libelle} », avec ${fr(pic.total)} (${pct(vue.total ? pic.total / vue.total : 0)}).`] : []),
+      ...(dominante && vue.colonnes.length > 1 && dominante.total ? [`« ${dominante.nom} » domine : ${fr(dominante.total)} (${pct(vue.total ? dominante.total / vue.total : 0)}).`] : []),
     ];
     return { titre, commentaires };
   }

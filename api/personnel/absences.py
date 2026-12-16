@@ -399,10 +399,10 @@ def _jours_ouvres(debut, fin):
 
 
 def radar_presence(annee: int, seuil: int, aujourd_hui, visibles: set[str] | None = None) -> dict:
-    """Présence prévue mois par mois et trimestre par trimestre, tirée des congés, absences et plans de la campagne.
+    """Présence prévue mois par mois et trimestre par trimestre, tirée des congés, absences et calendriers de congés.
 
     Un agent compte comme absent un jour ouvré s'il a une absence ou un congé non rejeté ce jour-là,
-    ou si son plan de congé de la campagne de l'exercice le couvre.
+    ou si son calendrier de congés de l'exercice le couvre.
     """
     from datetime import date, timedelta
 
@@ -426,13 +426,13 @@ def radar_presence(annee: int, seuil: int, aujourd_hui, visibles: set[str] | Non
     )
     bornes += [
         (agents[plan[0]], plan[1], plan[2])
-        for plan in PlanConge.objects.filter(campagne__exercice=annee, debut__lte=dernier, fin__gte=premier)
+        for plan in PlanConge.objects.filter(exercice__in=[annee - 1, annee], debut__lte=dernier, fin__gte=premier)
         .values_list("agent__username", "debut", "fin")
         if plan[0] in agents
     ]
     bornes += [  # seconde période des congés pris en deux temps
         (agents[plan[0]], plan[1], plan[2])
-        for plan in PlanConge.objects.filter(campagne__exercice=annee, debut2__isnull=False, debut2__lte=dernier, fin2__gte=premier)
+        for plan in PlanConge.objects.filter(exercice__in=[annee - 1, annee], debut2__isnull=False, debut2__lte=dernier, fin2__gte=premier)
         .values_list("agent__username", "debut2", "fin2")
         if plan[0] in agents
     ]
@@ -494,13 +494,11 @@ def conges(request):
         .select_related("agent").order_by("debut")
     )
     annee = timezone.localdate().year
-    from .models import CampagnePlanConge
+    from .models import PlanConge
 
-    courante = CampagnePlanConge.objects.order_by("-exercice").first()
-    campagne = (
-        {"exercice": courante.exercice, "statut": courante.statut, "statut_libelle": courante.get_statut_display(), "delai": courante.delai.isoformat()}
-        if courante else None
-    )
+    calendriers = {
+        palier: PlanConge.objects.filter(exercice=annee, palier=palier).count() for palier, _libelle in PlanConge.Palier.choices
+    }
     from . import suivi_conges
     from .parametres import etat_quorum, quorum_presence
 
@@ -519,7 +517,7 @@ def conges(request):
                 "reliquats": totaux["reports"] or 0,
                 "alertes_reliquat": agents.filter(report_conges__gt=0).count(),
             },
-            "campagne": campagne,
+            "calendriers": {"exercice": annee, "par_palier": calendriers, "total": sum(calendriers.values())},
             "presence": {"taux": radar["taux_du_jour"], "seuil": seuil},
             "quorum": etat_quorum(),
             "suivi": suivi_conges.suivi(visibles),

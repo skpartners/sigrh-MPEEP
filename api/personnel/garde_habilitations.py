@@ -20,7 +20,7 @@ CARRIERES = "Carrières & Actes"
 # (préfixes de route, module, fonction ou None = une rubrique au moins du module doit rester ouverte, routes laissées libres)
 REGLES: tuple[tuple[tuple[str, ...], str, str | None, tuple[str, ...]], ...] = (
     (("statistiques/",), STATS, "Statistiques", ()),
-    (("dashboard/",), STATS, "Tableau de bord", ()),
+    (("dashboard/", "equipe/rattachements/"), STATS, "Tableau de bord", ()),
     (("utilisateurs/",), STATS, "Comptes utilisateurs", ()),
     (("circuits/habilitations/",), STATS, "Habilitations", ()),
     (("circuits/configuration/", "circuits/elements/", "circuits/actes/"), STATS, "Circuits et habilitations", ()),
@@ -30,6 +30,8 @@ REGLES: tuple[tuple[tuple[str, ...], str, str | None, tuple[str, ...]], ...] = (
     (("carrieres/discipline/",), CARRIERES, "Procédures disciplinaires", ()),
     (("carrieres/absences/", "absences/"), CARRIERES, "Absences", ()),
     (("carrieres/conges/",), CARRIERES, "Congés", ()),
+    # Secrétariat : la liste et le versement dépendent de la rubrique ; le téléchargement du document signé reste ouvert à l'agent concerné.
+    (("secretariat/",), CARRIERES, "Secrétariat", ("secretariat/<str:reference>/signe/",)),
     (("grh/bilan-carriere/",), CARRIERES, "Bilan de carrière", ()),
     # Le tableau de bord de la GRH couvre tout le personnel : il s'ouvre avec le menu GRH lui-même.
     (("grh/tableau-de-bord/",), CARRIERES, "Accueil", ()),
