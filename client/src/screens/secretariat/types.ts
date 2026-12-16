@@ -21,6 +21,8 @@ export type LigneSecretariat = {
   signe_par: string;
   /** Impression permise : circuit entièrement validé, ou administrateur. Sinon, simple prévisualisation. */
   imprimable: boolean;
+  /** Congé dont l'acte suit un parcours papier : le scan est versé par le service courrier. */
+  parcours?: boolean;
   document: {
     agent: AgentDocument;
     conge: { exercice: number | null; exercices: number[]; type: string; libelle: string; annuel: boolean; jours: number; rang: number; periodes: number } | null;

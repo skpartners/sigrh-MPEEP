@@ -38,6 +38,12 @@ function conserver(requete: Query): boolean {
 // Incrémenté à chaque purge : une écriture commencée avant la déconnexion ne doit pas ressusciter des données effacées.
 let generation = 0;
 
+/** Rend une vérification : « la session et la copie sont-elles encore celles du début de l'écriture ? » */
+export function garantieDeSession(): () => boolean {
+  const depart = generation;
+  return () => depart === generation && jetonPresent();
+}
+
 // Vrai quand le rôle n'a pas (ou plus) le droit de consulter hors ligne : la copie est déjà effacée, inutile de recommencer.
 let interdit = false;
 

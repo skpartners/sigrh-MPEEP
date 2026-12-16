@@ -62,8 +62,8 @@ async function envoyer(action: ActionEnAttente): Promise<Issue> {
       return "arret";
     }
     if (cause instanceof ApiError) {
-      // Le serveur travaille encore sur la même clé : on réessaiera.
-      if (cause.status === 409) {
+      // Le serveur travaille encore sur la même clé : on réessaiera. Un autre 409 est un refus (le dossier a changé).
+      if (cause.status === 409 && cause.code === "en_cours") {
         await mettreAJourAction(action.id, { statut: "en_attente" });
         return "arret";
       }

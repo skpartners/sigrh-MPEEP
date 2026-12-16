@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { api } from "../api/client";
+import { api, enregistrerFichier } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../ui/Modale";
 import { useFeedback } from "../ui/Feedback";
 import { Icone } from "../ui/Icone";
-import { auRetourDeConnexion, useEnLigne } from "./connexion";
+import { fichierGarde } from "./archive";
+import { auRetourDeConnexion, etatConnexion, useEnLigne } from "./connexion";
+import { EVENEMENT_DIFFEREE } from "./differe";
 import { aUnFichier } from "./dossier";
 import { CLE_DROITS, chargerDroits } from "./droits";
 import { abonnerActions, chargerActions, lireActions, oublierActionsEnMemoire, type ActionEnAttente } from "./outbox";
+import { usePrechargement } from "./prechargement";
 import { OUVRIR_SYNCHRO } from "./IndicateurConnexion";
 import { queryClient } from "./queryClient";
 import { EVENEMENT_SYNCHRO, abandonnerAction, demarrerSynchronisation, reessayerAction, synchroniser, type EvenementSynchro } from "./synchro";
@@ -28,7 +31,8 @@ export function HorsLigne({ actif }: { actif: boolean }) {
   const matricule = me.data?.matricule;
 
   // Droits hors ligne du rôle : relus à chaque retour du réseau, pour qu'un retrait décidé entre-temps s'applique.
-  useQuery({ queryKey: CLE_DROITS, queryFn: chargerDroits, staleTime: 5 * 60_000, enabled: actif });
+  const droits = useQuery({ queryKey: CLE_DROITS, queryFn: chargerDroits, staleTime: 5 * 60_000, enabled: actif });
+  usePrechargement(actif ? me.data : undefined, droits.data);
   useEffect(() => auRetourDeConnexion(() => void queryClient.invalidateQueries({ queryKey: CLE_DROITS })), []);
 
   useEffect(() => {
@@ -44,6 +48,27 @@ export function HorsLigne({ actif }: { actif: boolean }) {
       oublierActionsEnMemoire();
     };
   }, [actif, matricule]);
+
+  // Hors ligne, un lien vers une pièce ouvrirait une page d'erreur : la copie gardée sur le poste est remise à la place.
+  useEffect(() => {
+    function ouvrirLaCopie(evenement: MouseEvent) {
+      const lien = (evenement.target as Element | null)?.closest?.("a[href*='/media/']");
+      if (!lien || etatConnexion()) return;
+      evenement.preventDefault();
+      void fichierGarde(lien.getAttribute("href") ?? "").then((copie) => {
+        if (copie) enregistrerFichier(copie.blob, copie.nom);
+        else feedback.toast("Document indisponible hors ligne", "Il n'a pas été gardé sur ce poste avant la coupure.", "warning");
+      });
+    }
+    document.addEventListener("click", ouvrirLaCopie, true);
+    return () => document.removeEventListener("click", ouvrirLaCopie, true);
+  }, [feedback]);
+
+  useEffect(() => {
+    const attente = () => feedback.toast("Enregistré hors ligne", "L'action est gardée chiffrée sur cet appareil. Elle partira, et prendra effet, au retour de la connexion.", "info");
+    window.addEventListener(EVENEMENT_DIFFEREE, attente);
+    return () => window.removeEventListener(EVENEMENT_DIFFEREE, attente);
+  }, [feedback]);
 
   useEffect(() => {
     function annoncer(evenement: Event) {

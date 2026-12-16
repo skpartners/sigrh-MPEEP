@@ -10,6 +10,7 @@ import { dateFr } from "../dossier-onglets/commun";
 import { aModeleActe } from "../dossier-onglets/ModelesActes";
 import { CLE_SECRETARIAT, type LigneSecretariat } from "./types";
 import { correspond } from "../../ui/recherche";
+import { ActesConges } from "./ActesConges";
 
 const PAGE = "w-full px-4 sm:px-6 lg:px-8 py-6 mx-auto flex-1 space-y-6";
 
@@ -58,6 +59,9 @@ export function SecretariatScreen() {
             Suivez les demandes dans leur circuit. Une fois visées par toute la chaîne, imprimez le document, faites-le signer, puis joignez la version signée : l'intéressé est prévenu.
           </p>
         </div>
+
+        {/* Actes de congé en circulation : chaque remise de main en main se confirme ici, par celui qui la reçoit. */}
+        <ActesConges titre="Actes de congé en circulation" />
 
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="État des demandes">
           {FILTRES.map((item) => (
@@ -108,7 +112,7 @@ function CarteSecretariat({ ligne }: { ligne: LigneSecretariat }) {
   const champ = useRef<HTMLInputElement>(null);
   const etat = ETAT[ligne.statut];
   // Le document se verse une fois toute la chaîne validée ; avant, la secrétaire ne dispose que de la prévisualisation.
-  const aVerser = ligne.statut === "a_signer" || ligne.statut === "signe";
+  const aVerser = (ligne.statut === "a_signer" || ligne.statut === "signe") && !ligne.parcours;
   const pourcentage = ligne.total ? Math.round((ligne.fait / ligne.total) * 100) : 0;
 
   const verser = useMutation({

@@ -7,3 +7,12 @@ export const ENTETE_DIFFERE = "X-Hors-Ligne";
 export function entetesRejeu(id: string, saisieLe: string, differe = false): Record<string, string> {
   return { [ENTETE_CLE]: id, [ENTETE_SAISIE]: saisieLe, ...(differe ? { [ENTETE_DIFFERE]: "1" } : {}) };
 }
+
+/** Ouverture de session, comptes, habilitations et réglages : jamais différés. La même liste existe côté serveur. */
+const INTERDITES = ["auth/", "adhesion/", "utilisateurs/", "circuits/", "parametres/", "structures/", "hors-ligne/", "taches/", "public/", "me/"];
+
+/** Une saisie peut-elle attendre le retour du réseau ? Un aperçu, un import ou un export ont besoin de la réponse du serveur. */
+export function estDifferable(chemin: string): boolean {
+  const route = chemin.split("?")[0].replace(/^.*\/api\/v1\//, "");
+  return !INTERDITES.some((prefixe) => route.startsWith(prefixe)) && !/(apercu|previsualis|verifier|import|export)/.test(route);
+}

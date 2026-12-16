@@ -28,6 +28,7 @@ export const LIBELLE_CAPACITE: Record<Capacite, string> = {
   acte: "demander un acte",
   dossier: "modifier le dossier",
   fichier: "joindre un fichier",
+  saisie: "valider et saisir dans les écrans de gestion",
 };
 
 /** Action refusée avant même l'envoi : le rôle n'a pas le droit de la faire hors ligne. */
