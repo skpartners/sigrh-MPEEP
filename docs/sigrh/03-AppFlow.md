@@ -1,8 +1,8 @@
 # AppFlow — SIGRH
 
 Statut : draft
-Version : 0.1
-Date : 2026-12-07
+Version : 0.2
+Date : 2026-12-16
 
 Parcours numérotés AF-xx. Chaque parcours : acteur, déroulé, erreurs.
 
@@ -41,11 +41,15 @@ Confidentiel : visible des seules personnes concernées ; sinon visible aussi de
 2. Choisir l'agent, le grade (pour l'ordre du mérite), l'année, le détail.
 3. Le titre est composé automatiquement.
 
-## AF-07 Programmation des effectifs
-Besoin exprimé → Conférence interne → Mesures nouvelles → Dotation → Bilan de satisfaction.
+## AF-07 GPEC et recrutement
+1. **Cartographie** : le gestionnaire saisit ou charge (Excel) les postes de chaque structure.
+2. **Situation optimale** : le système rapproche les postes des agents en place ; les écarts s'affichent par structure et emploi.
+3. Pour chaque écart : **mobilité interne** (la DRH demande une mutation ou met un agent en position) ou **formation**.
+4. **Recrutement** : besoins en personnel chargés par fichier Excel → Conférence interne → Mesures nouvelles → Dotation → Bilan de satisfaction.
+Erreurs : fichier Excel à une ligne incorrecte → rien n'est enregistré, les lignes à corriger sont listées ; matricule ou emploi inconnu ; mutation déjà en cours pour l'agent.
 
 ## AF-08 Statistiques
-Choisir lignes/colonnes/valeurs → filtrer (filtrage croisé) → enregistrer l'état → exporter.
+Choisir lignes/colonnes/valeurs → filtrer (filtrage croisé) → enregistrer l'état → exporter. Dans un état composé : survoler un chiffre pour voir les agents concernés, cliquer pour les exporter en Excel.
 
 ## AF-09 Hors ligne
 1. Pas de réseau : l'action est mise en file.

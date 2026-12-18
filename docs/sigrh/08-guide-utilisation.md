@@ -1,13 +1,15 @@
 # Guide d'utilisation — SIGRH, module par module
 
 Statut : draft
-Version : 1.0
-Date : 2026-12-07
+Version : 1.1
+Date : 2026-12-16
 Liés : [01-PRD.md](01-PRD.md), [03-AppFlow.md](03-AppFlow.md), [04-UI-UX.md](04-UI-UX.md), [11-statistiques.md](11-statistiques.md), [12-cas-d-usage.md](12-cas-d-usage.md)
 
 > Ce guide décrit **chaque module et chaque sous-module** de SIGRH : à quoi il sert, qui y accède, ce qu'on voit à l'écran, comment on s'en sert pas à pas, ce que la plateforme refuse. Les captures d'écran ont été prises sur la **version de démonstration** : toutes les personnes, structures et dossiers qu'elles montrent sont **fictifs**.
 >
 > Les libellés de boutons et de messages sont ceux de l'écran. Ce qui n'a pas été vu à l'écran est marqué « à confirmer ».
+>
+> **Mise à jour du 16 décembre 2026.** Le menu GRH a été réorganisé (I. GPEC, II. Gestion administrative, III. Gestion de l'Action Sociale, IV. Politiques de motivation du personnel…) et les rubriques de formation et de recrutement ont changé de nom. Les **textes sont à jour ; les captures n'ont pas toutes été refaites** : celles qui montrent l'ancien menu, les anciens titres ou les écrans d'appel aux besoins sont à remplacer. Les trois rubriques GPEC nouvelles (Cartographie, Situation optimale, Mobilité interne) n'ont pas encore de capture.
 
 ---
 
@@ -16,10 +18,11 @@ Liés : [01-PRD.md](01-PRD.md), [03-AppFlow.md](03-AppFlow.md), [04-UI-UX.md](04
 0. Lire ce guide
 1. Module 1 — Accès et espace commun (connexion, menu, notifications, messagerie, aide, sondage, tickets DSI)
 2. Module 2 — Mon espace (profil agent, dossiers en cours, validations, Ma team, tableau de bord)
-3. Module 3 — Gestion des carrières (situation, absences, congés, discipline, bilan) et dossier de l'agent
-4. Module 4 — Action sociale et fin de carrière (fins de carrière, distinctions)
-5. Module 5 — Formation continue (plan, suivi, bilan)
-6. Module 6 — Programmation des effectifs (besoins, Conférence interne, Catalogue, dotation, satisfaction)
+3. Module 3 — Gestion administrative (situation, absences, congés, discipline, bilan) et dossier de l'agent
+4. Module 4 — Fins de carrière et politiques de motivation (fins de carrière, distinctions)
+5 bis. Module 5 bis — GPEC : cartographie, situation optimale, mobilité interne
+5. Module 5 — Formation continue (plan, mise en œuvre, bilan)
+6. Module 6 — Recrutement (besoins en personnel, Conférence interne, Catalogue, dotation, satisfaction)
 7. Module 7 — Documents publics et communication
 8. Module 8 — Projets et études RH
 9. Module 9 — Statistiques et tableau de bord GRH
@@ -142,13 +145,15 @@ La page **GRH** regroupe :
 | Rubrique | Ce qu'elle ouvre |
 | --- | --- |
 | Tableau de bord | Effectifs, absences, formation, visas en attente et états de tout le personnel |
-| I. Gestion des carrières | Situation administrative, procédures disciplinaires, suivi des congés, suivi des absences, bilan de la gestion de carrière |
-| II. Action sociale | Gestion des fins de carrière, distinctions |
-| III. Formation continue | Élaboration du plan, suivi du plan, bilan de la formation |
-| IV. Programmation des effectifs | Besoins exprimés, besoins retenus en Conférence interne, Catalogue des mesures nouvelles, dotation, bilan de satisfaction |
+| I. GPEC | Cartographie des postes de travail, situation optimale, mobilité interne, formation (élaboration du plan, mise en œuvre, bilan) et recrutement (besoins en personnel exprimés par les structures, Conférence interne, Catalogue des mesures nouvelles, dotation, bilan de satisfaction) |
+| II. Gestion administrative | Situation administrative, procédures disciplinaires, suivi des congés, suivi des absences, gestion des fins de carrière, bilan de la gestion de carrière |
+| III. Gestion de l'Action Sociale | Pas encore de contenu : carte grisée, « Bientôt disponible » |
+| IV. Politiques de motivation du personnel | Distinctions |
 | V. Documents publics et communication | Notes, circulaires, annonces |
 | VI. Projets et études RH | Projets et études menés en ressources humaines |
 | VII. Statistiques | Tableaux croisés dynamiques, graphiques, classeurs Excel |
+
+Le **tableau de bord du personnel** n'a plus de carte sur cette page : il reste dans la barre latérale du menu GRH. Dans la barre latérale, la carte **GPEC** range ses entrées sous des titres dépliables : Cartographie, Situation optimale, Mobilité interne, Formation, Recrutement ; la rubrique de la page ouverte est dépliée, les autres repliées.
 
 ![Figure 5 — La page Mon espace : profil, dossiers en cours, équipe.](captures/05-menu-mon-espace.jpg)
 
@@ -467,9 +472,9 @@ Le tableau de bord ne montre que les agents du périmètre du compte.
 
 ---
 
-## Module 3 — Gestion des carrières
+## Module 3 — Gestion administrative
 
-Ce module regroupe, sous la sous-direction de la gestion des carrières, cinq écrans : situation administrative, procédures disciplinaires, suivi des congés, suivi des absences, bilan de la gestion de carrière. S'y ajoute le **dossier de l'agent** (vue des responsables).
+Ce module (carte **II. Gestion administrative**) regroupe, sous la sous-direction de la gestion des carrières, six écrans : situation administrative, procédures disciplinaires, suivi des congés, suivi des absences, gestion des fins de carrière (§4.1), bilan de la gestion de carrière. S'y ajoute le **dossier de l'agent** (vue des responsables).
 
 **Qui y accède.** La DRH et les gestionnaires RH habilités, avec leur périmètre (« Données du personnel »).
 
@@ -477,7 +482,7 @@ Ce module regroupe, sous la sous-direction de la gestion des carrières, cinq é
 
 **À quoi ça sert.** Tenir le registre des positions des agents (activité, détachement, disponibilité…) et leur parcours dans la fonction publique.
 
-**Où.** `GRH` → `I. Gestion des carrières` → `Situation administrative`.
+**Où.** `GRH` → `II. Gestion administrative` → `Situation administrative`.
 
 ![Figure 40 — Le registre des positions.](captures/40-situation.jpg)
 
@@ -491,7 +496,7 @@ Ce module regroupe, sous la sous-direction de la gestion des carrières, cinq é
 
 **À quoi ça sert.** Suivre les permissions et les absences que les agents demandent depuis leur profil.
 
-**Où.** `GRH` → `I. Gestion des carrières` → `Suivi des absences`.
+**Où.** `GRH` → `II. Gestion administrative` → `Suivi des absences`.
 
 ![Figure 41 — Suivi des absences : indicateurs et demandes de permission.](captures/41-absences.jpg)
 
@@ -503,7 +508,7 @@ Ce module regroupe, sous la sous-direction de la gestion des carrières, cinq é
 
 **À quoi ça sert.** Planifier les congés de l'année pour tout le ministère en respectant la continuité du service, et suivre les demandes.
 
-**Où.** `GRH` → `I. Gestion des carrières` → `Suivi des congés`.
+**Où.** `GRH` → `II. Gestion administrative` → `Suivi des congés`.
 
 ![Figure 42 — Supervision et planification des congés annuels.](captures/42-conges.jpg)
 
@@ -538,7 +543,7 @@ Ce module regroupe, sous la sous-direction de la gestion des carrières, cinq é
 
 **À quoi ça sert.** Suivre les dossiers de discipline du premier et du second degré et préparer les convocations.
 
-**Où.** `GRH` → `I. Gestion des carrières` → `Procédures disciplinaires`.
+**Où.** `GRH` → `II. Gestion administrative` → `Procédures disciplinaires`.
 
 ![Figure 44 — Conseil de discipline et procédures contentieuses.](captures/44-discipline.jpg)
 
@@ -552,7 +557,7 @@ Ce module regroupe, sous la sous-direction de la gestion des carrières, cinq é
 
 ### 3.5 Bilan de la gestion de carrière
 
-**Où.** `GRH` → `I. Gestion des carrières` → `Bilan de la gestion de carrière`.
+**Où.** `GRH` → `II. Gestion administrative` → `Bilan de la gestion de carrière`.
 
 ![Figure 76 — Bilan de la gestion de carrière.](captures/76-bilan-carriere.jpg)
 
@@ -586,7 +591,7 @@ Tableaux de synthèse de l'année : **effectifs par situation**, **effectifs par
 
 ---
 
-## Module 4 — Action sociale et fin de carrière
+## Module 4 — Fins de carrière et politiques de motivation
 
 ### 4.1 Gestion des fins de carrière
 
@@ -594,7 +599,7 @@ Tableaux de synthèse de l'année : **effectifs par situation**, **effectifs par
 
 **Qui y accède.** La DRH et les gestionnaires RH habilités.
 
-**Où.** `GRH` → `II. Action sociale` → `Gestion des fins de carrière`.
+**Où.** `GRH` → `II. Gestion administrative` → `Gestion des fins de carrière`.
 
 ![Figure 46 — Gestion des fins de carrière.](captures/46-fin-de-carriere.jpg)
 
@@ -619,7 +624,7 @@ Tableaux de synthèse de l'année : **effectifs par situation**, **effectifs par
 
 **À quoi ça sert.** Tenir le registre des agents distingués : **ordre du mérite de la fonction publique** (Chevalier, Officier, Commandeur — décerné par le ministère de la Fonction publique) et **prix d'excellence** (remis par la Primature).
 
-**Où.** `GRH` → `II. Action sociale` → `Distinctions`.
+**Où.** `GRH` → `IV. Politiques de motivation du personnel` → `Distinctions`.
 
 ![Figure 74 — Les agents distingués : une seule table, avec ses filtres.](captures/74-distinctions.jpg)
 
@@ -635,9 +640,62 @@ Tableaux de synthèse de l'année : **effectifs par situation**, **effectifs par
 
 ---
 
+## Module 5 bis — GPEC : cartographie, situation optimale, mobilité interne
+
+La gestion prévisionnelle des emplois et des compétences suit un ordre : on **cartographie** les postes de chaque structure ; on rapproche cette cartographie de la **situation actuelle** ; chaque écart se règle par la **mobilité interne** (un agent déjà en place ailleurs) ou par la **formation** (remise à niveau du personnel présent) ; ce n'est qu'ensuite qu'on passe au **recrutement** (module 6).
+
+**Qui y accède.** La DRH et l'administrateur voient toutes les structures ; un gestionnaire RH ne voit que la sienne.
+
+### 5 bis.1 Cartographie des postes de travail
+
+**À quoi ça sert.** Dresser, structure par structure, la liste des postes de travail, l'emploi attendu sur chacun et, s'il est occupé, l'agent qui le tient.
+
+**Où.** `GRH` → `I. GPEC` → `Cartographie` → `Cartographie des postes de travail`.
+
+**Ce que l'écran montre.**
+- Quatre chiffres : **Structures**, **Postes de travail**, **Postes occupés**, **Postes vacants**.
+- Deux vues, au choix : **Tableau** (un bloc dépliable par structure : poste, emploi attendu, titulaire ou « Vacant ») et **Organigramme** (les structures rangées selon leur rattachement, leurs postes en pastilles : pleines si le poste est occupé, en pointillés s'il est vacant ; un clic sur une pastille ouvre le poste).
+- Une recherche (structure, poste, emploi, agent).
+
+**Comment faire.**
+- **Ajouter un poste** : structure, intitulé (obligatoire), emploi attendu (nomenclature, facultatif), **matricule du titulaire** (vide si le poste est vacant). Le crayon modifie, la corbeille retire (confirmation).
+- **Charger un fichier Excel** : télécharger d'abord le **Modèle Excel** (colonnes **Structure**, **Poste**, **Emploi**, **Matricule du titulaire** ; une ligne par poste, répétée pour plusieurs postes identiques), le renseigner, puis le charger. Le chargement est **tout ou rien** : une ligne incorrecte, et rien n'est enregistré, les lignes à corriger sont listées. Chargé de nouveau, le même fichier **met à jour** les postes au lieu de les dupliquer.
+
+**Refus et cas particuliers.** Matricule inconnu ; emploi absent de la nomenclature (feuille *Emplois* du modèle) ; structure qui n'est pas la vôtre ; intitulé manquant. Un poste est « occupé » parce qu'un matricule y est déclaré : le système ne le déduit pas du dossier de l'agent.
+
+### 5 bis.2 Situation optimale
+
+**À quoi ça sert.** Montrer, par structure et par emploi, l'écart entre les postes prévus et les agents réellement en place, pour orienter la réponse du gestionnaire.
+
+**Où.** `GRH` → `I. GPEC` → `Situation optimale` → `Écarts avec la situation actuelle`.
+
+**Ce que l'écran montre.**
+- Cinq chiffres : structures cartographiées (sur le total), postes prévus, agents en place, agents manquants, agents en surplus.
+- Des filtres : **Toutes**, **En déficit**, **En surplus**, **Conformes**, **Non cartographiées**, et une recherche par structure.
+- Un bloc par structure : le tableau **Emploi / Postes prévus / En place / Écart / Piste**, la liste des **postes vacants** et celle des **agents sans poste cartographié**.
+
+**La règle.** Un agent en activité est rattaché à la structure la plus précise de son dossier (service, sinon sous-direction, sinon direction). L'**écart** est le nombre d'agents en place moins le nombre de postes prévus : négatif, il manque des agents ; positif, il y en a trop. La **piste** dit : « Mobilité interne possible : N en surplus ailleurs » quand une autre structure a trop d'agents sur le même emploi, « Formation, puis recrutement » sinon, « Mobilité vers une autre structure » pour un surplus. Une structure sans poste cartographié est signalée « Non cartographiée » : aucun écart n'est calculé.
+
+**Limite.** L'écart compare l'emploi du dossier de l'agent à l'emploi attendu du poste : il vaut ce que valent ces deux informations.
+
+### 5 bis.3 Mobilité interne
+
+**À quoi ça sert.** Combler un déficit par un agent déjà en place ailleurs, demander une mutation sans lien avec un écart, et suivre les mutations et les positions administratives.
+
+**Où.** `GRH` → `I. GPEC` → `Mobilité interne` → `Mutations et positions`.
+
+**Ce que l'écran montre.**
+- **Déficits à combler en interne** : pour chaque emploi en déficit, le nombre qui manque et les **candidats** (agents sans poste, dans une structure où cet emploi est en surplus). Bouton **Demander la mutation** (DRH) : motif prérempli, date souhaitée facultative.
+- **Mutations** : référence, agent, origine, destination, date de dépôt, statut (en cours, accordée, refusée) et étape. Bouton **Nouvelle mutation** (DRH) : n'importe quel agent en activité vers n'importe quelle structure, sans lien avec un écart. La demande suit le circuit de validation des mutations (§2.1.7).
+- **Positions administratives** : détachement, mise à disposition, disponibilité, hors-cadre, avec dates et état (en cours, à venir, terminée). Bouton **Mettre un agent en position** (DRH) : choisir l'agent, puis renseigner la position dans la fenêtre du dossier (type, structure d'accueil, dates, motif, référence et **acte joint**, obligatoire). Un clic sur une ligne rouvre la position.
+
+**Qui peut quoi.** Seules la DRH et l'administrateur demandent une mutation ou mettent un agent en position (décision D-12) ; un gestionnaire RH consulte les déficits de sa structure, les candidats et les tableaux.
+
+**Refus et cas particuliers.** L'agent est déjà dans la structure demandée ; une mutation est déjà en cours pour lui ; son supérieur hiérarchique est introuvable ; deux positions ne peuvent pas se chevaucher.
+
 ## Module 5 — Formation continue
 
-Ce module réunit trois écrans : l'**élaboration du plan de formation**, son **suivi** et le **bilan** de la formation.
+Ce module réunit trois écrans : l'**élaboration du plan de formation**, sa **mise en œuvre** et le **bilan** de la formation (carte **I. GPEC**, rubrique *Formation*).
 
 ### 5.1 Élaboration du plan de formation
 
@@ -645,15 +703,15 @@ Ce module réunit trois écrans : l'**élaboration du plan de formation**, son *
 
 **Qui y accède.** La sous-direction Formation continue de la DRH et les comptes habilités sur le module « Formation continue ». Les agents, eux, répondent à la collecte et candidatent depuis leur propre profil (§2.1, onglet *Formation*).
 
-**Où.** `GRH` → `III. Formation continue` → `Élaboration du plan de formation`.
+**Où.** `GRH` → `I. GPEC` → `Formation` → `Élaboration du plan de formation`.
 
 L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, chacun avec son compteur : **Besoins**, **Modules**, **Candidatures**, **Prestataires**, **Dossier de formation**.
 
-#### 5.1.1 Besoins : la collecte
+#### 5.1.1 Besoins : la collecte des besoins des agents
 
-![Figure 52 — Collecte des besoins de formation.](captures/52-formation-besoins.jpg)
+![Figure 52 — Collecte des besoins des agents.](captures/52-formation-besoins.jpg)
 
-**Ce que l'écran montre.** Le tableau **Collecte des besoins** : **Besoin**, **Agent**, **Agents** (nombre d'agents concernés), **Priorité**, **Statut**, avec les boutons **Précédent** / **Suivant**. Un besoin passe de **Exprimé** à **Formulé au plan** lorsqu'il est rattaché à un module.
+**Ce que l'écran montre.** Le tableau **Collecte des besoins des agents** : **Besoin**, **Agent**, **Agents** (nombre d'agents concernés), **Priorité**, **Statut**, avec les boutons **Précédent** / **Suivant**. Un besoin passe de **Exprimé** à **Formulé au plan** lorsqu'il est rattaché à un module.
 
 ![Figure 57 — Lancer la collecte des besoins.](captures/57-formation-collecte.jpg)
 
@@ -702,13 +760,13 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **Ce que l'écran montre.** À gauche, la liste des agents avec une zone **Rechercher un agent** ; à droite, le dossier de l'agent choisi : formations suivies, en cours et demandées. C'est la même matière que l'onglet *Formation & Parcours* du dossier de l'agent (§3.6).
 
-### 5.2 Suivi du plan de formation
+### 5.2 Mise en œuvre du plan de formation
 
 **À quoi ça sert.** Suivre, session par session, qui est inscrit, où en est la formation et ce qui reste à faire.
 
-**Où.** `GRH` → `III. Formation continue` → `Suivi du plan de formation`.
+**Où.** `GRH` → `I. GPEC` → `Formation` → `Mise en œuvre du plan de formation`.
 
-![Figure 58 — Suivi du plan de formation.](captures/58-formation-suivi.jpg)
+![Figure 58 — Mise en œuvre du plan de formation.](captures/58-formation-suivi.jpg)
 
 **Ce que l'écran montre.**
 - Deux regroupements : **Formation hors Côte d'Ivoire** (courte durée, longue durée) et **Formation en Côte d'Ivoire** (dispensées par le ministère, après concours professionnel, par des partenaires techniques), avec un compteur par ligne.
@@ -720,44 +778,42 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **À quoi ça sert.** Mesurer ce que le plan a produit sur l'année.
 
-**Où.** `GRH` → `III. Formation continue` → `Bilan de la formation`.
+**Où.** `GRH` → `I. GPEC` → `Formation` → `Bilan de la formation`.
 
 ![Figure 59 — Bilan de la formation.](captures/59-formation-bilan.jpg)
 
-**Ce que l'écran montre.** **Résultats par cadre de formation** : **Cadre**, **Modules**, **Terminés**, **Agents formés**, **Engagé (FCFA)**, **Satisfaction**. Les chiffres se remplissent à mesure que les modules se terminent ; avant cela, le tableau peut être vide.
+**Ce que l'écran montre.** **Résultats par nature de formation** : **Nature**, **Modules**, **Terminés**, **Agents formés**, **Satisfaction**. Le bilan ne porte ni budget ni montants (décision D-13). Les chiffres se remplissent à mesure que les modules se terminent ; avant cela, le tableau peut être vide.
 
 ---
 
-## Module 6 — Programmation des effectifs
+## Module 6 — Recrutement
 
-Les besoins en agents remontent des structures, sont arbitrés en **Conférence interne**, inscrits au **Catalogue des mesures nouvelles**, puis servis par la **Dotation** ; le **Bilan de satisfaction** mesure l'écart. *Les contractuels sont hors de ce module (décision D-05).*
+*(Ce module s'appelait « Programmation des effectifs ».)* Il vient **après** la cartographie, la mobilité interne et la formation (module 5 bis). Les besoins en agents remontent des structures, sont arbitrés en **Conférence interne**, inscrits au **Catalogue des mesures nouvelles**, puis servis par la **Dotation** ; le **Bilan de satisfaction** mesure l'écart. *Les contractuels sont hors de ce module (décision D-05).*
 
-### 6.1 Besoins exprimés
+### 6.1 Besoins en personnel exprimés par les structures
 
-**À quoi ça sert.** Centraliser les besoins en fonctionnaires déclarés par chaque structure pour l'exercice.
+**À quoi ça sert.** Centraliser les besoins en fonctionnaires déclarés par chaque structure pour l'exercice, **à partir de fichiers Excel chargés**. Il n'y a plus d'appel aux structures ni de notion de « réponse » (décision D-10).
 
-**Qui y accède.** La DRH (lancement, clôture, export) ; les **gestionnaires RH** et responsables de structure répondent depuis leur compte (onglet *Besoins RH* du profil, §2.1).
+**Qui y accède.** La DRH et l'administrateur chargent les fichiers de toutes les structures ; un gestionnaire RH charge celui de sa structure tant que l'exercice est ouvert (à confirmer à l'écran).
 
-**Où.** `GRH` → `IV. Programmation des effectifs` → `Besoins exprimés`.
+**Où.** `GRH` → `I. GPEC` → `Recrutement` → `Besoins en personnel exprimés par les structures`.
 
 ![Figure 60 — Centralisation des besoins.](captures/60-besoins.jpg)
 
-**Ce que l'écran montre.** Un tableau par **emploi** (avec son grade, ex. « Professeur d'université A7 · 1 structure »), dépliable par structure (Cabinet, Direction générale, programme…), avec le **Total** et la **Réponse** de chaque structure. Boutons : **Lancer l'appel** (ou **Relancer un appel**), **Clôturer l'appel**, **Exporter le plan**.
-
-![Figure 61 — Lancer l'appel aux besoins.](captures/61-besoins-appel.jpg)
+**Ce que l'écran montre.** Un tableau par **emploi** (avec son grade, ex. « Professeur d'université A7 · 1 structure »), dépliable par structure (Cabinet, Direction générale, programme…), avec le **Total**. Boutons : **Charger un fichier Excel**, **Modèle Excel**, **Exporter le plan**.
 
 **Comment faire.**
-1. **Lancer l'appel** : **Exercice** (obligatoire), **Date limite de réponse**, **Consigne aux responsables** (ex. « Indiquez vos besoins en fonctionnaires »). **Enregistrer** : les gestionnaires RH sont notifiés.
-2. Du côté du gestionnaire RH : onglet **Besoins RH** de son profil — soit saisir ses besoins dans le tableau (**Structure**, **Emploi demandé**, **Fonctionnaires**, **Date**), soit **Télécharger le modèle** puis **Verser le fichier renseigné** (**Exprimer mes besoins par fichier**).
-3. **Relancer** les structures qui n'ont pas répondu, puis **Clôturer l'appel**.
+1. **Modèle Excel** : télécharger le modèle (colonnes **Structure**, **Emploi**, **Fonctionnaires**, **Motif** ; l'emploi se choisit dans la feuille *Emplois*).
+2. Le renseigner, puis **Charger un fichier Excel**. Le chargement est **tout ou rien** : une ligne incorrecte, et rien n'est enregistré, les lignes à corriger sont listées. Chargé de nouveau, le fichier **corrige** les besoins déjà enregistrés pour le même emploi et la même structure. L'exercice est celui de l'année en cours, ouvert automatiquement.
+3. **Cliquer sur un nombre** du tableau pour modifier ou supprimer un besoin ; le survoler affiche son motif.
 
-**Refus et cas particuliers.** Un appel clôturé n'accepte plus de réponse ; il faut en relancer un. Les besoins d'une structure hors du périmètre du compte ne sont pas visibles.
+**Refus et cas particuliers.** Emploi hors nomenclature ; structure qui n'est pas la vôtre (pour un gestionnaire RH) ; au moins un fonctionnaire demandé par ligne ; même emploi deux fois pour la même structure dans un fichier. Les besoins d'une structure hors du périmètre du compte ne sont pas visibles.
 
 ### 6.2 Conférence interne
 
 **À quoi ça sert.** Arbitrer, emploi par emploi, les besoins exprimés (décision D-07 : l'étape s'appelle « Conférence interne », le droit d'accès garde le nom « Conférence de programmation »).
 
-**Où.** `GRH` → `IV. Programmation des effectifs` → `Conférence interne`.
+**Où.** `GRH` → `I. GPEC` → `Recrutement` → `Conférence interne`.
 
 ![Figure 62 — Besoins retenus en Conférence interne.](captures/62-conference.jpg)
 
@@ -767,7 +823,7 @@ Les besoins en agents remontent des structures, sont arbitrés en **Conférence 
 
 ### 6.3 Catalogue des mesures nouvelles
 
-**Où.** `GRH` → `IV. Programmation des effectifs` → `Catalogue des mesures nouvelles`.
+**Où.** `GRH` → `I. GPEC` → `Recrutement` → `Catalogue des mesures nouvelles`.
 
 ![Figure 63 — Catalogue des mesures nouvelles.](captures/63-catalogue.jpg)
 
@@ -777,7 +833,7 @@ Les besoins en agents remontent des structures, sont arbitrés en **Conférence 
 
 **À quoi ça sert.** Suivre la mise en œuvre : qui est affecté où, qui est mis à disposition, qui est redéployé. Trois onglets avec compteur.
 
-**Où.** `GRH` → `IV. Programmation des effectifs` → `Dotation`.
+**Où.** `GRH` → `I. GPEC` → `Recrutement` → `Dotation`.
 
 ![Figure 64 — Suivi des affectations.](captures/64-dotation-affectations.jpg)
 
@@ -797,7 +853,7 @@ Les besoins en agents remontent des structures, sont arbitrés en **Conférence 
 
 ### 6.5 Bilan de satisfaction des besoins
 
-**Où.** `GRH` → `IV. Programmation des effectifs` → `Bilan de satisfaction`.
+**Où.** `GRH` → `I. GPEC` → `Recrutement` → `Bilan de satisfaction`.
 
 ![Figure 68 — Bilan de satisfaction des besoins.](captures/68-bilan-satisfaction.jpg)
 
@@ -875,11 +931,15 @@ Les besoins en agents remontent des structures, sont arbitrés en **Conférence 
 
 ![Figure 78 — États composés : l'état du personnel.](captures/78-statistiques-etats.jpg)
 
-**Ce que l'écran montre.** Un **état** (modèle « État du personnel ») fait de blocs : analyse graphique, messages clés (ex. répartition par type d'agent, part de la catégorie A, âge, départs à la retraite à venir), synthèse des indicateurs clés, tableaux d'effectifs par structure (**Homme / Femme / Total / Part** ; directions générales sur une ligne, Cabinet détaillé par ses directions — décision D-08).
+**Ce que l'écran montre.** Un **état** (modèle « État du personnel ») : les **indicateurs clés** en haut, puis une suite de **blocs**. Chaque bloc a son titre, un **tableau** à gauche (par exemple **Homme / Femme / Total / Part** pour les effectifs par structure : directions générales sur une ligne, Cabinet détaillé par ses directions, décision D-08), un **graphique** à droite et un « **À retenir** » rédigé automatiquement. L'état modèle compte **18 blocs** : le personnel (structures, programmes, types d'agents, catégories et grades, pyramide des âges, départs à la retraite, familles d'emploi, emplois, statut), la retraite (projection de sortie de carrière pour motif de limite d'âge ; agents admis à faire valoir leur droit à la retraite sur la période) et la vie de carrière (absences et permissions, formations suivies, notations, procédures et sanctions disciplinaires, prestations sociales, dossiers de retraite).
 
 **Comment faire.**
-- **Modifier** un bloc ; **Monter le bloc** / **Descendre le bloc** ; **Dupliquer le bloc** ; **Retirer le bloc** ; **Ajouter un bloc** ; **Rétablir le modèle**.
-- **Enregistrer** l'état sous un nom ; **Exporter (Excel)**.
+- **Survoler** un chiffre d'un tableau : une bulle liste les **agents concernés** (nom, matricule, grade, direction). **Cliquer** sur le chiffre exporte ces agents, avec leurs informations, dans un classeur Excel.
+- **Exporter** (en-tête d'un bloc) : le classeur du bloc, avec une feuille « Agents concernés ».
+- **Modifier** un bloc ; **Monter le bloc** / **Descendre le bloc** ; **Dupliquer le bloc** ; **Retirer le bloc** ; **Ajouter un bloc** ; **Rétablir le modèle** (rend aussi les blocs ajoutés depuis l'enregistrement d'un état).
+- **Enregistrer** l'état sous un nom ; **Exporter (Excel)** pour tout l'état.
+
+**Cas particuliers.** Les blocs de vie de carrière comptent des **enregistrements** (une absence, une sanction), pas des personnes ; ils ne sont pas filtrés par un clic sur un bloc du personnel. Le titre, la source et le chapeau de l'état ne sont plus affichés.
 
 ### 9.3 Statistiques : tableaux croisés dynamiques
 
@@ -1014,7 +1074,7 @@ La liste des tickets déposés par les agents (§1.8) est consultée par la DSI 
 - **Circuit par défaut** : agent → N+1 → chef de service → visa DRH → secrétariat (impression, signature, versement).
 - **Périmètre** : « Sa structure uniquement » ou « Tout le personnel » ; sans droit sur l'agent, la fiche est invisible.
 - **Niveaux d'habilitation** : refus < lecture < saisie < validation.
-- **Contractuels** hors programmation des effectifs.
+- **Contractuels** hors recrutement programmé.
 - **Déconnexion** automatique après 15 minutes d'inactivité (réglable).
 
 ## 13. Messages de refus courants
@@ -1035,5 +1095,6 @@ Pas de paie, pas de signature électronique, pas de dialogue avec la Fonction pu
 - **DRH** : Direction des Ressources Humaines. **DSI** : Direction des Systèmes d'Information. **SD** : sous-direction.
 - **N+1** : supérieur hiérarchique direct. **Imputation** : attribution d'un courrier à un ou plusieurs agents ou services.
 - **Habilitation** : droit d'un rôle sur un module (refus, lecture, saisie, validation).
+- **GPEC** : gestion prévisionnelle des emplois et des compétences ; carte du menu GRH qui va de la cartographie au recrutement. **Cartographie** : liste des postes de travail de chaque structure. **Situation optimale** : écart entre les postes prévus et les agents en place. **Mobilité interne** : mutation ou position administrative qui déplace un agent déjà en place. **Position administrative** : détachement, mise à disposition, disponibilité ou hors-cadre.
 - **Conférence interne** : arbitrage des besoins en effectifs. **Catalogue des mesures nouvelles** : liste des emplois retenus.
 - **CGRAE** : caisse de retraite des agents de l'État. **Quorum** : taux de présence minimal d'une structure.

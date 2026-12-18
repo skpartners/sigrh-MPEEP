@@ -1,12 +1,12 @@
 # Dossier de cadrage — SIGRH
 
-Statut : draft · Version 0.1 · 7 décembre 2026
+Statut : draft · Version 0.2 · 16 décembre 2026
 
 Ce dossier décrit **le produit tel que le code le fait aujourd'hui** (dépôt `SIGRH-MPEEP`, branche `feature/mon-espace-tableaux-de-bord`), puis fixe ce qui reste à décider. Il suit la même ossature que le dossier de cadrage d'e-MINADERPV.
 
 | N° | Document | Contenu |
 | --- | --- | --- |
-| 00 | [Contexte](00-contexte.md) | Le ministère, le produit, les acteurs, les circuits, décisions D-01 à D-08 |
+| 00 | [Contexte](00-contexte.md) | Le ministère, le produit, les acteurs, les circuits, décisions D-01 à D-14 |
 | 01 | [PRD](01-PRD.md) | Exigences fonctionnelles par module, règles métier, critères de succès |
 | 02 | [TRD](02-TRD.md) | Décisions d'architecture, pile, vues, exigences non fonctionnelles |
 | 03 | [AppFlow](03-AppFlow.md) | Les parcours, droits, états, notifications, erreurs |

@@ -72,6 +72,6 @@ Développement : SQLite, `make dev`. Production : PostgreSQL via `SIGRH_ENV_FILE
 Environ 30 fichiers de tests, 404 tests passants au dernier passage complet. `make tests`, `make verifier`.
 
 ## 10. Risques techniques
-- Migrations 0167 à 0183 non appliquées en production.
+- Migrations non appliquées en production : 0191 au moins (0184 à 0190 à confirmer).
 - Jetons sans expiration ; pas de verrouillage de connexion.
 - Pas d'audit global.

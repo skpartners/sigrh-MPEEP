@@ -1,11 +1,11 @@
 # Contexte — SIGRH
 
 Statut : draft
-Version : 0.1
-Date : 2026-12-07
+Version : 0.2
+Date : 2026-12-16
 Produit : SIGRH (dépôt `SIGRH-MPEEP`)
 
-> Ce dossier de cadrage décrit le produit **tel que le code le fait aujourd'hui** (état du dépôt au 7 décembre 2026), puis fixe ce qui reste à décider. Là où le code ne tranche pas, le document le dit et renvoie à une décision ouverte.
+> Ce dossier de cadrage décrit le produit **tel que le code le fait aujourd'hui** (état du dépôt au 16 décembre 2026), puis fixe ce qui reste à décider. Là où le code ne tranche pas, le document le dit et renvoie à une décision ouverte.
 
 ## 1. Le ministère et le produit
 
@@ -21,7 +21,7 @@ Le même code alimente d'autres applications de ministères. Ce dossier ne décr
 
 - le dossier de l'agent est dispersé : arrêtés papier, scans, classeurs, et personne n'a la même version ;
 - les demandes de congé, d'absence et d'acte circulent sans trace : on ne sait pas qui a visé quoi, ni où le dossier est bloqué ;
-- les besoins en personnel, la programmation des effectifs et la dotation se règlent dans des fichiers séparés ;
+- les besoins en personnel, les postes réellement tenus, la mobilité, la formation et la dotation se règlent dans des fichiers séparés, sans vue d'ensemble ;
 - les départs à la retraite, les distinctions et la formation se préparent trop tard, faute de vue d'ensemble ;
 - les états statistiques du personnel se refont à la main à chaque demande.
 
@@ -31,10 +31,10 @@ Le menu principal tient en deux cartes : **GRH** et **Mon espace**. *Secrétaria
 
 | Ensemble | Ce qu'il tient |
 | --- | --- |
-| I. Gestion des carrières | Situation administrative, procédures disciplinaires, suivi des congés et des absences, bilan de la gestion de carrière |
-| II. Action sociale et fin de carrière | Gestion des fins de carrière (liste des départs sur 5 ans), distinctions (ordre du mérite, prix d'excellence), action sociale |
-| III. Formation continue | Élaboration du plan de formation, suivi du plan, bilan de la formation |
-| IV. Programmation des effectifs | Besoins exprimés, besoins retenus en Conférence interne, catalogue des mesures nouvelles, dotation, bilan de satisfaction |
+| I. GPEC | **Cartographie** des postes de travail ; **Situation optimale** (écarts entre les postes prévus et les agents en place) ; **Mobilité interne** (mutations, positions administratives) ; **Formation** (élaboration du plan, mise en œuvre, bilan) ; **Recrutement** (besoins en personnel exprimés par les structures, Conférence interne, catalogue des mesures nouvelles, dotation, bilan de satisfaction) |
+| II. Gestion administrative | Situation administrative, procédures disciplinaires, suivi des congés et des absences, gestion des fins de carrière (liste des départs sur 5 ans), bilan de la gestion de carrière |
+| III. Gestion de l'Action Sociale | Sans contenu pour l'instant : la carte s'affiche grisée (« Bientôt disponible ») |
+| IV. Politiques de motivation du personnel | Distinctions (ordre du mérite, prix d'excellence) |
 | V. Documents publics et communication | Notes, circulaires, communiqués, relais dans les structures, accusés de lecture |
 | VI. Projets et études RH | Projets, organes, membres, communications de projet |
 | VII. Statistiques | Tableau croisé dynamique, graphiques, états composés, exports Excel |
@@ -69,7 +69,7 @@ Chaque compte porte aussi un réglage **« Données du personnel »** : *sa stru
 Trois circuits structurent le produit.
 
 1. **Demandes de l'agent** (congé, absence, acte, mutation). L'agent dépose ; la demande part d'abord au supérieur hiérarchique (N+1) auquel il est rattaché ; elle suit ensuite le circuit de validation attribué (par défaut : visa du chef de service, puis visa du DRH). Après le dernier visa, le secrétariat imprime le document, le fait signer et verse l'original ; l'agent en est informé.
-2. **Programmation des effectifs.** Besoins exprimés par les responsables → besoins retenus en Conférence interne → catalogue des mesures nouvelles → dotation (affectations, mises à disposition, redéploiements) → bilan de satisfaction.
+2. **GPEC et recrutement.** Cartographie des postes par structure → situation optimale (écarts avec les agents en place) → pour chaque écart, **mobilité interne** (mutation, position administrative) ou **formation** → et seulement ensuite **recrutement** : besoins en personnel exprimés par les structures (fichiers Excel chargés, sans appel ni réponse) → besoins retenus en Conférence interne → catalogue des mesures nouvelles → dotation (affectations, mises à disposition, redéploiements) → bilan de satisfaction.
 3. **Dossiers en cours (le courrier).** Un courrier est enregistré, imputé à des collaborateurs ou à des services, suivi jusqu'à son traitement définitif. Une tâche suit le même chemin sans courrier. Un dossier peut être déclaré **confidentiel** ; il n'est alors visible que des personnes concernées.
 
 ## 6. Le cycle de la carrière
@@ -88,7 +88,7 @@ Le dossier couvre l'application web, l'API, les tâches de fond et l'exploitatio
 
 ## 9. Documents sources
 
-README du dépôt, `docs/IMPORT_PERSONNEL.md`, `Templates/` (maquettes d'origine), et les comptes rendus de séances de travail avec le responsable RH (décisions sur la programmation des effectifs et les statistiques).
+README du dépôt, `docs/IMPORT_PERSONNEL.md`, `Templates/` (maquettes d'origine), et les comptes rendus de séances de travail avec le responsable RH (décisions sur le recrutement et les statistiques).
 
 ## 10. Décisions
 
@@ -97,9 +97,14 @@ README du dépôt, `docs/IMPORT_PERSONNEL.md`, `Templates/` (maquettes d'origine
 | N° | Décision |
 | --- | --- |
 | D-01 | La retraite suit une règle unique, `retraite.py` : 60 ans jusqu'à A3, 65 ans à partir de A4, départ au 31 décembre. |
-| D-05 | Les contractuels sont hors de la programmation des effectifs. La réaffectation après concours n'est pas une opération de la dotation. |
+| D-05 | Les contractuels sont hors du recrutement programmé. La réaffectation après concours n'est pas une opération de la dotation. |
 | D-07 | L'étape de la programmation s'appelle « Conférence interne » ; le droit d'accès garde le nom « Conférence de programmation ». |
 | D-08 | Dans les états, les effectifs par structure se limitent aux directions générales (une ligne) et au Cabinet détaillé par ses directions. |
+| D-10 | Les besoins en personnel ne passent plus par un appel : la DRH charge des fichiers Excel qui alimentent directement le système. Il n'y a plus de notion de « réponse » d'une structure. |
+| D-11 | La GPEC suit un ordre fixe : cartographie, situation optimale, mobilité interne ou formation, puis recrutement. La « programmation des effectifs » s'appelle désormais **Recrutement**. |
+| D-12 | Les demandes de mutation et les mises en position faites depuis la Mobilité interne sont réservées à la DRH et à l'administrateur ; un gestionnaire RH consulte. |
+| D-13 | Le bilan de la formation ne porte plus de budget ni de montants. Les natures de formation remplacent les « cadres ». |
+| D-14 | « Gestion des carrières » devient « Gestion administrative » et reçoit la gestion des fins de carrière ; les distinctions passent sous « Politiques de motivation du personnel » ; « Action sociale » reste une carte vide en attente de son contenu. |
 
 ### Ouvertes
 

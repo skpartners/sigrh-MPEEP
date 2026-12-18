@@ -18,8 +18,8 @@ En décembre, la DRH ouvre Fin de carrière. Elle voit les cinq prochaines anné
 ## 4. Une distinction
 Le gestionnaire ajoute pour M. Zoh : Ordre du mérite, grade Chevalier, année 2026. Le titre se compose seul.
 
-## 5. La programmation
-Un chef de service exprime un besoin de 2 agents. La Conférence interne en retient 1. Il entre au catalogue, puis à la dotation. Le bilan de satisfaction clôt.
+## 5. Du constat au recrutement
+Le gestionnaire a cartographié les postes du service ; la situation optimale montre un déficit de 2 agents sur un emploi. La DRH comble un poste par une mutation depuis une structure en surplus (mobilité interne). Pour le reste, le besoin est chargé par fichier Excel : la Conférence interne en retient 1, il entre au catalogue, puis à la dotation. Le bilan de satisfaction clôt.
 
 ## 6. Statistiques
 Le DRH croise sexe × grade, filtre sur une direction, exporte en Excel.
