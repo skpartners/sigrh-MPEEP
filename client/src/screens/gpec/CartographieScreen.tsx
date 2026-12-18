@@ -83,7 +83,7 @@ export function CartographieScreen() {
 
   return (
     <PageGrh
-      rubrique="GPEEC"
+      rubrique="GPEC"
       titre="Cartographie des postes de travail"
       chargement={requete.isLoading}
       erreur={requete.isError ? "La cartographie n'a pas pu être chargée." : undefined}

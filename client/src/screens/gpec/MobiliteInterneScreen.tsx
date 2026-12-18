@@ -65,7 +65,7 @@ export function MobiliteInterneScreen() {
 
   return (
     <PageGrh
-      rubrique="GPEEC"
+      rubrique="GPEC"
       titre="Mobilité interne"
       chargement={requete.isLoading}
       erreur={requete.isError ? "La mobilité interne n'a pas pu être chargée." : undefined}
@@ -74,7 +74,7 @@ export function MobiliteInterneScreen() {
         <>
           <Section titre="Déficits à combler en interne" icone="swap_horiz">
             {donnees.propositions.length === 0 ? (
-              <p className="py-4 text-center font-body-md text-body-md text-on-surface-variant">Aucun déficit à combler : voyez la Situation optimale.</p>
+              <p className="py-4 text-center font-body-md text-body-md text-on-surface-variant">Aucun déficit à combler.</p>
             ) : (
               <div className="space-y-3">
                 {donnees.propositions.map((proposition) => (

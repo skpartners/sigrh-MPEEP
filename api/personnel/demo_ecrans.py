@@ -322,7 +322,7 @@ RETRAITES = [
 
 FIN_CARRIERE = {
     "entete": {
-        "fil": ["SD Gestion des carrières", "Fin de carrière, départs & anticipation", "GPEEC"],
+        "fil": ["SD Gestion des carrières", "Fin de carrière, départs & anticipation", "GPEC"],
         "titre": "Pilotage des fins de carrière, départs à la retraite & cessations d'activité",
         "chapeau": (
             "Liquidation des droits statutaires, arbitrage des radiations et calcul des indemnités de départ (IDR)."

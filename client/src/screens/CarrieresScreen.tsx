@@ -471,7 +471,7 @@ function Pyramide({ data }: { data: Carrieres }) {
       <div className="flex items-center justify-between gap-2 mb-2">
         <h2 id="titre-pyramide" className="font-headline-sm text-headline-sm text-on-surface font-bold flex items-center gap-2">
           <Icone nom="analytics" className="text-primary text-xl" />
-          <span><abbr title="Gestion prévisionnelle des emplois, des effectifs et des compétences">GPEEC</abbr> & démographie</span>
+          <span><abbr title="Gestion prévisionnelle des emplois et des compétences">GPEC</abbr> & démographie</span>
         </h2>
         <span className="px-2 py-0.5 rounded bg-surface-container-high font-code-num text-code-num text-primary font-bold">2026-2030</span>
       </div>

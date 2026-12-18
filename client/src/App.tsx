@@ -27,7 +27,6 @@ import { MonEspaceScreen } from "./screens/mon-espace/MonEspaceScreen";
 import { ValidationsScreen } from "./screens/mon-espace/ValidationsScreen";
 import { BesoinsScreen } from "./screens/ModuleScreens";
 import { CartographieScreen } from "./screens/gpec/CartographieScreen";
-import { SituationOptimaleScreen } from "./screens/gpec/SituationOptimaleScreen";
 import { MobiliteInterneScreen } from "./screens/gpec/MobiliteInterneScreen";
 import { FormationScreen } from "./screens/formation/FormationScreen";
 import { CguScreen } from "./screens/CguScreen";
@@ -97,7 +96,6 @@ export function App() {
               <Route path="/app/formation" element={<RequireAuth><FormationScreen /></RequireAuth>} />
               <Route path="/app/gpec" element={<Navigate to="/app/gpec/expression-des-besoins" replace />} />
               <Route path="/app/gpec/cartographie" element={<RequireAuth><CartographieScreen /></RequireAuth>} />
-              <Route path="/app/gpec/situation-optimale" element={<RequireAuth><SituationOptimaleScreen /></RequireAuth>} />
               <Route path="/app/gpec/mobilite-interne" element={<RequireAuth><MobiliteInterneScreen /></RequireAuth>} />
               <Route path="/app/gpec/expression-des-besoins" element={<RequireAuth><BesoinsScreen /></RequireAuth>} />
               <Route path="/app/grh/dotation/*" element={<Navigate to="/app/gpec/recrutement" replace />} />

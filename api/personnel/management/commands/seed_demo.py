@@ -758,7 +758,7 @@ class Command(BaseCommand):
                             "code": "SD-01",
                             "titre": "Sous-direction de la gestion des carrières",
                             "texte": "Cycle statutaire de l'agent, de l'affectation à la liquidation des droits à pension.",
-                            "points": ["Référentiel matriculaire unique", "Avancements d'échelon et reclassements", "Départs à la retraite (GPEEC)", "Mutations inter-entreprises"],
+                            "points": ["Référentiel matriculaire unique", "Avancements d'échelon et reclassements", "Départs à la retraite (GPEC)", "Mutations inter-entreprises"],
                             "lien": "/app/carrieres",
                             "indicateur": "342 décrets en visa",
                         },
