@@ -189,6 +189,11 @@ async function obtenirFichier(path: string, nom: string): Promise<{ blob: Blob; 
   return { blob: await response.blob(), nom: serveur || nom };
 }
 
+/** Récupère un fichier sans l'enregistrer : pour l'afficher ou l'imprimer. */
+export async function recupererFichier(path: string, nom: string): Promise<{ blob: Blob; nom: string }> {
+  return obtenirFichier(path, nom);
+}
+
 export function enregistrerFichier(blob: Blob, nom: string) {
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");

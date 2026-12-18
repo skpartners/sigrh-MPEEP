@@ -103,6 +103,7 @@ urlpatterns = [
     path("taches/<uuid:identifiant>/fichier/", taches.fichier_tache, name="tache-fichier"),
     path("conges/actes/", acte_conge.liste, name="conges-actes"),
     path("conges/actes/<str:reference>/etape/", acte_conge.etape, name="conges-actes-etape"),
+    path("conges/actes/<str:reference>/reprise/", acte_conge.reprise, name="conges-actes-reprise"),
     path("conges/actes/<str:reference>/fichier/", acte_conge.fichier, name="conges-actes-fichier"),
     path("secretariat/", secretariat.liste, name="secretariat"),
     path("secretariat/<str:reference>/signe/", secretariat.fichier_signe, name="secretariat-signe"),

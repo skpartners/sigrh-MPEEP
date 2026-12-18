@@ -58,7 +58,7 @@ def test_le_registre_grh_montre_les_conges_deposes_par_les_agents(api):
     # Une demande déposée depuis l'espace de l'agent, au visa du chef de service.
     reponse = api.post(
         f"/api/v1/agents/{agent.matricule}/conges/demande/",
-        {"type": "conge-annuel", "debut": (jour + timedelta(days=30)).isoformat(), "fin": (jour + timedelta(days=40)).isoformat()}, format="json", **drh,
+        {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": (jour + timedelta(days=30)).isoformat(), "fin": (jour + timedelta(days=40)).isoformat()}, format="json", **drh,
     )
     assert reponse.status_code == 201, reponse.content
     # Les dates du calendrier annuel de l'agent.

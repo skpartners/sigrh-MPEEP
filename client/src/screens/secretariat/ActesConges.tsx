@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, api, telecharger } from "../../api/client";
+import { ApiError, api } from "../../api/client";
+import { ApercuAvantImpression } from "../../ui/ApercuAvantImpression";
 import { useFeedback } from "../../ui/Feedback";
+import type { VisaFil } from "../../ui/FilVisas";
+import { HistoriqueCircuits } from "../../ui/HistoriqueCircuits";
 import { Icone } from "../../ui/Icone";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../../ui/Modale";
 import { dateFr } from "../dossier-onglets/commun";
@@ -17,12 +20,19 @@ export type ActeConge = {
   etapes: { code: string; libelle: string; acteur: string; fait: boolean; par: string; le: string }[];
   prochaine: { code: string; libelle: string; action: string; acteur: string } | null;
   a_moi: boolean;
+  peut_reprendre: boolean;
+  destinataires: { matricule: string; nom: string }[];
   avec_scan: boolean;
   document: boolean;
   termine: boolean;
+  /** Le circuit complet de la demande : requête, visas, puis les étapes de l'acte. */
+  circuit: VisaFil[];
 };
 
-const CLE = ["actes-conges"];
+export const CLE_ACTES = ["actes-conges"];
+const CLE = CLE_ACTES;
+
+export const chargerActes = () => api<{ actes: ActeConge[]; roles: string[] }>("/api/v1/conges/actes/");
 
 /**
  * Les actes de congé en circulation : l'acte original passe de main en main, et chaque remise est confirmée par celui qui
@@ -32,36 +42,81 @@ const CLE = ["actes-conges"];
 export function ActesConges({ titre, courrier = false }: { titre: string; courrier?: boolean }) {
   const page = useQuery({
     queryKey: CLE,
-    queryFn: () => api<{ actes: ActeConge[]; roles: string[] }>("/api/v1/conges/actes/"),
+    queryFn: chargerActes,
     refetchInterval: 60_000,
     retry: false,
   });
   const actes = page.data?.actes ?? [];
   const imprime = Boolean(page.data?.roles.includes("rh"));
+  // L'aperçu de l'acte (la feuille du modèle) est ouvert aux secrétaires du parcours ; le courrier n'a pas la liste du secrétariat.
+  const apercu = Boolean(page.data?.roles.some((role) => role === "rh" || role === "signataire"));
+  const encours = actes.filter((acte) => !acte.termine);
   if (page.isError || (!courrier && actes.length === 0)) return null;
 
   return (
     <section className="space-y-3" aria-labelledby="titre-actes-conges">
       <h2 id="titre-actes-conges" className="font-headline-sm text-headline-sm text-on-surface">
-        {titre} ({actes.filter((acte) => !acte.termine).length})
+        {titre} ({encours.length})
       </h2>
-      {actes.length === 0 ? (
+      {encours.length === 0 ? (
         <p className="rounded-xl border border-hairline bg-surface-container-lowest p-6 font-body-md text-body-md text-on-surface-variant">Aucun acte de congé en circulation.</p>
       ) : (
-        actes.map((acte) => <CarteActe key={acte.reference} acte={acte} imprime={imprime} />)
+        encours.map((acte) => <CarteActe key={acte.reference} acte={acte} imprime={imprime} apercu={apercu} />)
       )}
+      <HistoriqueActes actes={actes.filter((acte) => acte.termine)} />
     </section>
   );
 }
 
-function CarteActe({ acte, imprime }: { acte: ActeConge; imprime: boolean }) {
+/** Les actes remis à l'agent : un tableau, avec le parcours, le circuit et l'aperçu de l'acte scanné. */
+export function HistoriqueActes({ actes }: { actes: ActeConge[] }) {
+  const [scan, setScan] = useState<ActeConge | null>(null);
+  if (actes.length === 0) return null;
+  return (
+    <>
+      <HistoriqueCircuits
+        titre="Historique des actes remis"
+        lignes={actes.map((acte) => ({
+          cle: acte.reference,
+          reference: acte.reference,
+          nature: acte.nature,
+          agent: `${acte.agent.nom_complet} · ${acte.agent.matricule}`,
+          periode: acte.debut ? `du ${dateFr(acte.debut)}${acte.fin ? ` au ${dateFr(acte.fin)}` : ""}` : undefined,
+          issue: "Remis à l'agent",
+          le: acte.etapes[acte.etapes.length - 1]?.le,
+          parcours: acte.etapes.map((etape) => ({ libelle: etape.libelle, fait: etape.fait, par: etape.par, le: etape.le })),
+          circuit: acte.circuit,
+          actions: acte.document ? (
+            <button type="button" className={BOUTON_SECONDAIRE} onClick={() => setScan(acte)}>
+              <Icone nom="print" className="text-lg" />Acte scanné
+            </button>
+          ) : undefined,
+        }))}
+      />
+      {scan ? (
+        <ApercuAvantImpression
+          titre="Acte scanné"
+          sousTitre={`${scan.agent.nom_complet} · ${scan.reference}`}
+          chemin={`/api/v1/conges/actes/${encodeURIComponent(scan.reference)}/fichier/`}
+          nom={`${scan.reference}-signe.pdf`}
+          onClose={() => setScan(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function CarteActe({ acte, imprime, apercu }: { acte: ActeConge; imprime: boolean; apercu: boolean }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const champ = useRef<HTMLInputElement>(null);
+  const [destinataire, setDestinataire] = useState("");
+  const [apercuScan, setApercuScan] = useState(false);
   const confirmer = useMutation({
     mutationFn: (fichier?: File) => {
       const corps = new FormData();
       if (fichier) corps.set("fichier", fichier);
+      if (acte.prochaine?.code === "depose") corps.set("destinataire", destinataire);
       return api<ActeConge>(`/api/v1/conges/actes/${encodeURIComponent(acte.reference)}/etape/`, { method: "POST", body: corps });
     },
     onSuccess: async () => {
@@ -69,6 +124,25 @@ function CarteActe({ acte, imprime }: { acte: ActeConge; imprime: boolean }) {
       await client.invalidateQueries({ queryKey: ["secretariat"] });
     },
   });
+
+  const reprendre = useMutation({
+    mutationFn: () => api<ActeConge>(`/api/v1/conges/actes/${encodeURIComponent(acte.reference)}/reprise/`, { method: "POST" }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: CLE });
+      await client.invalidateQueries({ queryKey: ["secretariat"] });
+    },
+  });
+
+  async function reprise() {
+    try {
+      await feedback.run("Réouverture de l'étape…", () => reprendre.mutateAsync(), {
+        success: { title: "Étape rouverte", message: `${acte.agent.nom_complet} · vous pouvez la refaire.` },
+        error: "L'étape n'a pas pu être reprise.",
+      });
+    } catch {
+      /* le toast d'erreur est déjà affiché */
+    }
+  }
 
   async function agir(fichier?: File) {
     try {
@@ -125,6 +199,11 @@ function CarteActe({ acte, imprime }: { acte: ActeConge; imprime: boolean }) {
             <Icone nom="print" className="text-lg" />Imprimer l'acte (PDF)
           </Link>
         ) : null}
+        {apercu && !(imprime && acte.prochaine?.code === "redige") ? (
+          <Link to={`/app/secretariat/imprimer/${encodeURIComponent(acte.reference)}`} className={`${BOUTON_SECONDAIRE} inline-flex items-center gap-2`}>
+            <Icone nom="visibility" className="text-lg" />Aperçu de l'acte
+          </Link>
+        ) : null}
         {acte.a_moi && acte.prochaine ? (
           acte.avec_scan ? (
             <>
@@ -142,21 +221,39 @@ function CarteActe({ acte, imprime }: { acte: ActeConge; imprime: boolean }) {
               </button>
             </>
           ) : (
-            <button type="button" className={BOUTON_PRIMAIRE} disabled={confirmer.isPending} onClick={() => void agir()}>
+            <>
+              {acte.prochaine.code === "depose" ? (
+                <select aria-label="Secrétaire chez qui l'acte est déposé" className="h-10 rounded border border-outline-variant bg-surface-container-lowest px-2 font-body-md text-body-md" value={destinataire} onChange={(event) => setDestinataire(event.target.value)}>
+                  <option value="">Déposé chez quelle secrétaire ?</option>
+                  {acte.destinataires.map((secretaire) => <option key={secretaire.matricule} value={secretaire.matricule}>{secretaire.nom}</option>)}
+                </select>
+              ) : null}
+            <button type="button" className={BOUTON_PRIMAIRE} disabled={confirmer.isPending || (acte.prochaine.code === "depose" && !destinataire)} onClick={() => void agir()}>
               <Icone nom="task_alt" className="text-lg" />{acte.prochaine.action}
             </button>
+            </>
           )
         ) : null}
+        {acte.peut_reprendre ? (
+          <button type="button" className={BOUTON_SECONDAIRE} disabled={reprendre.isPending} onClick={() => void reprise()}>
+            <Icone nom="restart_alt" className="text-lg" />Reprendre l'étape précédente
+          </button>
+        ) : null}
         {acte.document ? (
-          <button
-            type="button"
-            className={BOUTON_SECONDAIRE}
-            onClick={() => void telecharger(`/api/v1/conges/actes/${encodeURIComponent(acte.reference)}/fichier/`, `${acte.reference}-signe.pdf`)}
-          >
-            <Icone nom="download" className="text-lg" />Voir l'acte scanné
+          <button type="button" className={BOUTON_SECONDAIRE} onClick={() => setApercuScan(true)}>
+            <Icone nom="print" className="text-lg" />Aperçu de l'acte scanné
           </button>
         ) : null}
       </div>
+      {apercuScan ? (
+        <ApercuAvantImpression
+          titre={"Acte scanné"}
+          sousTitre={` · `}
+          chemin={`/api/v1/conges/actes//fichier/`}
+          nom={`-signe.pdf`}
+          onClose={() => setApercuScan(false)}
+        />
+      ) : null}
     </article>
   );
 }

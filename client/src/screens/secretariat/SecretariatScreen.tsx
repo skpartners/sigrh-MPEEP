@@ -10,7 +10,7 @@ import { dateFr } from "../dossier-onglets/commun";
 import { aModeleActe } from "../dossier-onglets/ModelesActes";
 import { CLE_SECRETARIAT, type LigneSecretariat } from "./types";
 import { correspond } from "../../ui/recherche";
-import { ActesConges } from "./ActesConges";
+import { CLE_ACTES, CarteActe, HistoriqueActes, chargerActes, type ActeConge } from "./ActesConges";
 
 const PAGE = "w-full px-4 sm:px-6 lg:px-8 py-6 mx-auto flex-1 space-y-6";
 
@@ -41,6 +41,10 @@ export function SecretariatScreen() {
   const [filtre, setFiltre] = useState<Filtre>("a_signer");
   const [recherche, setRecherche] = useState("");
   const page = useQuery({ queryKey: CLE_SECRETARIAT, queryFn: () => api<{ demandes: LigneSecretariat[] }>("/api/v1/secretariat/"), refetchInterval: 60_000 });
+  // Un congé dont l'acte circule de main en main garde sa place dans la liste (filtres et compteurs), avec la carte du parcours de l'acte et ses boutons.
+  const actes = useQuery({ queryKey: CLE_ACTES, queryFn: chargerActes, refetchInterval: 60_000, retry: false });
+  const acteDe = new Map((actes.data?.actes ?? []).map((acte) => [acte.reference, acte]));
+  const roles = actes.data?.roles ?? [];
   const demandes = page.data?.demandes ?? [];
   const compte = (cle: Filtre) => (cle === "toutes" ? demandes.length : demandes.filter((item) => item.statut === cle).length);
   const terme = recherche.trim().toLowerCase();
@@ -53,16 +57,6 @@ export function SecretariatScreen() {
   return (
     <AppChrome>
       <div className={PAGE}>
-        <div className="motion-rise bg-surface-container-lowest p-6 rounded-lg border border-hairline space-y-1.5">
-          <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Courrier · Secrétariat</p>
-          <p className="font-body-md text-body-md text-on-surface-variant">
-            Suivez les demandes dans leur circuit. Une fois visées par toute la chaîne, imprimez le document, faites-le signer, puis joignez la version signée : l'intéressé est prévenu.
-          </p>
-        </div>
-
-        {/* Actes de congé en circulation : chaque remise de main en main se confirme ici, par celui qui la reçoit. */}
-        <ActesConges titre="Actes de congé en circulation" />
-
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="État des demandes">
           {FILTRES.map((item) => (
             <button
@@ -97,10 +91,16 @@ export function SecretariatScreen() {
           <p className="rounded-lg bg-surface-container-low p-6 font-body-md text-body-md text-on-surface-variant">Aucune demande dans cette rubrique.</p>
         ) : null}
         <div className="space-y-4">
-          {visibles.map((ligne) => (
-            <CarteSecretariat key={ligne.reference} ligne={ligne} />
-          ))}
+          {visibles.filter((ligne) => !acteDe.get(ligne.reference)?.termine).map((ligne) => {
+            const acte = acteDe.get(ligne.reference);
+            return acte ? (
+              <CarteActe key={ligne.reference} acte={acte} imprime={roles.includes("rh")} apercu={roles.some((role) => role === "rh" || role === "signataire")} />
+            ) : (
+              <CarteSecretariat key={ligne.reference} ligne={ligne} />
+            );
+          })}
         </div>
+        <HistoriqueActes actes={visibles.map((ligne) => acteDe.get(ligne.reference)).filter((acte): acte is ActeConge => Boolean(acte?.termine))} />
       </div>
     </AppChrome>
   );

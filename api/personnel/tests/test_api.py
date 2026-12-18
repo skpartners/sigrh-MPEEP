@@ -1119,7 +1119,7 @@ def test_depot_de_conge_entre_dans_le_circuit(api):
     assert incomplet.status_code == 400
     inverse = api.post(
         "/api/v1/agents/340188P/conges/demande/",
-        {"type": "conge-annuel", "debut": "2026-05-18", "fin": "2026-05-04", "interim": "KOFFI Yao Christian"},
+        {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-05-18", "fin": "2026-05-04", "interim": "KOFFI Yao Christian"},
         format="json",
         **auth,
     )
@@ -1127,7 +1127,7 @@ def test_depot_de_conge_entre_dans_le_circuit(api):
     depot = api.post(
         "/api/v1/agents/340188P/conges/demande/",
         {
-            "type": "conge-annuel",
+            "type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)",
             "debut": "2026-05-04",
             "fin": "2026-05-18",
             "interim": "KOFFI Yao Christian",
@@ -1137,7 +1137,7 @@ def test_depot_de_conge_entre_dans_le_circuit(api):
         **auth,
     )
     assert depot.status_code == 201
-    demande = next(item for item in depot.json()["demandes"] if item["nature"] == "Congé annuel (14 j)")  # week-ends compris
+    demande = next(item for item in depot.json()["demandes"] if item["nature"].startswith("Congé annuel (14 j)"))  # week-ends compris
     assert demande["categorie"] == "conge"
     assert demande["etape"].startswith("Étape 2")
     assert demande["visas"][0]["avis"] == "Déposée"
@@ -1547,7 +1547,7 @@ def test_configurer_un_circuit_et_l_attribuer(api):
     annuel = api.post(
         "/api/v1/agents/340188P/conges/demande/",
         {
-            "type": "conge-annuel",
+            "type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)",
             "debut": "2026-07-06",
             "fin": "2026-07-10",
             "interim": "KOFFI Yao Christian",
@@ -3386,9 +3386,9 @@ def test_sans_drh_nomme_le_sous_directeur_valide_avant_le_daaf_qui_assume_l_inte
         code="sous-direction-du-personnel", nom="Sous-direction du Personnel", pole=PoleMinisteriel.objects.first(), niveau="sous-direction",
     )
     sd = User.objects.create_user(username="SD-PERSONNEL", password="Sigrh-Dev-2026")
-    Profil.objects.create(user=sd, fonction="Sous-directeur du personnel", role="Directeur", structure=structure)
     daaf = User.objects.create_user(username="DAAF-INTERIM", password="Sigrh-Dev-2026")
-    Profil.objects.create(user=daaf, fonction="Directeur des Affaires Administratives et Financières", role="Directeur", interim=EntiteTutelle.objects.get(code="drh"))
+    Profil.objects.create(user=daaf, fonction="Directeur des Affaires Administratives et Financières", role="Directeur", interim_drh=True)
+    Profil.objects.create(user=sd, fonction="Sous-directeur du personnel", role="Directeur", structure=structure, delegue_drh=True, superieur=daaf)
     marie, paul = User.objects.get(username="394812H"), User.objects.get(username="318490K")
     PlanConge.objects.create(exercice=2026, agent=marie, debut="2026-07-06", fin="2026-08-04", palier="rh")
     rh, drh = _connexion(api, "411904C"), _connexion(api, "DRH-2018-044")
@@ -4252,9 +4252,9 @@ def test_conge_sans_remplacant_et_decompte_par_nature(api):
         if "annuel" not in enfant["libelle"].lower()
     )
     # Du lundi 4 au lundi 18 mai 2026 : 14 jours calendaires, 10 jours ouvrables. Le remplaçant est facultatif.
-    annuel = api.post(url, {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-18"}, format="json", **auth)
+    annuel = api.post(url, {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-05-04", "fin": "2026-05-18"}, format="json", **auth)
     assert annuel.status_code == 201
-    assert any(d["nature"] == "Congé annuel (14 j)" for d in annuel.json()["demandes"])
+    assert any(d["nature"].startswith("Congé annuel (14 j)") for d in annuel.json()["demandes"])
     ouvrable = api.post(url, {"type": autre, "debut": "2026-05-04", "fin": "2026-05-18"}, format="json", **auth)
     assert ouvrable.status_code == 201
     assert any(d["nature"].endswith("(10 j)") for d in ouvrable.json()["demandes"])
@@ -4284,26 +4284,34 @@ def test_conge_suit_les_visas_puis_le_parcours_de_l_acte_jusqu_a_la_remise(api):
     secretaire_drh = _compte_du_parcours(api, "SEC-DRH", "Secrétaire", "drh", "Secrétaire du DRH")
     courrier = _compte_du_parcours(api, "COUR-1", "Courrier", "service-courrier", "Agent du service courrier")
     avant = Agent.objects.get(matricule="340188P").conges_consommes
-    depot = api.post("/api/v1/agents/340188P/conges/demande/", {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-12"}, format="json", **auth)
+    depot = api.post("/api/v1/agents/340188P/conges/demande/", {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-05-04", "fin": "2026-05-12"}, format="json", **auth)
     assert depot.status_code == 201
-    reference = next(d for d in depot.json()["demandes"] if d["nature"] == "Congé annuel (8 j)")["reference"]
+    reference = next(d for d in depot.json()["demandes"] if d["nature"].startswith("Congé annuel (8 j)"))["reference"]
     decision = f"/api/v1/demandes-actes/{reference}/decision/"
 
-    # Visa du N+1, puis de l'équipe RH : le DRH ne vise pas le congé.
+    # Visa du N+1, puis du DRH nommé : l'équipe RH et les secrétaires ne visent pas, elles préparent l'acte.
     assert api.post(decision, {"sens": "valider"}, format="json", **auth).status_code == 200
     assert api.post(decision, {"sens": "valider"}, format="json", **secretaire_rh).status_code == 403
-    assert api.post(decision, {"sens": "valider"}, format="json", **rh).status_code == 200
+    assert api.post(decision, {"sens": "valider"}, format="json", **rh).status_code == 403
+    assert api.post(decision, {"sens": "valider"}, format="json", **auth).status_code == 200
     demande = Demande.objects.get(reference=reference)
     assert demande.etape == "Validée : acte à rédiger"
     assert Agent.objects.get(matricule="340188P").conges_consommes == avant  # pas encore décompté
 
     etape = f"/api/v1/conges/actes/{reference}/etape/"
-    # Chaque étape revient à son acteur, dans l'ordre : ni le courrier ni le DRH ne rédigent l'acte.
+    # Chaque étape revient à son acteur, dans l'ordre : le courrier ne rédige pas l'acte. (Le DRH nommé tient le rôle de la DRH : ses secrétaires peuvent aussi le rédiger.)
     assert api.post(etape, {}, format="multipart", **courrier).status_code == 403
-    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 403
     assert api.get("/api/v1/conges/actes/", **secretaire_rh).json()["actes"][0]["prochaine"]["code"] == "redige"
-    for acteur in (secretaire_rh, secretaire_rh):  # rédigé et imprimé, puis déposé
-        assert api.post(etape, {}, format="multipart", **acteur).status_code == 200
+    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # rédigé et imprimé
+    reprise = f"/api/v1/conges/actes/{reference}/reprise/"
+    assert api.post(reprise, {}, **courrier).status_code in (403, 409)
+    rouverte = api.post(reprise, {}, **secretaire_rh)  # erreur de saisie : on reprend l'étape
+    assert rouverte.status_code == 200 and rouverte.json()["prochaine"]["code"] == "redige"
+    assert api.post(reprise, {}, **secretaire_rh).status_code == 409  # plus rien à reprendre
+    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # rédigé et imprimé
+    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 400  # le dépôt exige de choisir la secrétaire
+    assert api.post(etape, {"destinataire": "SEC-DRH"}, format="multipart", **secretaire_rh).status_code == 200  # déposé chez elle
+    assert api.post(etape, {}, format="multipart", **courrier).status_code == 403
     assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 403  # la suite est chez la secrétaire du signataire
     assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # reçu
     assert Agent.objects.get(matricule="340188P").conges_consommes == avant
@@ -4357,9 +4365,9 @@ def test_sans_drh_nomme_le_daaf_signe_et_le_sous_directeur_valide_le_conge(api):
     secretaire_rh = _compte_du_parcours(api, "SEC-RH", "Secrétaire", "sous-direction-du-personnel", "Secrétaire RH")
     assert daaf is None or daaf.code == "cabinet-du-daaf"
     agent = _jeton(api, "340188P")
-    depot = api.post("/api/v1/agents/340188P/conges/demande/", {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-12"}, format="json", **agent)
+    depot = api.post("/api/v1/agents/340188P/conges/demande/", {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-05-04", "fin": "2026-05-12"}, format="json", **agent)
     assert depot.status_code == 201
-    reference = next(d for d in depot.json()["demandes"] if d["nature"] == "Congé annuel (8 j)")["reference"]
+    reference = next(d for d in depot.json()["demandes"] if d["nature"].startswith("Congé annuel (8 j)"))["reference"]
     demande = Demande.objects.get(reference=reference)
     etapes = [visa.instance for visa in demande.visas.order_by("ordre")]
     assert "Visa DRH" not in etapes and etapes[2] == "Visa RH ou sous-direction du personnel"
@@ -4370,7 +4378,7 @@ def test_sans_drh_nomme_le_daaf_signe_et_le_sous_directeur_valide_le_conge(api):
 
     VisaDemande.objects.filter(demande=demande, ordre__in=[2, 3]).update(avis="Favorable")
     assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # rédigé
-    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # déposé
+    assert api.post(etape, {"destinataire": "SEC-DAAF"}, format="multipart", **secretaire_rh).status_code == 200  # déposé
     assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 403  # la secrétaire du DRH n'est pas celle du signataire
     assert api.post(etape, {}, format="multipart", **secretaire_daaf).status_code == 200  # reçu par la secrétaire du DAAF
 
@@ -4380,8 +4388,8 @@ def test_conge_refuse_clot_la_demande_sans_toucher_au_reliquat(api):
 
     auth = _auth(api)
     avant = Agent.objects.get(matricule="340188P").conges_consommes
-    depot = api.post("/api/v1/agents/340188P/conges/demande/", {"type": "conge-annuel", "debut": "2026-06-01", "fin": "2026-06-08"}, format="json", **auth)
-    reference = next(d for d in depot.json()["demandes"] if d["nature"] == "Congé annuel (7 j)")["reference"]
+    depot = api.post("/api/v1/agents/340188P/conges/demande/", {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-06-01", "fin": "2026-06-08"}, format="json", **auth)
+    reference = next(d for d in depot.json()["demandes"] if d["nature"].startswith("Congé annuel (7 j)"))["reference"]
     decision = f"/api/v1/demandes-actes/{reference}/decision/"
     assert api.post(decision, {"sens": "refuser"}, format="json", **auth).status_code == 400  # motif exigé
     refus = api.post(decision, {"sens": "refuser", "motif": "Période de clôture des comptes"}, format="json", **auth)
@@ -4642,9 +4650,14 @@ def test_conge_annuel_suit_les_dates_arretees_du_calendrier(api):
     auth = _auth(api)
     url = "/api/v1/agents/340188P/conges/demande/"
 
-    # Sans calendrier arrêté, les dates restent libres.
-    libre = api.post(url, {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-09"}, format="json", **auth)
+    # Sans calendrier arrêté, pas de demande de congé annuel.
+    bloque = api.post(url, {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-09"}, format="json", **auth)
+    assert bloque.status_code == 400 and "calendrier" in bloque.json()["detail"]
+    # Force majeure : le motif est obligatoire, puis la demande part au N+1 avec la mention.
+    assert api.post(url, {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "court", "debut": "2026-05-04", "fin": "2026-05-09"}, format="json", **auth).status_code == 400
+    libre = api.post(url, {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-05-04", "fin": "2026-05-09"}, format="json", **auth)
     assert libre.status_code == 201
+    assert any(d["nature"].endswith("hors planification") for d in libre.json()["demandes"])
     from personnel.models import Demande
 
     Demande.objects.filter(agent__matricule="340188P", categorie="conge").delete()
@@ -4658,7 +4671,7 @@ def test_conge_annuel_suit_les_dates_arretees_du_calendrier(api):
     # Chaque période du calendrier s'active une fois : le jour de reprise est le lendemain du dernier jour.
     premiere = api.post(url, {"type": "conge-annuel", "debut": "2026-07-06", "fin": "2026-07-11"}, format="json", **auth)
     assert premiere.status_code == 201
-    assert any(d["nature"] == "Congé annuel (5 j)" and d["debut"] == "2026-07-06" for d in premiere.json()["demandes"])
+    assert any(d["nature"].startswith("Congé annuel (5 j)") and d["debut"] == "2026-07-06" for d in premiere.json()["demandes"])
     deja = api.post(url, {"type": "conge-annuel", "debut": "2026-07-06", "fin": "2026-07-11"}, format="json", **auth)
     assert deja.status_code == 400
     seconde = api.post(url, {"type": "conge-annuel", "debut": "2026-12-14", "fin": "2026-12-19"}, format="json", **auth)

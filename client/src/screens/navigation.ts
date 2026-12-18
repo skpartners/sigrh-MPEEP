@@ -27,12 +27,12 @@ export type SectionNav = { groupe: string; liens: LienNav[] };
 export const ACCES_EQUIPE: AccesMenu = { module: "Statistiques & RBAC", fonction: "Tableau de bord" };
 const ACCES_PROFIL: AccesMenu = { module: "Dossier Agent", fonction: "Consultation du dossier" };
 /** Groupe des rubriques d'encadrement dans Mon espace. */
-export const MON_EQUIPE = "Mon équipe";
+export const MON_EQUIPE = "Pilotage et validations";
 
 /**
  * Le menu principal tient en deux cartes : « GRH » (la gestion des ressources humaines, documents publics,
  * projets et études, statistiques) et « Mon espace » (tableau de bord et profil agent).
- * Secrétariat et Paramètres restent hors de l'accueil : on y entre par le menu de l'utilisateur.
+ * Le Secrétariat et le Service courrier ont leur carte (grisée, « Hors de votre habilitation », pour les autres) ; Paramètres reste hors de l'accueil (menu de l'utilisateur).
  */
 export const NAV: SectionNav[] = [
   {
@@ -50,17 +50,16 @@ export const NAV: SectionNav[] = [
           { to: "/app/grh", end: true, icone: "hub", libelle: "Accueil GRH", acces: { module: "Carrières & Actes", fonction: "Accueil" } },
           // Le tableau de bord de Mon espace, mais sur tout le personnel : réservé aux gestionnaires du personnel.
           { to: "/app/grh/tableau-de-bord", icone: "dashboard", libelle: "Tableau de bord du personnel", acces: { module: "Carrières & Actes", fonction: "Accueil" }, groupe: "Tableau de bord" },
-          { to: "/app/gpec/cartographie", icone: "account_tree", libelle: "Cartographie des postes de travail", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Cartographie" },
-          { to: "/app/gpec/situation-optimale", icone: "compare_arrows", libelle: "Écarts avec la situation actuelle", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Situation optimale" },
-          { to: "/app/gpec/mobilite-interne", icone: "swap_horiz", libelle: "Mutations et positions", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Mobilité interne" },
-          { to: "/app/formation", icone: "edit_calendar", libelle: "Élaboration du plan de formation", acces: { module: "Formations", fonction: "Formation continue" }, groupe: "I. GPEEC", sousGroupe: "Formation" },
-          { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Mise en œuvre du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "I. GPEEC", sousGroupe: "Formation" },
-          { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "I. GPEEC", sousGroupe: "Formation" },
-          { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins en personnel exprimés par les structures", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
-          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
-          { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
-          { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
-          { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "I. GPEEC", sousGroupe: "Recrutement" },
+          { to: "/app/gpec/cartographie", icone: "account_tree", libelle: "Cartographie des postes de travail", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEC", sousGroupe: "Cartographie" },
+          { to: "/app/gpec/mobilite-interne", icone: "swap_horiz", libelle: "Mutations et positions", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEC", sousGroupe: "Mobilité interne" },
+          { to: "/app/formation", icone: "edit_calendar", libelle: "Élaboration du plan de formation", acces: { module: "Formations", fonction: "Formation continue" }, groupe: "I. GPEC", sousGroupe: "Formation" },
+          { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Mise en œuvre du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "I. GPEC", sousGroupe: "Formation" },
+          { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "I. GPEC", sousGroupe: "Formation" },
+          { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins en personnel exprimés par les structures", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. GPEC", sousGroupe: "Recrutement" },
+          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "I. GPEC", sousGroupe: "Recrutement" },
+          { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "I. GPEC", sousGroupe: "Recrutement" },
+          { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "I. GPEC", sousGroupe: "Recrutement" },
+          { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "I. GPEC", sousGroupe: "Recrutement" },
           { to: "/app/carrieres/situation-administrative", icone: "badge", libelle: "Situation administrative", acces: { module: "Carrières & Actes", fonction: "Situation administrative" }, groupe: "II. Gestion administrative" },
           { to: "/app/carrieres/procedures-disciplinaires", icone: "gavel", libelle: "Procédures disciplinaires", acces: { module: "Carrières & Actes", fonction: "Procédures disciplinaires" }, groupe: "II. Gestion administrative" },
           { to: "/app/carrieres/conges", icone: "beach_access", libelle: "Suivi des congés", acces: { module: "Carrières & Actes", fonction: "Congés" }, groupe: "II. Gestion administrative" },
@@ -78,16 +77,16 @@ export const NAV: SectionNav[] = [
         icone: "assignment_ind",
         libelle: "Secrétariat",
         resume: "Les secrétaires impriment les documents validés, les font signer et versent l'original.",
+        accroche: "Imprimer les documents validés, les faire signer et verser l'original.",
         acces: { module: "Carrières & Actes", fonction: "Secrétariat" },
-        horsAccueil: true,
       },
       {
         to: "/app/courrier",
         icone: "local_post_office",
         libelle: "Service courrier",
         resume: "Le service courrier reçoit l'acte de congé signé, le date, le scanne pour l'archivage et le remet à l'agent.",
+        accroche: "Recevoir l'acte de congé signé, le dater, le scanner et le remettre à l'agent.",
         acces: { module: "Carrières & Actes", fonction: "Courrier" },
-        horsAccueil: true,
       },
       {
         to: "/app/parametres",
@@ -117,7 +116,7 @@ export const NAV: SectionNav[] = [
         end: true,
         icone: "person",
         libelle: "Mon espace",
-        resume: "Le profil agent (informations personnelles, familiales et professionnelles, demandes de congé, de permission, d’actes et de mutation, documents administratifs), les dossiers en cours qui vous sont imputés et, pour qui encadre, Mon équipe : tableau de bord, demandes en attente de validation et Ma team.",
+        resume: "Le profil agent (informations personnelles, familiales et professionnelles, demandes de congé, de permission, d’actes et de mutation, documents administratifs), les dossiers en cours qui vous sont imputés et, pour qui encadre ou vise, Pilotage et validations : tableau de bord, demandes en attente de validation et Ma team.",
         accroche: "Votre dossier, vos demandes, le travail qui vous est confié et votre équipe.",
         acces: ACCES_PROFIL,
         enfants: [

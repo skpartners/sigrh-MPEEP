@@ -9,6 +9,7 @@ import { QuorumMensuel, type EtatQuorum } from "./QuorumMensuel";
 import { RadarConges } from "./RadarConges";
 import { PlanificationConges } from "./PlanificationConges";
 import { SuiviConges, type ElementSuivi } from "./SuiviConges";
+import { DelaisCircuit, type DelaisConges } from "./DelaisCircuit";
 import { Icone } from "../../ui/Icone";
 
 type Instruction = "pret_signature" | "approbation_auto" | "remplacement" | "conflit_quorum" | "signe" | "rejete" | "decale";
@@ -35,6 +36,7 @@ type Registre = {
   quorum: EtatQuorum;
   /** Ce que les agents ont déposé depuis leur espace : demandes de congé et dates de leur calendrier annuel, avec leur circuit. */
   suivi: ElementSuivi[];
+  delais?: DelaisConges;
   trimestres: { titre: string; departs: number; texte: string; etat: string; ton: Ton }[];
   mensuel: number[];
   quorums_non_rattaches: number;
@@ -174,6 +176,8 @@ export function CongesScreen() {
 
           {/* Calendriers annuels : transmission de l'équipe RH, validation du sous-directeur et arrêt final, selon le rôle */}
           <PlanificationConges />
+
+          <DelaisCircuit delais={donnees?.delais} />
 
           {/* Registre d'arbitrage */}
           <SuiviConges

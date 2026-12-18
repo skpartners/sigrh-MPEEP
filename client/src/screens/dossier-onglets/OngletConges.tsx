@@ -501,7 +501,7 @@ function LigneAbsence({ absence }: { absence: Absence }) {
 /** Jours de congé annuel qu'on peut prendre au titre d'un seul exercice. */
 const PLAFOND_EXERCICE = 30;
 
-type Saisie = { type: string; debut: string; fin: string; interim: string; observations: string };
+type Saisie = { type: string; debut: string; fin: string; interim: string; observations: string; horsPlan?: boolean; motif?: string };
 
 const CHAMP = "w-full h-11 px-3 bg-surface-container-low text-on-surface font-body-md text-body-md rounded focus:outline-none focus:ring-1 focus:ring-primary";
 const LIBELLE = "font-label-lg text-label-lg text-on-surface font-semibold";
@@ -585,7 +585,10 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
   const dejaDemandee = (periodeChoisie: PeriodeArretee) =>
     agent.demandes.some((demande) => demande.categorie === "conge" && demande.debut === periodeChoisie.debut && demande.fin === periodeChoisie.fin && !/refus/i.test(demande.etape));
   const reliquat = annuel && Boolean(droitChoisi?.reliquat);
-  const verrouille = annuel && !reliquat && arretees.length > 0;
+  // Le congé annuel suit le calendrier arrêté. Sans calendrier arrêté, pas de demande, sauf cas de force majeure que le N+1 juge.
+  const horsPlan = annuel && !reliquat && Boolean(saisie.horsPlan);
+  const sansCalendrier = annuel && !reliquat && !horsPlan && planification.isSuccess && arretees.length === 0;
+  const verrouille = annuel && !reliquat && !horsPlan && arretees.length > 0;
   const disponibles = arretees.filter((item) => !dejaDemandee(item));
   // Deux tranches : la plus ancienne se demande d'abord.
   const prochaine = disponibles[0];
@@ -623,6 +626,14 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
       feedback.toast("Supérieur manquant", "Aucun supérieur hiérarchique (N+1) n'est rattaché à ce compte. La demande ne peut pas être transmise.", "error");
       return;
     }
+    if (sansCalendrier) {
+      feedback.toast("Calendrier non arrêté", "Votre calendrier de congés n'est pas encore arrêté : vous ne pouvez pas demander votre congé annuel. En cas de force majeure, cochez « Hors planification ».", "info");
+      return;
+    }
+    if (horsPlan && (saisie.motif ?? "").trim().length < 10) {
+      feedback.toast("Motif requis", "Expliquez le cas de force majeure : votre supérieur doit pouvoir en juger.", "info");
+      return;
+    }
     if (!saisie.type || !saisie.debut || !saisie.fin) {
       feedback.toast("Demande incomplète", "Indiquez la nature de la demande et les deux dates.", "info");
       return;
@@ -653,7 +664,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
           apiHorsLigne<Dossier>(`/api/v1/agents/${encodeURIComponent(agent.matricule)}/conges/demande/`, {
             capacite: "conge",
             libelle: `Demande de ${(nature ?? "congé ou d'absence").toLowerCase()} du ${jour(saisie.debut)} au ${jour(saisie.fin)}`,
-            corps: { type: saisie.type, debut: saisie.debut, fin: saisie.fin, interim: saisie.interim.trim(), observations: saisie.observations, ...(annuel && exerciceChoisi ? { exercice: exerciceChoisi } : {}) },
+            corps: { type: saisie.type, debut: saisie.debut, fin: saisie.fin, interim: saisie.interim.trim(), observations: saisie.observations, ...(annuel && exerciceChoisi ? { exercice: exerciceChoisi } : {}), ...(horsPlan ? { hors_planification: true, motif_hors_planification: (saisie.motif ?? "").trim() } : {}) },
           }),
         { error: "La demande n'a pas été transmise." },
       );
@@ -687,7 +698,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
           <button type="button" className={BOUTON_SECONDAIRE} onClick={brouillon} disabled={enCours}>
             Enregistrer en brouillon
           </button>
-          <button type="submit" className={BOUTON_PRIMAIRE} disabled={enCours || agent.superieur_nom === ""}>
+          <button type="submit" className={BOUTON_PRIMAIRE} disabled={enCours || agent.superieur_nom === "" || sansCalendrier}>
             <Icone nom={enCours ? "progress_activity" : "send"} className={`text-lg ${enCours ? "motion-spin" : ""}`} />
             Transmettre pour visa
           </button>
@@ -772,11 +783,16 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
                 Reliquat de {exerciceChoisi} ({droitChoisi?.restant} j) : vous choisissez vous-même vos dates de départ, en {anneeCourante}.
                 Le DRH peut annuler ce reliquat.
               </p>
-            ) : annuel ? (
-              <p className="rounded-lg bg-surface-container-low p-3 font-body-sm text-body-sm text-on-surface-variant">
-                Aucune période n'est encore arrêtée dans votre calendrier annuel : indiquez vos dates.
+            ) : horsPlan ? (
+              <p className="rounded-lg border border-secondary bg-secondary-fixed/40 p-3 font-body-sm text-body-sm text-on-surface">
+                Demande hors planification : réservée aux cas de force majeure. Votre supérieur ({agent.superieur_nom || "N+1"}) en juge, et le responsable RH la voit avec votre motif.
               </p>
             ) : null}
+        {sansCalendrier ? (
+          <p className="rounded-lg bg-error-container px-4 py-3 font-body-sm text-body-sm text-on-error-container" role="alert">
+            Votre calendrier de congés n'est pas encore arrêté : tant qu'il ne l'est pas, vous ne pouvez pas demander votre congé annuel. Planifiez vos congés, ou cochez « Hors planification » ci-dessous en cas de force majeure.
+          </p>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="block space-y-1.5">
             <span className={LIBELLE}>
@@ -791,8 +807,23 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
             <input className={CHAMP} type="date" value={saisie.fin} min={saisie.debut || undefined} onChange={champ("fin")} required />
           </label>
         </div>
+        )}
           </>
         )}
+        {annuel && !reliquat ? (
+          <div className="space-y-2">
+            <label className="flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+              <input type="checkbox" className="mt-0.5" checked={horsPlan} onChange={(event) => setSaisie((actuelle) => ({ ...actuelle, horsPlan: event.target.checked, ...(event.target.checked ? {} : { motif: "" }) }))} />
+              <span><strong>Hors planification</strong> (cas de force majeure) : mes dates ne sont pas celles de mon calendrier.</span>
+            </label>
+            {horsPlan ? (
+              <label className="block space-y-1.5">
+                <span className={LIBELLE}>Motif du cas de force majeure <span className="text-error">*</span></span>
+                <textarea className="w-full min-h-20 rounded bg-surface-container-low p-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" maxLength={240} value={saisie.motif ?? ""} onChange={(event) => setSaisie((actuelle) => ({ ...actuelle, motif: event.target.value }))} required />
+              </label>
+            ) : null}
+          </div>
+        ) : null}
         {collegues_conges.length > 0 ? (
           // Les plages déjà prises par les collègues de la structure : à consulter avant de choisir un départ.
           <details open={reliquat || undefined} className="group rounded-xl border border-hairline p-3">

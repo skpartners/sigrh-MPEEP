@@ -41,7 +41,13 @@ def deposer(agent, payload: dict) -> str | None:
     # Le congé annuel suit les dates arrêtées de son calendrier annuel : l'agent n'en donne pas d'autres,
     # il active l'une de ses périodes. Sans calendrier arrêté, la saisie des dates reste libre.
     exercice = None
+    hors_plan = False
+    motif_hors_plan = ""
     if type_conge is not None and _annuel(type_conge):
+        hors_plan = str(payload.get("hors_planification") or "").lower() in ("1", "true", "on", "oui")
+        motif_hors_plan = " ".join(str(payload.get("motif_hors_planification") or "").split())[:240]
+        if hors_plan and len(motif_hors_plan) < 10:
+            return "Indiquez le motif du cas de force majeure (au moins une phrase) : votre supérieur doit pouvoir le juger."
         erreur, exercice = _controler_exercice(agent, payload, debut, fin, jours)
         if erreur:
             return erreur
@@ -59,6 +65,13 @@ def deposer(agent, payload: dict) -> str | None:
     if superieur is None:
         return signaler_absence_superieur(agent)
     configurees = etapes_pour_conge(type_conge) if type_conge is not None else etapes_pour_absence(absence)
+    if hors_plan:
+        observations = f"Hors planification (cas de force majeure) : {motif_hors_plan} {observations}".strip()
+    plan = None
+    if type_conge is not None and _annuel(type_conge) and not hors_plan:
+        from .models import PlanConge
+
+        plan = PlanConge.objects.filter(agent__username=agent.matricule, palier=PlanConge.Palier.PUBLIE).order_by("-exercice").first()
     if configurees:
         etape, responsable = f"Étape 2 : {configurees[0][0]}", configurees[0][1] or "Avis attendu"
     else:
@@ -67,7 +80,7 @@ def deposer(agent, payload: dict) -> str | None:
         demande = Demande.objects.create(
             reference=_reference(aujourd_hui.year),
             agent=agent,
-            nature=f"{element.libelle} ({jours} j)",
+            nature=f"{element.libelle} ({jours} j)" + (" · hors planification" if hors_plan else ""),
             icone="calendar_month",
             etape=etape,
             responsable=responsable,
@@ -77,6 +90,9 @@ def deposer(agent, payload: dict) -> str | None:
             debut=debut,
             fin=fin,
             exercice=exercice,
+            hors_planification=hors_plan,
+            motif_hors_planification=motif_hors_plan,
+            plan=plan,
         )
         _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees, avec_acte=type_conge is not None)
         adresser_au_superieur(demande, superieur)
@@ -131,10 +147,12 @@ def _periode_demandee(agent, debut: date, fin: date) -> bool:
     return agent.demandes.filter(categorie="conge", debut=debut, fin=fin).exclude(etape__icontains="refus").exists()
 
 
-def _controler_plan_arrete(agent, debut: date, fin: date) -> str | None:
+def _controler_plan_arrete(agent, debut: date, fin: date, hors_plan: bool = False) -> str | None:
+    if hors_plan:
+        return None  # force majeure : dates libres, le supérieur en juge et le responsable RH le voit
     arretees = periodes_arretees(agent)
     if not arretees:
-        return None
+        return "Votre calendrier de congés n'est pas encore arrêté : tant qu'il ne l'est pas, vous ne pouvez pas demander votre congé annuel. En cas de force majeure, cochez « Hors planification » et indiquez le motif."
     if (debut, fin) not in arretees:
         return "Votre congé annuel suit les dates arrêtées de votre calendrier : choisissez l'une de vos périodes."
     if _periode_demandee(agent, debut, fin):
@@ -151,10 +169,11 @@ def _controler_exercice(agent, payload: dict, debut: date, fin: date, jours: int
     from .droits_conges import annee_courante, est_reliquat
     from .models import DroitConge
 
+    hors_plan = str(payload.get("hors_planification") or "").lower() in ("1", "true", "on", "oui")
     droits = list(DroitConge.objects.filter(agent=agent))
     if not droits:
         # Droits non chargés pour cet agent : seule la règle du calendrier arrêté s'applique.
-        return _controler_plan_arrete(agent, debut, fin), None
+        return _controler_plan_arrete(agent, debut, fin, hors_plan), None
     ouverts = {droit.annee: droit for droit in droits if droit.restant > 0}
     if not ouverts:
         return "Aucun jour de congé annuel ne reste à prendre.", None
@@ -179,7 +198,7 @@ def _controler_exercice(agent, payload: dict, debut: date, fin: date, jours: int
         if debut.year != annee_courante():
             return f"Les jours de {exercice} se prennent en {annee_courante()} : choisissez un départ en {annee_courante()}.", None
         return None, exercice
-    return _controler_plan_arrete(agent, debut, fin), exercice
+    return _controler_plan_arrete(agent, debut, fin, hors_plan), exercice
 
 
 def _annuel(type_conge: TypeConge) -> bool:

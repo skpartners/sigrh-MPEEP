@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 ROUTE = "/api/v1/agents/340188P/conges/demande/"
 CORPS = {
-    "type": "conge-annuel",
+    "type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)",
     "debut": "2026-05-04",
     "fin": "2026-05-18",
     "interim": "KOFFI Yao Christian",
@@ -55,7 +55,7 @@ def test_sans_cle_rien_n_est_memorise(api):
 
 def test_un_refus_metier_est_memorise_et_rejoue(api):
     auth = _auth(api)
-    incomplet = {"type": "conge-annuel"}
+    incomplet = {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)"}
     premier = api.post(ROUTE, incomplet, format="json", HTTP_IDEMPOTENCY_KEY="cle-refus", **auth)
     assert premier.status_code == 400
     rejeu = api.post(ROUTE, incomplet, format="json", HTTP_IDEMPOTENCY_KEY="cle-refus", **auth)

@@ -66,6 +66,8 @@ def _ligne(user: User, courant: User) -> dict:
         "interimaire_texte": _texte_interimaire(profil),
         "actif": user.is_active,
         "acces_personnel": profil.acces_personnel,
+        "delegue_drh": profil.delegue_drh,
+        "interim_drh": profil.interim_drh,
         "moi": user.pk == courant.pk,
         "personnalisees": profil.habilitations is not None,
         "habilitations": _effectives(profil),
@@ -622,6 +624,26 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
         if mot_de_passe != confirmation:
             return None, Response({"detail": "La confirmation du mot de passe ne correspond pas."}, status=400)
     matricule = _texte(data.get("matricule"))
+    delegue_drh = data.get("delegue_drh") in (True, "true", "1", 1)
+    interim_drh = data.get("interim_drh") in (True, "true", "1", 1)
+    if interim_drh and role == "Secrétaire":
+        return None, Response({"detail": "Une secrétaire ne tient pas l'intérim du DRH."}, status=400)
+    if interim_drh:
+        autre = Profil.objects.filter(interim_drh=True, user__is_active=True).exclude(user__username=matricule).select_related("user").first()
+        if autre is not None:
+            return None, Response(
+                {"detail": f"{autre.user.get_full_name() or autre.user.username} tient déjà l'intérim du DRH. Décochez-le chez lui avant de le donner à un autre compte."},
+                status=400,
+            )
+    if delegue_drh and role == "Secrétaire":
+        return None, Response({"detail": "Une secrétaire ne tient pas le rôle de la DRH : la délégation revient au sous-directeur du personnel."}, status=400)
+    if delegue_drh:
+        autre = Profil.objects.filter(delegue_drh=True, user__is_active=True).exclude(user__username=matricule).select_related("user").first()
+        if autre is not None:
+            return None, Response(
+                {"detail": f"{autre.user.get_full_name() or autre.user.username} tient déjà le rôle de la DRH par délégation. Décochez-le chez lui avant de le donner à un autre compte."},
+                status=400,
+            )
     if creation or mot_de_passe:
         motif = mots_de_passe.refus(mot_de_passe, User(username=matricule, first_name=prenoms, last_name=nom))
         if motif:
@@ -704,8 +726,15 @@ def _valider(data, creation: bool, grantor: User) -> tuple[dict | None, Response
         actuel = Profil.objects.filter(user__username=matricule).values_list("acces_personnel", flat=True).first()
         if actuel != Profil.AccesPersonnel.TOUS:
             return None, Response({"detail": "Seul un compte qui a lui-même accès à tout le personnel peut accorder cet accès."}, status=400)
+    if delegue_drh and (superieur is None or not superieur.profil.interim_drh):
+        return None, Response(
+            {"detail": "La délégation du rôle de la DRH ne se donne qu'à un sous-directeur placé sous l'intérimaire du DRH : désignez d'abord cet intérimaire (case « Tient l'intérim du DRH » sur son compte)."},
+            status=400,
+        )
     return {
         "acces_personnel": acces,
+        "delegue_drh": delegue_drh,
+        "interim_drh": interim_drh,
         "matricule": matricule,
         "nom": nom,
         "prenoms": prenoms,
@@ -731,7 +760,11 @@ def _annuaire(request):
     identifiants = perimetre_ids(request.user)
     if identifiants is not None:
         comptes = comptes.filter(pk__in=identifiants)
+    from .planification import _interimaires_drh, _titulaires_drh
+
     return Response({
+        # Ni DRH nommé ni intérimaire désigné : le visa RH des congés et la signature de l'acte n'ont personne. On le signale, sans rien déduire.
+        "drh_vacant": not _titulaires_drh() and not _interimaires_drh(),
         "utilisateurs": [_ligne(user, request.user) for user in comptes],
         "modules": [
             {
@@ -791,13 +824,17 @@ def utilisateurs(request):
         interim=saisie["interim"],
         mot_de_passe_a_changer=True,
         acces_personnel=saisie["acces_personnel"],
+        delegue_drh=saisie["delegue_drh"],
+        interim_drh=saisie["interim_drh"],
         habilitations=saisie["habilitations"],
         precisions=saisie["precisions"],
     )
     _constater_interim(user, saisie["structure"], request.user)
     _constater_pleinement(user, request.user)
     _rattacher_sans_chef(user)
-    return Response(_ligne(user, request.user), status=201)
+    reponse = _ligne(user, request.user)
+    reponse["delegations_retirees"] = _retirer_delegations_orphelines()
+    return Response(reponse, status=201)
 
 
 @api_view(["PATCH", "DELETE"])
@@ -842,13 +879,26 @@ def utilisateur(request, matricule: str):
     profil.superieur = saisie["superieur"]
     profil.interim = saisie["interim"]
     profil.acces_personnel = saisie["acces_personnel"]
+    profil.delegue_drh = saisie["delegue_drh"]
+    profil.interim_drh = saisie["interim_drh"]
     profil.habilitations = saisie["habilitations"]
     profil.precisions = saisie["precisions"]
     profil.save()
     _constater_interim(user, saisie["structure"], request.user)
     _constater_pleinement(user, request.user)
     _rattacher_sans_chef(user)
-    return Response(_ligne(user, request.user))
+    reponse = _ligne(user, request.user)
+    reponse["delegations_retirees"] = _retirer_delegations_orphelines()
+    return Response(reponse)
+
+
+def _retirer_delegations_orphelines() -> list[str]:
+    """Quand l'intérimaire du DRH change, la délégation d'un sous-directeur qui n'est plus sous lui tombe d'elle-même."""
+    interimaires = User.objects.filter(is_active=True, profil__interim_drh=True)
+    orphelins = list(User.objects.filter(profil__delegue_drh=True).exclude(profil__superieur__in=interimaires).select_related("profil"))
+    for compte in orphelins:
+        Profil.objects.filter(user=compte).update(delegue_drh=False)
+    return [compte.get_full_name() or compte.username for compte in orphelins]
 
 
 def _supprimer(request, user: User):
@@ -878,6 +928,8 @@ def _actuel(user: User) -> dict:
         "superieur": profil.superieur.username if profil.superieur_id else "",
         "interimaire": profil.interim.code if profil.interim_id else "",
         "acces_personnel": profil.acces_personnel,
+        "delegue_drh": profil.delegue_drh,
+        "interim_drh": profil.interim_drh,
         "personnaliser": profil.habilitations is not None,
         "habilitations": _effectives(profil),
         "precisions": _precisions_compte(profil),

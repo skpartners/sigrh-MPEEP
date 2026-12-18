@@ -112,7 +112,8 @@ export function useCalendriersAValider(): number {
   return page.data && page.data.role !== "agent" ? page.data.compteurs.chez_moi : 0;
 }
 
-export function PlanificationConges({ personnel = false }: { personnel?: boolean }) {
+/** `equipe` : Mon espace. Un responsable y voit les calendriers de ses collaborateurs ; un rôle de validation centrale (RH, sous-directeur, validation finale) n'y reçoit que ce qu'il doit valider. La situation de tout le personnel est dans GRH › Suivi des congés. */
+export function PlanificationConges({ personnel = false, equipe = false }: { personnel?: boolean; equipe?: boolean }) {
   const client = useQueryClient();
   const feedback = useFeedback();
   const [exercice, setExercice] = useState<number | null>(null);
@@ -202,6 +203,8 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
   if (page.isLoading || !donnees) return null;
   // Hors de l'espace personnel, ce bloc ne sert qu'à celui qui valide : un agent sans équipe n'y voit rien.
   if (!personnel && donnees.role === "agent") return null;
+  const validationCentrale = equipe && !personnel && donnees.role !== "chef";
+  if (validationCentrale && !(donnees.compteurs.chez_rh > 0 || donnees.compteurs.chez_sd > 0 || donnees.compteurs.chez_final > 0)) return null;
   const droitMoi = donnees.droit_moi;
   const joursChoisis = totalJours(periodes);
   // Pourquoi « Planifier mes congés » est désactivé ; vide quand le bouton est actif.
@@ -327,7 +330,7 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
         </div>
       ) : null}
 
-      {gestion && donnees.sans_dates.length > 0 ? (
+      {gestion && !validationCentrale && donnees.sans_dates.length > 0 ? (
         <div className="space-y-3">
           <h3 className="font-label-lg text-label-lg text-on-surface">Collaborateurs sans calendrier</h3>
           <ul className="flex flex-wrap gap-2">
@@ -349,9 +352,9 @@ export function PlanificationConges({ personnel = false }: { personnel?: boolean
         </div>
       ) : null}
 
-      {gestion && donnees.centralise ? <SituationCentralisee centralise={donnees.centralise} etapeSd={donnees.etape_sd} /> : null}
+      {gestion && !validationCentrale && donnees.centralise ? <SituationCentralisee centralise={donnees.centralise} etapeSd={donnees.etape_sd} /> : null}
 
-      {gestion && plans.length > 0 ? (
+      {gestion && !validationCentrale && plans.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-label-lg text-label-lg text-on-surface">Calendrier {MOIS[mois.mois]} {mois.annee}</h3>

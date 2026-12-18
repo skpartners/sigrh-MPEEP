@@ -10,7 +10,7 @@ from personnel.models import Demande, Profil, RoleMatrice
 
 pytestmark = pytest.mark.django_db
 
-CONGE = {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-18", "interim": "KOFFI Yao Christian", "observations": "Bouaké"}
+CONGE = {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-05-04", "fin": "2026-05-18", "interim": "KOFFI Yao Christian", "observations": "Bouaké"}
 ROUTE_CONGE = "/api/v1/agents/340188P/conges/demande/"
 ROUTE_MATRICE = "/api/v1/parametres/hors-ligne/"
 

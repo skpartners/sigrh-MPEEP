@@ -83,28 +83,20 @@ def _titulaires_drh() -> list:
 
 
 def _interimaires_drh() -> list:
-    """Les comptes qui assument l'intérim du DRH (le DAAF)."""
-    return list(User.objects.filter(is_active=True, profil__interim__code=STRUCTURE_DRH).select_related("profil", "profil__interim"))
+    """Le compte qui tient le rôle du DRH tant qu'il n'est pas nommé : celui dont la case « Intérimaire du DRH » est cochée. Rien n'est déduit."""
+    return list(User.objects.filter(is_active=True, profil__interim_drh=True).select_related("profil"))
 
 
 def _est_sd_personnel(user) -> bool:
-    """Sous-directeur du personnel (DAAF) : il dirige la sous-direction du personnel, par son compte ou son intérim."""
+    """Compte à qui le DAAF a délégué le rôle de la DRH (case « Délégué de la DRH » du compte) : aucun nom de structure n'y entre."""
     profil = _profil(user)
-    if profil is None or not user.is_active:
-        return False
-    fonction = (profil.fonction or "").lower()
-    if "sous" not in fonction or "directeur" not in fonction:
-        return False
-    return STRUCTURE_SD_PERSONNEL in {getattr(profil.structure, "code", ""), getattr(profil.interim, "code", "")}
+    return bool(profil is not None and user.is_active and profil.delegue_drh and profil.superieur_id in {compte.id for compte in _interimaires_drh()})
 
 
 def _sd_en_poste() -> list:
-    comptes = (
-        User.objects.filter(is_active=True, profil__fonction__icontains="directeur")
-        .filter(Q(profil__structure__code=STRUCTURE_SD_PERSONNEL) | Q(profil__interim__code=STRUCTURE_SD_PERSONNEL))
-        .select_related("profil", "profil__structure", "profil__interim")
-    )
-    return [compte for compte in comptes if _est_sd_personnel(compte)]
+    """Les sous-directeurs délégués, placés sous la supervision de l'intérimaire du DRH : sous un autre supérieur, la délégation ne vaut pas."""
+    interimaires = [compte.id for compte in _interimaires_drh()]
+    return list(User.objects.filter(is_active=True, profil__delegue_drh=True, profil__superieur_id__in=interimaires).select_related("profil", "profil__structure", "profil__interim"))
 
 
 class _Acteurs:

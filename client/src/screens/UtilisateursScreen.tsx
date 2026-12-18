@@ -33,6 +33,8 @@ const VIDE = {
   confirmation: "",
   actif: true,
   acces_personnel: "structure",
+  delegue_drh: false,
+  interim_drh: false,
   personnaliser: false,
   habilitations: [] as string[],
   precisions: {} as Record<string, string>,
@@ -59,17 +61,20 @@ function precisionsDuRole(roles: AnnuaireUtilisateurs["roles"], role: string): R
   return roles.find((item) => item.role === role)?.precisions ?? {};
 }
 
-type Poste = "agent" | "secretaire" | "gestionnaire" | "responsable";
+type Poste = "agent" | "secretaire" | "gestionnaire" | "courrier" | "responsable";
 
 /** Rôles sans responsabilité : ils relèvent du premier responsable de leur structure. */
 const ROLE_SECRETAIRE = "Secrétaire";
 /** Point focal RH d'une structure, qui exprime ses besoins en agents : une structure peut en avoir plusieurs. */
 const ROLE_GESTIONNAIRE_RH = "Gestionnaire RH";
+/** Service courrier : reçoit l'acte de congé signé, le date, le scanne et le remet à l'agent. */
+const ROLE_COURRIER = "Courrier";
 
 function posteDuCompte(role: string): Poste {
   if (role === "Agent") return "agent";
   if (role === ROLE_SECRETAIRE) return "secretaire";
   if (role === ROLE_GESTIONNAIRE_RH) return "gestionnaire";
+  if (role === ROLE_COURRIER) return "courrier";
   return "responsable";
 }
 
@@ -77,6 +82,7 @@ function roleDuPoste(poste: Poste, structure: AnnuaireUtilisateurs["structures"]
   if (poste === "agent") return "Agent";
   if (poste === "secretaire") return ROLE_SECRETAIRE;
   if (poste === "gestionnaire") return ROLE_GESTIONNAIRE_RH;
+  if (poste === "courrier") return ROLE_COURRIER;
   if (structure.niveau === "service") return "Chef de service";
   if (structure.niveau === "sous-direction") return "Sous directeur";
   if (structure.niveau === "direction-generale") return "Directeur général";
@@ -85,7 +91,7 @@ function roleDuPoste(poste: Poste, structure: AnnuaireUtilisateurs["structures"]
 }
 
 function responsableDe(comptes: CompteUtilisateur[], structure: string, sauf = ""): CompteUtilisateur | undefined {
-  return comptes.find((compte) => compte.actif && compte.structure === structure && compte.role !== "Agent" && compte.role !== ROLE_SECRETAIRE && compte.role !== ROLE_GESTIONNAIRE_RH && compte.matricule !== sauf);
+  return comptes.find((compte) => compte.actif && compte.structure === structure && compte.role !== "Agent" && compte.role !== ROLE_SECRETAIRE && compte.role !== ROLE_GESTIONNAIRE_RH && compte.role !== ROLE_COURRIER && compte.matricule !== sauf);
 }
 
 function referentDe(comptes: CompteUtilisateur[], structure: string, sauf = ""): CompteUtilisateur | undefined {
@@ -185,6 +191,8 @@ export function UtilisateursScreen() {
         confirmation: formulaire.confirmation,
         actif: formulaire.actif,
         acces_personnel: formulaire.acces_personnel,
+        delegue_drh: formulaire.delegue_drh,
+        interim_drh: formulaire.interim_drh,
         personnaliser: formulaire.personnaliser,
         habilitations: formulaire.habilitations,
         precisions: formulaire.precisions,
@@ -201,7 +209,9 @@ export function UtilisateursScreen() {
         return { ...actuel, utilisateurs: [...reste, compte] };
       });
       const creation = edition === null;
+      void client.invalidateQueries({ queryKey: ["utilisateurs"] });
       feedback.toast(creation ? "Compte créé" : "Compte mis à jour");
+      if (compte.delegations_retirees?.length) feedback.toast(`Délégation retirée à ${compte.delegations_retirees.join(", ")} : plus sous l'intérimaire du DRH.`);
       setFormulaire(null);
       setEdition(null);
       setMotDePasseVisible(false);
@@ -267,6 +277,8 @@ export function UtilisateursScreen() {
       confirmation: "",
       actif: compte.actif,
       acces_personnel: compte.acces_personnel,
+      delegue_drh: compte.delegue_drh,
+      interim_drh: compte.interim_drh,
       personnaliser: corrige ? false : compte.personnalisees,
       habilitations: corrige ? droitsDuRole(data?.roles ?? [], roleAttendu) : compte.habilitations,
       precisions: corrige ? {} : compte.precisions ?? {},
@@ -316,6 +328,11 @@ export function UtilisateursScreen() {
   return (
     <AppChrome>
       <div className={PAGE}>
+        {courant.drh_vacant ? (
+          <p role="status" className="rounded-lg bg-attention-container px-4 py-3 font-body-md text-body-md text-on-surface">
+            Aucun DRH n'est nommé et aucun intérimaire n'est désigné : le visa RH des congés et la signature de l'acte n'ont personne. Cochez « Tient l'intérim du DRH » sur le compte du directeur concerné.
+          </p>
+        ) : null}
         <section className={`${CARTE} p-6 motion-rise`} style={{ "--delay": "0ms" } as CSSProperties}>
           <p className="flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
             <span>Administration</span>
@@ -536,7 +553,7 @@ export function UtilisateursScreen() {
                 disabled={!structureChoisie}
                 value={structureChoisie ? poste : ""}
                 onChange={(event) => {
-                  if (structureChoisie) retenir(structureChoisie, event.target.value === "responsable" ? "responsable" : event.target.value === "secretaire" ? "secretaire" : event.target.value === "gestionnaire" ? "gestionnaire" : "agent");
+                  if (structureChoisie) retenir(structureChoisie, event.target.value === "responsable" ? "responsable" : event.target.value === "secretaire" ? "secretaire" : event.target.value === "gestionnaire" ? "gestionnaire" : event.target.value === "courrier" ? "courrier" : "agent");
                 }}
               >
                 <option value="" disabled>Choisir une structure…</option>
@@ -544,6 +561,7 @@ export function UtilisateursScreen() {
                 <option value="agent">Agent</option>
                 {data.roles.some((item) => item.role === ROLE_SECRETAIRE) ? <option value="secretaire">Secrétaire</option> : null}
                 {data.roles.some((item) => item.role === ROLE_GESTIONNAIRE_RH) ? <option value="gestionnaire">Gestionnaire RH (point focal)</option> : null}
+                {data.roles.some((item) => item.role === ROLE_COURRIER) ? <option value="courrier">Service courrier</option> : null}
               </Select>
               {structureChoisie ? (
                 <span className="block font-body-sm text-body-sm text-on-surface-variant">
@@ -623,6 +641,36 @@ export function UtilisateursScreen() {
                   : "Ce compte ne voit que les agents rattachés à sa structure (et aux structures qu'elle contient) et les personnes qu'il encadre."}
               </span>
             </div>
+            {/* Un seul compte tient chacun de ces deux rôles : tant qu'un autre l'a, la case n'est pas proposée ; il faut d'abord la décocher chez lui. */}
+            {formulaire.role === "Secrétaire" || courant.utilisateurs.some((compte) => compte.interim_drh && compte.matricule !== (edition ?? "")) ? null : (
+            <label className="sm:col-span-2 flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+              <input
+                type="checkbox"
+                className="mt-1 accent-primary"
+                checked={formulaire.interim_drh}
+                onChange={(event) => setFormulaire({ ...formulaire, interim_drh: event.target.checked })}
+              />
+              <span>
+                <span className="font-label-md text-label-md">Tient l'intérim du DRH</span>
+                <span className="block text-on-surface-variant">En l'absence de DRH nommé, ce compte tient le rôle du DRH : il signe l'acte de congé, et ses secrétaires reçoivent l'acte. À ne pas confondre avec le champ « Intérimaire » du compte, qui désigne qui le remplace quand lui-même est absent (congé, maladie…). Sans effet dès qu'un DRH est nommé.</span>
+              </span>
+            </label>
+            )}
+            {/* La délégation à un sous-directeur ne vaut que sous l'intérimaire du DRH : elle n'est proposée qu'à ceux qui relèvent de lui. */}
+            {formulaire.role === "Secrétaire" || !courant.utilisateurs.some((compte) => compte.interim_drh && compte.matricule === formulaire.superieur) || courant.utilisateurs.some((compte) => compte.delegue_drh && compte.matricule !== (edition ?? "")) ? null : (
+            <label className="sm:col-span-2 flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+              <input
+                type="checkbox"
+                className="mt-1 accent-primary"
+                checked={formulaire.delegue_drh}
+                onChange={(event) => setFormulaire({ ...formulaire, delegue_drh: event.target.checked })}
+              />
+              <span>
+                <span className="font-label-md text-label-md">Tient le rôle de la DRH par délégation</span>
+                <span className="block text-on-surface-variant">Sans DRH nommé, ce compte donne le visa RH des congés, par délégation de l'intérimaire du DRH, sous qui il est placé. Sans effet dès qu'un DRH est nommé.</span>
+              </span>
+            </label>
+            )}
             <fieldset className="sm:col-span-2 space-y-3">
               <legend className="font-label-md text-label-md text-on-surface">Habilitations</legend>
               <p className="font-body-sm text-body-sm text-on-surface-variant">

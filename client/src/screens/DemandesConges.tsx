@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import type { Dossier, SessionUser } from "../api/types";
 import { Icone } from "../ui/Icone";
 import { PlanificationConges } from "./carrieres/PlanificationConges";
-import { CircuitDemande, demandeClose, pluriel } from "./dossier-onglets/commun";
+import { CircuitDemande, HistoriqueDemandes, demandeClose, pluriel } from "./dossier-onglets/commun";
 import { FormulaireConge } from "./dossier-onglets/OngletConges";
 
 /** Onglet « Demande de congé » du profil : solde, dépôt d'une demande et suivi de son circuit. */
@@ -72,14 +72,7 @@ export function DemandesConges({ agent }: { agent: Dossier }) {
           : ouvertes.map((demande) => <CircuitDemande key={demande.reference} demande={demande} />)}
       </section>
 
-      {closes.length ? (
-        <section className="space-y-4" aria-labelledby="titre-demandes-closes">
-          <h2 id="titre-demandes-closes" className="flex items-center gap-2 rounded-lg bg-surface-container-high px-4 py-2.5 font-headline-sm text-headline-sm font-bold text-on-surface">
-            <Icone nom="task_alt" className="text-xl" />Demandes traitées ({closes.length})
-          </h2>
-          {closes.map((demande) => <CircuitDemande key={demande.reference} demande={demande} clos />)}
-        </section>
-      ) : null}
+      {closes.length ? <HistoriqueDemandes titre="Historique des demandes traitées" demandes={closes} /> : null}
 
       {formulaire ? <FormulaireConge agent={agent} onClose={() => setFormulaire(false)} /> : null}
     </div>

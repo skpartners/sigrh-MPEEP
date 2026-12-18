@@ -27,7 +27,7 @@ type Etat = "ok" | "refus" | "actuel" | "attente" | "modele";
 
 function etatDuVisa(visa: VisaFil): "ok" | "refus" | "attente" {
   if (visa.etat) return visa.etat;
-  if (/favorable|d[ée]pos|d[ée]livr|accord|sign[ée]|vis[ée]|notifi[ée]|termin|valid/i.test(visa.avis)) return "ok";
+  if (/favorable|d[ée]pos|d[ée]livr|accord|sign[ée]|vis[ée]|notifi[ée]|termin|valid|sans objet|^\s*fait\b/i.test(visa.avis)) return "ok";
   if (/refus|sans suite/i.test(visa.avis)) return "refus";
   return "attente";
 }
@@ -39,6 +39,20 @@ const COULEURS: Record<Etat, { noeud: string; texte: string; pastille: string }>
   actuel: { noeud: "bg-surface-container-lowest text-primary border-primary", texte: "text-on-surface", pastille: "bg-primary-fixed text-on-primary-fixed" },
   attente: { noeud: "bg-surface-container-lowest text-on-surface-variant border-outline-variant", texte: "text-on-surface-variant", pastille: "bg-surface-container text-on-surface-variant" },
 };
+
+const JOUR_MS = 86_400_000;
+/** En deçà, une étape n'est pas un goulot : un jour ou deux d'attente, c'est le cours normal d'un circuit. */
+const SEUIL_GOULOT = 3;
+
+function jours(depuis: string, jusqu: Date): number {
+  const [annee, mois, jour] = depuis.slice(0, 10).split("-").map(Number);
+  return Math.max(0, Math.round((jusqu.getTime() - new Date(annee, mois - 1, jour).getTime()) / JOUR_MS));
+}
+
+function libelleDelai(nombre: number, attente: boolean): string {
+  if (attente) return nombre === 0 ? "Reçu aujourd'hui" : `En attente depuis ${nombre} j`;
+  return nombre === 0 ? "Traité le jour même" : `Traité en ${nombre} j`;
+}
 
 function Coche() {
   return (
@@ -69,6 +83,25 @@ export function FilVisas({ visas, enCours, libelle, ordreActuel, modele = false,
   const valides = modele ? visas.length : etats.filter((etat) => etat === "ok").length;
   const refuse = etats.includes("refus");
   const part = visas.length ? Math.round((valides / visas.length) * 100) : 0;
+  // Temps passé chez chaque acteur : de la date de l'étape précédente à la sienne ; pour l'étape actuelle, depuis la dernière étape datée.
+  // Les dates n'ont pas d'heure : le délai se lit en jours. L'étape la plus lente, à partir de 3 jours, est signalée comme goulot d'étranglement.
+  const delais: (number | null)[] = visas.map(() => null);
+  const attente: boolean[] = visas.map(() => false);
+  if (!modele) {
+    let derniere: string | null = null;
+    const aujourdhui = new Date();
+    visas.forEach((visa, rang) => {
+      if (rang === rangActuel && derniere) {
+        delais[rang] = jours(derniere, aujourdhui);
+        attente[rang] = true;
+      } else if (visa.date && (etats[rang] === "ok" || etats[rang] === "refus") && derniere && rang > 0) {
+        delais[rang] = Math.max(0, jours(derniere, new Date(visa.date.slice(0, 10) + "T00:00:00")));
+      }
+      if (visa.date && etats[rang] !== "attente") derniere = visa.date;
+    });
+  }
+  const plusLent = Math.max(0, ...delais.map((delai) => delai ?? 0));
+  const goulot = plusLent >= SEUIL_GOULOT ? delais.indexOf(plusLent) : -1;
 
   return (
     <div className="space-y-3">
@@ -106,7 +139,11 @@ export function FilVisas({ visas, enCours, libelle, ordreActuel, modele = false,
                 <p className={`font-label-md text-label-md font-semibold leading-snug ${couleurs.texte}`}>{visa.instance}</p>
                 {modele ? null : <span className={`inline-block rounded-full px-2.5 py-0.5 font-label-sm text-label-sm font-bold ${couleurs.pastille}`}>{etat === "actuel" ? libelleActuel : visa.avis}</span>}
                 {visa.titulaire ? <p className="font-body-sm text-body-sm text-on-surface-variant">{visa.titulaire}{visa.date ? ` · ${dateCourte(visa.date)}` : ""}</p> : null}
-                {visa.fonction && !modele ? <p className="font-label-sm text-label-sm text-on-surface-variant">{visa.fonction}</p> : null}
+                {delais[rang] !== null ? (
+                  <p className={`inline-flex items-center gap-1 font-label-sm text-label-sm ${rang === goulot ? "font-bold text-error" : "text-on-surface-variant"}`}>
+                    {libelleDelai(delais[rang] as number, attente[rang])}
+                  </p>
+                ) : null}
                 {visa.detail ? <div className="font-body-sm text-body-sm text-on-surface-variant">{visa.detail}</div> : null}
                 {visa.commentaire ? <p className="font-body-sm text-body-sm italic text-on-surface-variant">« {visa.commentaire} »</p> : null}
                 {visa.signature_url ? (

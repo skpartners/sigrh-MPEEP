@@ -35,6 +35,10 @@ class Profil(models.Model):
     habilitations = models.JSONField(null=True, blank=True)
     # Exceptions par fonction, seulement si les habilitations sont personnalisées.
     precisions = models.JSONField(null=True, blank=True)
+    # Sans DRH nommé, le DAAF désigne les comptes qui tiennent le rôle de la DRH par délégation : ils donnent le visa RH des congés.
+    delegue_drh = models.BooleanField(default=False)
+    # Sans DRH nommé : le directeur qui tient son rôle (signe l'acte de congé). La délégation à un sous-directeur ne vaut que sous lui.
+    interim_drh = models.BooleanField(default=False)
     # Posé quand le mot de passe est celui d'origine, trop faible, ou choisi par un administrateur.
     mot_de_passe_a_changer = models.BooleanField(default=False)
     signature = models.FileField(upload_to="signatures/%Y/%m", blank=True)
@@ -270,6 +274,10 @@ class Demande(models.Model):
     signe_par = models.CharField(max_length=120, blank=True)
     # Congé annuel : exercice dont relèvent les jours accordés (le plus ancien exercice qui comptait encore des jours).
     exercice = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Congé annuel : demandé hors du calendrier arrêté (cas de force majeure, motif obligatoire, validé par le N+1) ou rattaché à son plan.
+    hors_planification = models.BooleanField(default=False)
+    motif_hors_planification = models.CharField(max_length=240, blank=True)
+    plan = models.ForeignKey("PlanConge", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
         indexes = [models.Index(fields=["depose_le"], name="demande_depot"), models.Index(fields=["categorie"], name="demande_categorie")]
@@ -289,6 +297,8 @@ class VisaDemande(models.Model):
     date = models.DateField(null=True, blank=True)
     reference = models.CharField(max_length=80, blank=True)
     signature = models.FileField(upload_to="visas/%Y/%m", blank=True)
+    # Étape « reçu par la secrétaire du signataire » : la secrétaire chez qui l'acte a été déposé, choisie par celle qui l'a déposé.
+    destinataire = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
         ordering = ["ordre"]

@@ -104,15 +104,14 @@ def roles_pour(instance: str) -> set[str]:
 
 
 def comptes_visa_rh() -> list[User]:
-    """Qui vise à l'étape RH d'un congé : l'équipe RH et, tant que le DRH n'est pas nommé, le sous-directeur du personnel."""
-    from .planification import _Acteurs, _est_rh
-    from .roles import ROLES_SIMPLES
+    """Qui tient le rôle de la DRH, donc donne le visa de l'étape 3 d'un congé : le DRH quand il est nommé ; sinon le sous-directeur à qui
+    le DAAF a délégué ce rôle ; et sans délégation, le DAAF lui-même, qui l'a gardé. L'équipe RH ne vise pas : elle prépare l'acte."""
+    from .planification import _Acteurs
 
     acteurs = _Acteurs()
-    candidats = User.objects.filter(is_active=True).exclude(profil__role__in=ROLES_SIMPLES).select_related("profil", "profil__structure")
-    comptes = {compte.id: compte for compte in candidats if _est_rh(compte)}
-    comptes.update({compte.id: compte for compte in acteurs.sd_comptes})
-    return list(comptes.values())
+    if acteurs.drh_nomme:
+        return list(acteurs.finaux_comptes)
+    return list(acteurs.sd_comptes) or list(acteurs.finaux_comptes)
 
 
 def superieur_de(agent: Agent) -> User | None:

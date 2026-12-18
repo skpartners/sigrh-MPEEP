@@ -1,5 +1,8 @@
 import { FilVisas } from "../../ui/FilVisas";
 import { useState, type ReactNode } from "react";
+import { ApercuAvantImpression } from "../../ui/ApercuAvantImpression";
+import { HistoriqueCircuits, type LigneHistorique } from "../../ui/HistoriqueCircuits";
+import { BOUTON_SECONDAIRE } from "../../ui/Modale";
 import { ApiError, telecharger } from "../../api/client";
 import type { Dossier } from "../../api/types";
 import { useFeedback } from "../../ui/Feedback";
@@ -62,6 +65,10 @@ export function etapeCourante(demande: Demande): number {
 
 export function demandeClose(demande: Demande): boolean {
   const etape = normaliser(demande.etape);
+  // Un congé est « clôturé » dès la signature de l'acte (les jours sont décomptés), mais son circuit continue
+  // jusqu'à la remise à l'agent : tant qu'une étape de l'acte attend, il reste en cours.
+  const refuse = etape.includes("refus") || demande.visas.some((visa) => /refus|sans suite/i.test(visa.avis));
+  if (demande.categorie === "conge" && !refuse && demande.visas.some((visa) => /attente/i.test(visa.avis))) return false;
   return etape.includes("etape 5") || etape.includes("notifie") || etape.includes("clotur");
 }
 
@@ -75,7 +82,6 @@ export function absenceEnCours(absence: Absence): boolean {
 
 /** Une demande et ses visas, étape par étape. */
 export function CircuitDemande({ demande, clos = false, suite }: { demande: Demande; clos?: boolean; suite?: ReactNode }) {
-  const courant = clos ? 6 : etapeCourante(demande);
   return (
     <div className="bg-surface-container-lowest rounded-xl p-6 shadow-sm space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -99,10 +105,10 @@ export function CircuitDemande({ demande, clos = false, suite }: { demande: Dema
       <FilVisas
         visas={demande.visas.map((visa) => ({
           ...visa,
-          etat: /refus|sans suite/i.test(visa.avis) ? "refus" : visa.ordre < courant ? "ok" : "attente",
+          // L'état de chaque étape se lit sur son avis, pas sur le libellé de la demande : un congé compte 11 étapes, dont les 8 de l'acte.
+          etat: /refus|sans suite/i.test(visa.avis) ? "refus" : clos ? "ok" : undefined,
         }))}
         enCours={!clos}
-        ordreActuel={clos ? null : courant}
         libelleActuel="En cours"
         libelle={`Circuit de la demande ${demande.reference}`}
       />
@@ -112,10 +118,65 @@ export function CircuitDemande({ demande, clos = false, suite }: { demande: Dema
   );
 }
 
+/** Les demandes dont le circuit est terminé : un tableau, avec le parcours, le circuit et l'aperçu du document signé. */
+export function HistoriqueDemandes({ titre, demandes }: { titre: string; demandes: Demande[] }) {
+  const [document, setDocument] = useState<Demande | null>(null);
+  const lignes: LigneHistorique[] = demandes.map((demande) => {
+    const refuse = /refus/i.test(demande.etape) || demande.visas.some((visa) => /refus|sans suite/i.test(visa.avis));
+    const datees = demande.visas.filter((visa) => visa.date);
+    return {
+      cle: demande.reference,
+      reference: demande.reference,
+      nature: demande.nature,
+      issue: refuse ? "Refusée" : demande.categorie === "conge" ? "Accordée et remise" : "Traitée",
+      refuse,
+      le: datees[datees.length - 1]?.date ?? undefined,
+      parcours: demande.visas.map((visa) => ({
+        libelle: visa.instance,
+        fait: !/attente/i.test(visa.avis),
+        refus: /refus|sans suite/i.test(visa.avis),
+        par: visa.titulaire,
+        le: visa.date ?? undefined,
+        detail: visa.commentaire || undefined,
+      })),
+      circuit: demande.visas,
+      actions: demande.document_signe ? (
+        <button type="button" className={BOUTON_SECONDAIRE} onClick={() => setDocument(demande)}>
+          <Icone nom="print" className="text-lg" />Document signé
+        </button>
+      ) : undefined,
+    };
+  });
+  return (
+    <>
+      <HistoriqueCircuits titre={titre} lignes={lignes} />
+      {document ? (
+        <ApercuAvantImpression
+          titre="Document signé"
+          sousTitre={`${document.nature} · ${document.reference}`}
+          chemin={`/api/v1/secretariat/${encodeURIComponent(document.reference)}/signe/`}
+          nom={`${document.reference}-signe.pdf`}
+          onClose={() => setDocument(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** Document final d'un congé ou d'un acte : en cours de signature, puis disponible une fois versé par le secrétariat. */
 export function DocumentSigne({ demande }: { demande: Demande }) {
   const [erreur, setErreur] = useState("");
   if (demande.categorie !== "conge" && demande.categorie !== "acte") return null;
+  // Un congé : l'acte est signé puis suit son parcours (courrier, scan). Il n'est à retirer qu'une fois remis à l'agent.
+  const remis = demande.categorie === "conge" ? demande.visas.find((visa) => /remis à l'agent/i.test(visa.instance)) : undefined;
+  if (demande.categorie === "conge" && remis && /attente/i.test(remis.avis) && demande.etape.startsWith("Clôturée : congé accordé")) {
+    return (
+      <p role="status" className="flex items-start gap-2 rounded-lg bg-surface-container-low p-3 font-body-sm text-body-sm text-on-surface-variant">
+        <Icone nom="draw" className="text-lg text-primary" />
+        Votre congé est accordé. L'acte est en cours de traitement ; le service courrier vous le remettra, vous serez prévenu.
+      </p>
+    );
+  }
   if (!demande.document_signe) {
     const enSignature = demande.categorie === "acte" ? demande.etape.startsWith("Validée") : demande.etape.startsWith("Clôturée : congé accordé");
     if (!enSignature) return null;
@@ -139,7 +200,7 @@ export function DocumentSigne({ demande }: { demande: Demande }) {
       <p className="flex items-start gap-2 font-body-md text-body-md text-on-surface">
         <Icone nom="task_alt" className="text-xl text-primary" />
         <span>
-          <strong>Votre document signé est disponible.</strong> Merci de passer prendre l'original auprès du secrétariat.
+          <strong>Votre document signé est disponible.</strong> Merci de passer prendre l'original auprès du {demande.categorie === "conge" ? "service courrier" : "secrétariat"}.
           {demande.signe_le ? ` Versé le ${dateFr(demande.signe_le)}.` : ""}
         </span>
       </p>

@@ -35,7 +35,7 @@ def _droits(**annees: tuple[int, int]) -> None:
 
 
 def _demande(api, auth, **corps):
-    return api.post(f"/api/v1/agents/{MATRICULE}/conges/demande/", {"type": "conge-annuel", **corps}, format="json", **auth)
+    return api.post(f"/api/v1/agents/{MATRICULE}/conges/demande/", {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", **corps}, format="json", **auth)
 
 
 def test_reliquat_se_prend_en_annee_courante_et_la_demande_garde_son_exercice(api):

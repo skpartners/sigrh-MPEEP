@@ -39,7 +39,7 @@ export function ValidationsScreen() {
           </div>
         </section>
         {/* Calendriers annuels de congés de l'équipe : le N+1 voit les chevauchements et valide l'année ici. */}
-        <PlanificationConges />
+        <PlanificationConges equipe />
         {catalogue.isPending ? (
           <Chargement libelle="Chargement des demandes…" />
         ) : catalogue.isError ? (

@@ -12,6 +12,8 @@ from .models import Agent, Demande, PlanConge
 from .present import agent_brief
 
 LIMITE = 300
+# En deçà de ce nombre de jours, une étape n'est pas un goulot d'étranglement.
+SEUIL_GOULOT = 3
 ETAPES_PLAN = [
     (PlanConge.Palier.AGENT, "Choix de l'agent"),
     (PlanConge.Palier.HIERARCHIE, "Avis du supérieur"),
@@ -124,3 +126,64 @@ def suivi(visibles: set[str] | None) -> list[dict]:
     agents = {agent.matricule: agent for agent in Agent.objects.filter(matricule__in={plan.agent.username for plan in plans})}
     lignes += [_ligne_plan(plan, agents) for plan in plans if plan.agent.username in agents]
     return sorted(lignes, key=lambda ligne: ligne["depose_le"], reverse=True)
+
+
+def _jours(debut, fin) -> int:
+    return max(0, (fin - debut).days)
+
+
+def delais(visibles: set[str] | None) -> dict:
+    """Temps passé à chaque étape du circuit des congés, pour repérer où les demandes s'accumulent (le goulot).
+
+    Une étape traitée compte les jours écoulés depuis la précédente (les dates n'ont pas d'heure) ; une étape en attente, les jours
+    écoulés depuis la dernière étape datée. Les demandes refusées ne comptent plus d'attente : elles sont closes.
+    """
+    from django.utils import timezone
+
+    aujourd_hui = timezone.localdate()
+    demandes = Demande.objects.filter(categorie="conge").prefetch_related("visas").order_by("-depose_le", "-id")
+    if visibles is not None:
+        demandes = demandes.filter(agent__matricule__in=visibles)
+    etapes: dict[str, dict] = {}
+
+    def fiche(visa) -> dict:
+        return etapes.setdefault(visa.instance, {"etape": visa.instance, "ordre": visa.ordre, "acteur": visa.fonction, "traitees": [], "attentes": []})
+
+    for demande in demandes[:1000]:
+        visas = list(demande.visas.all())
+        refusee = any(visa.avis in ("Refusée", "Sans suite") for visa in visas)
+        derniere = None
+        for rang, visa in enumerate(visas):
+            if visa.avis in ("Sans suite", "Sans objet"):
+                continue
+            if visa.avis == "En attente":
+                if derniere is not None and not refusee:
+                    fiche(visa)["attentes"].append(_jours(derniere, aujourd_hui))
+                break
+            if visa.date is None:
+                continue
+            if rang > 0 and derniere is not None:
+                fiche(visa)["traitees"].append(_jours(derniere, visa.date))
+            derniere = visa.date
+
+    lignes = []
+    for fiche_etape in sorted(etapes.values(), key=lambda item: item["ordre"]):
+        traitees, attentes = fiche_etape["traitees"], fiche_etape["attentes"]
+        toutes = traitees + attentes
+        lignes.append(
+            {
+                "etape": fiche_etape["etape"],
+                "acteur": fiche_etape["acteur"],
+                "traitees": len(traitees),
+                "moyen": round(sum(traitees) / len(traitees), 1) if traitees else None,
+                "maximum": max(traitees) if traitees else None,
+                "en_attente": len(attentes),
+                "attente_max": max(attentes) if attentes else None,
+                "_charge": sum(toutes) / len(toutes) if toutes else 0,
+            }
+        )
+    pire = max(lignes, key=lambda ligne: ligne["_charge"], default=None)
+    goulot = pire["etape"] if pire and pire["_charge"] >= SEUIL_GOULOT else ""
+    for ligne in lignes:
+        ligne.pop("_charge")
+    return {"etapes": lignes, "goulot": goulot}

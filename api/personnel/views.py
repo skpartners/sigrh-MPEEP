@@ -94,7 +94,7 @@ SNAPSHOT_PAR_DEFAUT = {
             {
                 "code": "SD-01", "titre": "Sous-direction de la gestion des carrières",
                 "texte": "Cycle statutaire de l'agent, de l'affectation à la liquidation des droits à pension.",
-                "points": ["Référentiel matriculaire unique", "Avancements d'échelon et reclassements", "Départs à la retraite (GPEEC)", "Mutations"],
+                "points": ["Référentiel matriculaire unique", "Avancements d'échelon et reclassements", "Départs à la retraite (GPEC)", "Mutations"],
                 "lien": "/app/carrieres",
             },
             {
@@ -298,6 +298,7 @@ def etat_connexion(_request):
 @permission_classes([AllowAny])
 def login(request):
     from .connexion_admin import assurer_administrateur
+    from .import_effectif import MOT_DE_PASSE_INITIAL
 
     assurer_administrateur()
     matricule = str(request.data.get("matricule") or "").strip()
@@ -314,8 +315,8 @@ def login(request):
             status=401,
         )
     EchecConnexion.objects.filter(matricule=user.username.lower()).delete()
-    # Mot de passe d'origine ou trop faible : il devra être changé avant tout autre geste.
-    if not user.profil.mot_de_passe_a_changer and mots_de_passe.refus(password, user):
+    # Seul le mot de passe d'origine (matricule@2026) impose le changement. Un mot de passe choisi par l'agent n'est pas remis en cause.
+    if not user.profil.mot_de_passe_a_changer and password == MOT_DE_PASSE_INITIAL.format(matricule=user.username):
         user.profil.mot_de_passe_a_changer = True
         user.profil.save(update_fields=["mot_de_passe_a_changer"])
     for ancien in Token.objects.filter(user=user):

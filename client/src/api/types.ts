@@ -744,11 +744,15 @@ export type CompteUtilisateur = {
   moi: boolean;
   personnalisees: boolean;
   acces_personnel: "tous" | "structure";
+  delegue_drh: boolean;
+  interim_drh: boolean;
+  delegations_retirees?: string[];
   habilitations: string[];
   precisions: Record<string, string>;
 };
 
 export type AnnuaireUtilisateurs = {
+  drh_vacant?: boolean;
   utilisateurs: CompteUtilisateur[];
   modules: { libelle: string; fonctions: { id: number; libelle: string }[] }[];
   mes_droits: string[];

@@ -85,8 +85,25 @@ def structure_signataire() -> str:
     return STRUCTURE_DRH if _drh_nomme() else STRUCTURE_DAAF
 
 
+def _signataires() -> list[User]:
+    """Le DRH nommé, sinon l'intérimaire du DRH désigné sur son compte. Rien n'est déduit : sans l'un ni l'autre, personne ne signe."""
+    from .planification import _interimaires_drh, _titulaires_drh
+
+    return _titulaires_drh() or _interimaires_drh()
+
+
+def _secretaire_de(profil, comptes: list[User]) -> bool:
+    """Une secrétaire sert ceux dont elle relève : son supérieur est l'un d'eux, ou elle est dans leur structure."""
+    structures = {compte.profil.structure_id for compte in comptes if compte.profil.structure_id}
+    return profil.superieur_id in {compte.id for compte in comptes} or (profil.structure_id is not None and profil.structure_id in structures)
+
+
 def acteurs_de(user) -> set[str]:
-    """Les rôles que tient le compte dans le parcours de l'acte, selon la structure à laquelle il est rattaché."""
+    """Les rôles que tient le compte dans le parcours de l'acte. Les secrétaires de celui qui tient le rôle de la DRH (le DRH,
+    le sous-directeur délégué, ou le DAAF qui l'a gardé) tiennent le secrétariat RH ; celles du signataire (DRH, ou DAAF) tiennent le
+    secrétariat du signataire : le DAAF qui garde le rôle a donc des secrétaires qui jouent les deux. Aucun nom de structure n'y entre."""
+    from .demande_acte import comptes_visa_rh
+
     profil = _profil(user)
     if profil is None:
         return set()
@@ -94,25 +111,29 @@ def acteurs_de(user) -> set[str]:
         return {RH, SIGNATAIRE, COURRIER}
     if profil.role == ROLE_COURRIER:
         return {COURRIER}
-    if profil.role != ROLE_SECRETAIRE or not profil.structure_id:
+    if profil.role != ROLE_SECRETAIRE:
         return set()
-    code = profil.structure.code
     trouves = set()
-    if code == STRUCTURE_RH:
+    if _secretaire_de(profil, comptes_visa_rh()):
         trouves.add(RH)
-    if code == structure_signataire():
+    if _secretaire_de(profil, _signataires()):
         trouves.add(SIGNATAIRE)
+    # Comptes créés avant la délégation : la structure de rattachement suffisait.
+    if profil.structure_id:
+        code = profil.structure.code
+        if code == STRUCTURE_RH:
+            trouves.add(RH)
+        if code == structure_signataire():
+            trouves.add(SIGNATAIRE)
     return trouves
 
 
 def comptes_de(acteur: str) -> list[User]:
     """Les comptes qui tiennent ce rôle (hors administrateur, qui peut tout faire sans être prévenu)."""
     if acteur == COURRIER:
-        filtre = {"profil__role": ROLE_COURRIER}
-    else:
-        structure = STRUCTURE_RH if acteur == RH else structure_signataire()
-        filtre = {"profil__role": ROLE_SECRETAIRE, "profil__structure__code": structure}
-    return list(User.objects.filter(is_active=True, **filtre).select_related("profil"))
+        return list(User.objects.filter(is_active=True, profil__role=ROLE_COURRIER).select_related("profil"))
+    secretaires = User.objects.filter(is_active=True, profil__role=ROLE_SECRETAIRE).select_related("profil", "profil__structure")
+    return [compte for compte in secretaires if acteur in acteurs_de(compte)]
 
 
 def lignes(demande: Demande) -> list[VisaDemande]:
@@ -184,10 +205,20 @@ def demarrer(demande: Demande) -> None:
 
 
 def peut_agir(user, visa: VisaDemande) -> bool:
-    return LIBELLES[visa.instance][1] in acteurs_de(user)
+    if LIBELLES[visa.instance][1] not in acteurs_de(user):
+        return False
+    # La réception revient à la secrétaire chez qui l'acte a été déposé, quand celle qui l'a déposé l'a désignée.
+    if LIBELLES[visa.instance][0] == "recu" and visa.destinataire_id and not _administrateur(user):
+        return visa.destinataire_id == user.id
+    return True
 
 
-def avancer(demande: Demande, user, fichier=None) -> str | None:
+def destinataires() -> list[dict]:
+    """Les secrétaires du signataire, parmi lesquelles celle qui dépose l'acte choisit."""
+    return [{"matricule": compte.username, "nom": compte.get_full_name() or compte.username} for compte in comptes_de(SIGNATAIRE)]
+
+
+def avancer(demande: Demande, user, fichier=None, destinataire: str = "") -> str | None:
     """Confirme l'étape en cours. Retourne un message d'erreur, ou None."""
     from .demande_acte import CLOTURE_CONGE, _accorder_conge
 
@@ -197,6 +228,13 @@ def avancer(demande: Demande, user, fichier=None) -> str | None:
     code, acteur = LIBELLES[visa.instance]
     if acteur not in acteurs_de(user):
         return f"Cette étape revient au {LIBELLE_ACTEUR[acteur].lower()}."
+    choisie = None
+    if code == "depose":
+        choisie = next((compte for compte in comptes_de(SIGNATAIRE) if compte.username == destinataire), None)
+        if choisie is None:
+            return "Choisissez la secrétaire chez qui vous avez déposé l'acte."
+    if code == "recu" and visa.destinataire_id and not _administrateur(user) and visa.destinataire_id != user.id:
+        return f"Cette étape revient à {visa.destinataire.get_full_name() or visa.destinataire.username}, chez qui l'acte a été déposé."
     if code == "archive":
         if fichier is None:
             return "Joignez l'acte signé, daté et scanné."
@@ -210,6 +248,8 @@ def avancer(demande: Demande, user, fichier=None) -> str | None:
     with transaction.atomic():
         visa.avis, visa.titulaire, visa.fonction, visa.date = "Fait", nom, fonction, aujourd_hui
         visa.save(update_fields=["avis", "titulaire", "fonction", "date"])
+        if code == "depose":
+            VisaDemande.objects.filter(demande=demande, instance=ETAPES_PAR_CODE["recu"]).update(destinataire=choisie)
         if code == "signe":
             # Le congé est décompté quand la secrétaire du signataire confirme la signature, pas avant.
             _accorder_conge(demande, aujourd_hui)
@@ -226,15 +266,49 @@ def avancer(demande: Demande, user, fichier=None) -> str | None:
         if code == "remis":
             demande.echeance = "Terminée"
             demande.save(update_fields=["echeance"])
-    _suites(demande, code, suivante)
+    _suites(demande, code, suivante, choisie)
     return None
 
 
-def _suites(demande: Demande, code: str, suivante: VisaDemande | None) -> None:
+# Une étape confirmée par erreur se reprend tant que la suivante n'est pas faite, et avant la signature (qui décompte le congé).
+REPRISES = ("redige", "depose", "recu")
+
+
+def _derniere_faite(demande: Demande) -> VisaDemande | None:
+    return next((visa for visa in reversed(lignes(demande)) if visa.avis == "Fait"), None)
+
+
+def peut_reprendre(demande: Demande, user) -> bool:
+    visa = _derniere_faite(demande)
+    if visa is None or demande.etape.startswith("Clôturée"):
+        return False
+    code, acteur = LIBELLES[visa.instance]
+    return code in REPRISES and acteur in acteurs_de(user)
+
+
+def reprendre(demande: Demande, user) -> str | None:
+    """Rouvre la dernière étape confirmée, par celui à qui elle revient. Retourne un message d'erreur, ou None."""
+    visa = _derniere_faite(demande)
+    if visa is None or not peut_reprendre(demande, user):
+        return "Aucune étape ne peut être reprise : la suivante est déjà faite, ou elle ne vous revient pas."
+    code, acteur = LIBELLES[visa.instance]
+    with transaction.atomic():
+        visa.avis, visa.titulaire, visa.fonction, visa.date = "En attente", "", LIBELLE_ACTEUR[acteur], None
+        visa.save(update_fields=["avis", "titulaire", "fonction", "date"])
+        if code == "depose":
+            VisaDemande.objects.filter(demande=demande, instance=ETAPES_PAR_CODE["recu"]).update(destinataire=None)
+        demande.refresh_from_db()
+        _situer(demande, visa)
+    return None
+
+
+def _suites(demande: Demande, code: str, suivante: VisaDemande | None, choisie: User | None = None) -> None:
     """Prévient celui qui reçoit l'acte, et l'agent aux moments qui le concernent."""
     if suivante is not None:
         acteur = LIBELLES[suivante.instance][1]
-        if acteur != LIBELLES[ETAPES_PAR_CODE[code]][1]:
+        if code == "depose" and choisie is not None:
+            _notifier(choisie, "Acte de congé déposé chez vous", f"{demande.agent.nom_complet} · {demande.nature}.")
+        elif acteur != LIBELLES[ETAPES_PAR_CODE[code]][1]:
             _prevenir_acteur(demande, acteur, "Acte de congé à recevoir" if code in {"depose", "transmis"} else "Acte de congé à traiter")
     compte = User.objects.filter(username=demande.agent.matricule, is_active=True).first()
     if compte is None:
@@ -251,7 +325,15 @@ def _suites(demande: Demande, code: str, suivante: VisaDemande | None) -> None:
 ETAPES_PAR_CODE = {code: libelle for code, libelle, _acteur in ETAPES}
 
 
+def _acteur_affiche(visa: VisaDemande) -> str:
+    if LIBELLES[visa.instance][0] == "recu" and visa.destinataire_id:
+        return visa.destinataire.get_full_name() or visa.destinataire.username
+    return LIBELLE_ACTEUR[LIBELLES[visa.instance][1]]
+
+
 def _ligne(demande: Demande, user) -> dict:
+    from .present import _chaine_demande
+
     suivante = prochaine(demande)
     visas = lignes(demande)
     return {
@@ -265,7 +347,7 @@ def _ligne(demande: Demande, user) -> dict:
             {
                 "code": LIBELLES[visa.instance][0],
                 "libelle": visa.instance,
-                "acteur": LIBELLE_ACTEUR[LIBELLES[visa.instance][1]],
+                "acteur": _acteur_affiche(visa),
                 "fait": visa.avis == "Fait",
                 "par": visa.titulaire,
                 "le": visa.date.isoformat() if visa.date else "",
@@ -273,13 +355,16 @@ def _ligne(demande: Demande, user) -> dict:
             for visa in visas
         ],
         "prochaine": (
-            {"code": LIBELLES[suivante.instance][0], "libelle": suivante.instance, "action": ACTIONS[LIBELLES[suivante.instance][0]], "acteur": LIBELLE_ACTEUR[LIBELLES[suivante.instance][1]]}
+            {"code": LIBELLES[suivante.instance][0], "libelle": suivante.instance, "action": ACTIONS[LIBELLES[suivante.instance][0]], "acteur": _acteur_affiche(suivante)}
             if suivante else None
         ),
         "a_moi": bool(suivante and peut_agir(user, suivante)),
+        "peut_reprendre": peut_reprendre(demande, user),
+        "destinataires": destinataires() if suivante and LIBELLES[suivante.instance][0] == "depose" else [],
         "avec_scan": bool(suivante and LIBELLES[suivante.instance][0] == "archive"),
         "document": bool(demande.document_signe),
         "termine": suivante is None and bool(visas) and all(visa.avis == "Fait" for visa in visas),
+        "circuit": _chaine_demande(demande),
     }
 
 
@@ -315,9 +400,22 @@ def etape(request, reference: str):
     demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie="conge")
     if not acteurs_de(request.user):
         return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
-    erreur = avancer(demande, request.user, request.FILES.get("fichier"))
+    erreur = avancer(demande, request.user, request.FILES.get("fichier"), str(request.data.get("destinataire", "")).strip())
     if erreur:
         return Response({"detail": erreur}, status=403 if erreur.startswith("Cette étape revient") else 409 if "n'attend plus" in erreur else 400)
+    demande = Demande.objects.select_related("agent").prefetch_related("visas").get(pk=demande.pk)
+    return Response(_ligne(demande, request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def reprise(request, reference: str):
+    demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie="conge")
+    if not acteurs_de(request.user):
+        return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
+    erreur = reprendre(demande, request.user)
+    if erreur:
+        return Response({"detail": erreur}, status=409)
     demande = Demande.objects.select_related("agent").prefetch_related("visas").get(pk=demande.pk)
     return Response(_ligne(demande, request.user))
 

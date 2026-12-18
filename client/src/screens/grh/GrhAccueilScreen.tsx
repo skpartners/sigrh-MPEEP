@@ -15,7 +15,7 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
     icone: "assignment",
     resume: "Parcours fonction Publique, discipline, congés et absences, fins de carrière, puis le bilan de la gestion de carrière.",
   },
-  "III. Action sociale": {
+  "III. Gestion de l'Action Sociale": {
     icone: "volunteer_activism",
     resume: "",
   },
@@ -23,7 +23,7 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
     icone: "workspace_premium",
     resume: "Distinctions : ordre du mérite et prix d'excellence.",
   },
-  "I. GPEEC": {
+  "I. GPEC": {
     icone: "groups",
     resume: "Plan de formation, besoins exprimés, Conférence interne, catalogue, dotation et bilans.",
   },
@@ -41,11 +41,11 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
   },
 };
 
-/** « II. Action sociale » n'a pas encore de contenu : sa carte est montrée, grisée, pour garder sa place dans la numérotation. */
+/** « III. Gestion de l'Action Sociale » n'a pas encore de contenu : sa carte est montrée, grisée, pour garder sa place dans la numérotation. */
 const ACTION_SOCIALE: LienNav = {
   to: "/app/grh",
   icone: "volunteer_activism",
-  libelle: "III. Action sociale",
+  libelle: "III. Gestion de l'Action Sociale",
   resume: "",
   acces: { module: "Carrières & Actes", fonction: "Accueil" },
   enfants: [],

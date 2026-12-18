@@ -521,6 +521,7 @@ def conges(request):
             "presence": {"taux": radar["taux_du_jour"], "seuil": seuil},
             "quorum": etat_quorum(),
             "suivi": suivi_conges.suivi(visibles),
+            "delais": suivi_conges.delais(visibles),
             "trimestres": radar["trimestres"],
             "mensuel": radar["mensuel"],
             "quorums": quorums[0],
