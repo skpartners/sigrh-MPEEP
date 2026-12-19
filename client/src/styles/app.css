@@ -1485,42 +1485,32 @@ a[class*="rounded"]:not(.lien-etendu):active {
   }
 }
 
-/* Tablette : une rangée d'onglets ou de filtres trop large défile au lieu de se casser en deux lignes. */
-@media (min-width: 40em) and (max-width: 63.49em) {
-  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid)::-webkit-scrollbar {
-    display: none;
-  }
-  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) > * {
-    flex-shrink: 0;
-    white-space: nowrap;
+/* Écrans tactiles : les champs de saisie font 16 px au moins. En dessous, Safari (iPhone, iPad) zoome la page dès qu'on touche un champ et
+   décale toute la mise en page. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
   }
 }
 
-/* Téléphone : filtres et onglets de page sur une seule rangée qui défile, au lieu de plusieurs lignes inégales. */
-@media (max-width: 39.99em) {
-  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    scroll-snap-type: x proximity;
-    /* Fondu à droite : la rangée se prolonge, on le voit. */
-    mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
-  }
-  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid)::-webkit-scrollbar {
-    display: none;
-  }
-  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) > * {
-    flex-shrink: 0;
-    white-space: nowrap;
-    scroll-snap-align: start;
-  }
+/* Onglets et filtres sur téléphone et tablette : une seule ligne ; ceux qui ne tiennent pas passent derrière le bouton « … »
+   (OngletsDebordants.tsx), qui occupe la place réservée à droite. */
+[data-debordement] {
+  flex-wrap: nowrap !important;
+  overflow: hidden;
+  position: relative;
+}
+[data-debordement] > [role="tab"] {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+[data-debordement] > [data-onglet-cache] {
+  display: none !important;
+}
+[data-debordement][data-debordant] {
+  padding-inline-end: 3rem !important;
 }
 /*
  * Le contenu de l'application défile entre la barre du haut et le pied de page, qui restent en place : le curseur de

@@ -8,6 +8,7 @@ import { TOKEN_KEY } from "./api/adresse";
 import { MessagerieProvider } from "./screens/Messagerie";import { CouleursApplication } from "./ui/Couleurs";
 import { FeedbackProvider } from "./ui/Feedback";
 import { EtiquettesTableaux } from "./ui/EtiquettesTableaux";
+import { OngletsDebordants } from "./ui/OngletsDebordants";
 import { PageMotion, TopProgress } from "./ui/Motion";
 import { NouvelleVersion } from "./ui/NouvelleVersion";
 import { TempsReelProvider } from "./ui/TempsReel";
@@ -73,6 +74,7 @@ export function App() {
       <BrowserRouter basename="/sigrh" useTransitions={false}>
         <FeedbackProvider>
           <EtiquettesTableaux />
+          <OngletsDebordants />
           <TopProgress />
           <NouvelleVersion />
           <SessionApplicative>

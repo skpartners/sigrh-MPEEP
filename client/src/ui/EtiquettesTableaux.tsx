@@ -51,12 +51,12 @@ function ouvrirAuClavier(event: KeyboardEvent) {
 /**
  * Téléphone : les boutons d'action « icône + libellé » ne gardent que l'icône (le libellé passe en nom accessible et en infobulle).
  * Seuls sont retenus les boutons faits d'une icône et d'un texte court, hors fenêtres, menus et onglets, où le libellé reste affiché
- * (les validations de fenêtre aussi). `data-garder-libelle` laisse le libellé en place.
+ * (les validations de fenêtre aussi). `data-garder-libelle` ou `w-full` (bouton pleine largeur) laissent le libellé en place.
  */
 const ACTIONS_EXCLUES = "dialog, [role=dialog], [role=tablist], [role=menu], [role=listbox], nav, aside";
 
 function reduireActionsEnIcones() {
-  document.querySelectorAll<HTMLElement>("main :is(button, a):not([data-action-icone]):not([data-garder-libelle])").forEach((bouton) => {
+  document.querySelectorAll<HTMLElement>("main :is(button, a):not([data-action-icone]):not([data-garder-libelle]):not(.w-full)").forEach((bouton) => {
     if (bouton.closest(ACTIONS_EXCLUES) || bouton.getAttribute("role") === "tab") return;
     // Les liens des tuiles de module (dans une liste) gardent leur libellé : ce sont des destinations, pas des actions.
     if (bouton.tagName === "A" && bouton.closest("li, [role=listitem]")) return;

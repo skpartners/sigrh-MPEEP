@@ -815,7 +815,7 @@ function VueFil({ id, onRetour }: { id: number; onRetour: () => void }) {
                     )}
                   </div>
                   {!message.supprime && !message.envoi ? (
-                    <span className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <span className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       <button type="button" aria-label="Répondre" title="Répondre" onClick={() => { setReponse(message); zone.current?.focus(); }} className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container-high">
                         <Icone nom="reply" className="text-base" />
                       </button>

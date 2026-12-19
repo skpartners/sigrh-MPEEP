@@ -231,7 +231,7 @@ function ElementListe({ libelle, coche, glisse, onCocher, mesure = false }: {
         {mesure && <span aria-hidden className="font-semibold text-primary">Σ</span>}
         <span className="truncate">{libelle}</span>
       </label>
-      <Icone nom="drag_indicator" className="text-on-surface-variant opacity-0 group-hover:opacity-100" />
+      <Icone nom="drag_indicator" className="text-on-surface-variant opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100" />
     </li>
   );
 }
