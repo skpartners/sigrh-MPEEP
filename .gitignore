@@ -61,3 +61,8 @@ api/rapports_normalisation/
 api/logs/
 *.tsbuildinfo
 docker-mounts.txt
+
+# Outils d'assistants et éditeurs (poste du développeur, pas le produit)
+.claude/
+.cursor/
+.vscode/
