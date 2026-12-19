@@ -188,6 +188,25 @@ import {
   Sigma,
   Tag,
   ExternalLink,
+  AlarmClock,
+  CalendarDays,
+  ChartColumnStacked,
+  FilterX,
+  FolderPlus,
+  Library,
+  List,
+  LockKeyhole,
+  Mic,
+  Palette,
+  QrCode,
+  RotateCcwKey,
+  Shuffle,
+  UserSearch,
+  UserX,
+  Vote,
+  Workflow,
+  PlaneTakeoff,
+  ShieldX,
 } from "lucide-react";
 
 /** Ancien nom Material Symbols → tracé simple. Les noms viennent aussi de l'API. */
@@ -435,11 +454,48 @@ const ICONES: Record<string, LucideIcon> = {
   wifi_off: WifiOff,
   work: Briefcase,
   workspace_premium: Award,
+  lan: Network,
+  flight_takeoff: PlaneTakeoff,
+  location_city: Building2,
+  local_post_office: Mail,
+  gpp_bad: ShieldX,
+  add_chart: ChartColumn,
+  alarm: AlarmClock,
+  calendar_month: CalendarDays,
+  checklist: ListChecks,
+  child_care: Baby,
+  conversion_path: Workflow,
+  create_new_folder: FolderPlus,
+  enhanced_encryption: LockKeyhole,
+  filter_alt_off: FilterX,
+  how_to_vote: Vote,
+  insights: TrendingUp,
+  library_books: Library,
+  list: List,
+  list_alt: ClipboardList,
+  location_on: MapPin,
+  lock_reset: RotateCcwKey,
+  mic: Mic,
+  palette: Palette,
+  person_off: UserX,
+  person_search: UserSearch,
+  priority_high: CircleAlert,
+  qr_code_2: QrCode,
+  route: Route,
+  stacked_bar_chart: ChartColumnStacked,
+  table_chart: Table,
+  today: CalendarCheck,
+  transfer_within_a_station: Shuffle,
+  travel_explore: Globe,
 };
+
+/** Noms d'icônes connus (le test `Icone.test.ts` vérifie que chaque nom écrit en dur dans le code y figure). */
+export const NOMS_ICONES: ReadonlySet<string> = new Set(Object.keys(ICONES));
 
 /** Icône au trait, de la taille du texte qui l'entoure. */
 export function Icone({ nom, className, id }: { nom: string; className?: string; id?: string }) {
   const Marque = ICONES[nom] ?? Circle;
+  if (import.meta.env.DEV && !ICONES[nom]) console.warn(`Icone : « ${nom} » n'existe pas dans la table, un cercle est affiché à la place.`);
   const classes = ["icone inline-block size-[1em] shrink-0 align-middle", className].filter(Boolean).join(" ");
   return <Marque id={id} className={classes} strokeWidth={1.75} aria-hidden />;
 }
