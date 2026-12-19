@@ -2236,6 +2236,10 @@ class ParametresMinistere(models.Model):
     )
     photo = models.FileField(upload_to="ministere", blank=True)
     logo = models.FileField(upload_to="ministere/logo", blank=True, help_text="Logo de la structure ; vide : les armoiries par défaut")
+    logotype = models.FileField(
+        upload_to="ministere/logotype", blank=True,
+        help_text="Logotype du ministère (connexion, barre du haut, exports Excel) ; vide : le logotype livré avec l'application",
+    )
     donnees_reelles = models.BooleanField(default=False, help_text="Vrai une fois l'effectif réel chargé : plus de données de démonstration")
     connexion_active = models.BooleanField(default=False)
     admin_matricule = models.CharField(max_length=150, blank=True)

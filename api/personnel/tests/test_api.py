@@ -5657,3 +5657,23 @@ def test_les_exports_lourds_ont_un_plafond_plus_bas(api, monkeypatch):
         for _ in range(5)
     ]
     assert 429 in codes and codes[0] != 429
+
+
+def test_le_logotype_du_ministere_se_remplace_et_se_retablit(api):
+    import base64
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    auth = _connexion(api, "DRH-2018-044")
+    assert api.get("/api/v1/public/identite/").json()["logotype_url"] == ""
+    simple = _connexion(api, "394812H")
+    fichier = lambda: {"fichier": SimpleUploadedFile("logo.png", png, content_type="image/png")}  # noqa: E731
+    assert api.post("/api/v1/parametres/logotype/", fichier(), format="multipart", **simple).status_code == 403
+    assert api.post("/api/v1/parametres/logotype/", {"fichier": SimpleUploadedFile("n.txt", b"x", content_type="text/plain")}, format="multipart", **auth).status_code == 400
+    depot = api.post("/api/v1/parametres/logotype/", fichier(), format="multipart", **auth)
+    assert depot.status_code == 200 and depot.json()["logotype_url"]
+    # Lu sans connexion : la page de connexion le montre aussi.
+    assert api.get("/api/v1/public/identite/").json()["logotype_url"] == depot.json()["logotype_url"]
+    assert api.delete("/api/v1/parametres/logotype/retirer/", **auth).json()["logotype_url"] == ""
+    assert api.get("/api/v1/public/identite/").json()["logotype_url"] == ""

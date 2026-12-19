@@ -46,6 +46,13 @@ def portrait_url() -> str:
     return objet.photo.url
 
 
+def logotype_url() -> str:
+    objet = _parametres()
+    if objet is None or not objet.logotype:
+        return ""
+    return objet.logotype.url
+
+
 def logo_url() -> str:
     objet = _parametres()
     if objet is None or not objet.logo:
@@ -285,6 +292,7 @@ def _ligne(user) -> dict:
     return {
         "photo_url": portrait_url(),
         "logo_url": logo_url(),
+        "logotype_url": logotype_url(),
         "referentiel": referentiel_emplois(),
         "effectif": effectif_charge(),
         "peut_modifier": _peut_modifier(user),
@@ -529,23 +537,20 @@ TAILLE_MAX_LOGO = 2 * 1024 * 1024
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def identite_publique(_request):
-    """Le logo de la structure, lu avant la connexion pour habiller aussi le portail."""
-    return Response({"logo_url": logo_url()})
+    """Le logo et le logotype du ministère, lus avant la connexion pour habiller aussi le portail."""
+    return Response({"logo_url": logo_url(), "logotype_url": logotype_url()})
 
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-@parser_classes([MultiPartParser, FormParser])
-def deposer_logo(request):
+def _deposer_image(request, champ: str, libelle: str):
     if not _peut_modifier(request.user):
         return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
     fichier = request.FILES.get("fichier")
     if fichier is None:
-        return Response({"detail": "Choisissez un logo."}, status=400)
+        return Response({"detail": f"Choisissez un {libelle}."}, status=400)
     if Path(fichier.name).suffix.lower() not in EXTENSIONS:
-        return Response({"detail": "Le logo doit être une image PNG, JPG ou WEBP."}, status=400)
+        return Response({"detail": f"Le {libelle} doit être une image PNG, JPG ou WEBP."}, status=400)
     if fichier.size > TAILLE_MAX_LOGO:
-        return Response({"detail": "Le logo dépasse 2 Mo."}, status=400)
+        return Response({"detail": f"Le {libelle} dépasse 2 Mo."}, status=400)
     from PIL import Image, UnidentifiedImageError
 
     try:
@@ -554,24 +559,49 @@ def deposer_logo(request):
     except (UnidentifiedImageError, OSError):
         return Response({"detail": "Ce fichier n'est pas une image lisible."}, status=400)
     objet, _cree = ParametresMinistere.objects.get_or_create(pk=1)
-    if objet.logo:
-        objet.logo.delete(save=False)
-    objet.logo = fichier
-    objet.save(update_fields=["logo"])
+    ancien = getattr(objet, champ)
+    if ancien:
+        ancien.delete(save=False)
+    setattr(objet, champ, fichier)
+    objet.save(update_fields=[champ])
     return Response(_ligne(request.user))
+
+
+def _retirer_image(request, champ: str):
+    if not _peut_modifier(request.user):
+        return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
+    objet = _parametres()
+    if objet is not None and getattr(objet, champ):
+        getattr(objet, champ).delete(save=False)
+        setattr(objet, champ, "")
+        objet.save(update_fields=[champ])
+    return Response(_ligne(request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def deposer_logo(request):
+    return _deposer_image(request, "logo", "logo")
 
 
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def retirer_logo(request):
-    if not _peut_modifier(request.user):
-        return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
-    objet = _parametres()
-    if objet is not None and objet.logo:
-        objet.logo.delete(save=False)
-        objet.logo = ""
-        objet.save(update_fields=["logo"])
-    return Response(_ligne(request.user))
+    return _retirer_image(request, "logo")
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def deposer_logotype(request):
+    return _deposer_image(request, "logotype", "logotype")
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def retirer_logotype(request):
+    return _retirer_image(request, "logotype")
 
 
 @api_view(["GET"])

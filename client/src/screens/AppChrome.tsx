@@ -161,7 +161,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 <Icone nom={menuOpen ? "menu_open" : "menu"} className="text-2xl" />
               </button>
             ) : null}
-            <Link to="/app" title="SIGRH-PORTEFEUILLE" aria-label="Menu principal" className="flex max-[22rem]:hidden items-center min-w-0 rounded">
+            <Link to="/app" title="SIGRH" aria-label="Menu principal" className="flex max-[22rem]:hidden items-center min-w-0 rounded">
               <MarqueSigrh compact />
             </Link>
           </div>

@@ -1,12 +1,15 @@
+import { useLogotype } from "./logotype";
+
 export function srcArmoiries(): string {
   return `${import.meta.env.BASE_URL}logo.png`;
 }
 
 /** Logotype officiel : armoiries, « République de Côte d'Ivoire » et nom du ministère (image rognée, fond transparent). */
 export function LogoMinistere({ className = "h-12" }: { className?: string }) {
+  const src = useLogotype();
   return (
     <img
-      src={`${import.meta.env.BASE_URL}logo-ministere.webp`}
+      src={src}
       alt="République de Côte d'Ivoire. Ministère du Portefeuille de l'État et des Entreprises Publiques"
       className={`w-auto max-w-full object-contain ${className}`}
       draggable={false}

@@ -1,3 +1,5 @@
+import { urlLogotype } from "./logotype";
+
 /**
  * Logotype officiel du ministère en tête des feuilles Excel (armoiries, République de Côte d'Ivoire, nom du ministère),
  * à gauche du bandeau, et repris dans l'en-tête de page à partir de la deuxième page.
@@ -239,7 +241,7 @@ function types(fichiers: FichiersClasseur, feuilles: number[]): void {
 }
 
 async function charger(): Promise<Entete | null> {
-  const logo = await image(`${import.meta.env.BASE_URL}logo-ministere.webp`);
+  const logo = await image(await urlLogotype());
   if (!logo) return null;
   const hauteur = HAUTEUR_IMAGE;
   const largeur = Math.round((logo.width * hauteur) / logo.height);

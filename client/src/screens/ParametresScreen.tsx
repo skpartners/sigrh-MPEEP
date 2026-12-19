@@ -12,6 +12,7 @@ import { Icone } from "../ui/Icone";
 import { Select } from "../ui/Select";
 import type { Signataire } from "../ui/DocumentOfficiel";
 import { JournalConsultations } from "./parametres/JournalConsultations";
+import { CarteLogotype } from "./parametres/CarteLogotype";
 
 type Parametres = {
   photo_url: string;
@@ -358,6 +359,8 @@ export function ParametresScreen() {
             </div>
           </div>
         </section>
+
+        <CarteLogotype />
 
         <CarteEffectif reglages={data} />
 

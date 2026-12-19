@@ -32,7 +32,7 @@ def _png(couleur=(200, 30, 30)):
 def test_le_logo_de_la_structure_se_change_et_se_retire(api, settings, tmp_path):
     settings.MEDIA_ROOT = str(tmp_path)
     auth = _auth(api)
-    assert api.get("/api/v1/public/identite/").json() == {"logo_url": ""}
+    assert api.get("/api/v1/public/identite/").json() == {"logo_url": "", "logotype_url": ""}
     faux = SimpleUploadedFile("logo.png", b"pas une image", content_type="image/png")
     assert api.post("/api/v1/parametres/logo/", {"fichier": faux}, **auth).status_code == 400
     assert api.post("/api/v1/parametres/logo/", {"fichier": SimpleUploadedFile("logo.gif", b"GIF89a", content_type="image/gif")}, **auth).status_code == 400

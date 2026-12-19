@@ -142,7 +142,7 @@ export function LoginScreen() {
             </span>
           </h1>
           <p className="mt-4 court:mt-2 tres-court:hidden font-label-lg text-label-lg font-bold tracking-widest text-primary uppercase">
-            SIGRH-Portefeuille
+            SIGRH
           </p>
           <p className="mt-1 court:hidden font-body-md text-body-md text-on-surface-variant">
             Système intégré de gestion des ressources humaines

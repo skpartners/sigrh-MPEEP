@@ -136,7 +136,7 @@ export function HomeScreen() {
                     {nomMinistre || (portrait ? "La Ministre" : "MPEEP")}
                   </span>
                   <span className={"font-label-sm text-label-sm text-on-primary mt-2 mx-auto block max-w-[15rem] leading-snug"}>
-                    Ministère du Portefeuille de l'État et des Entreprises Publiques
+                    Ministre du Portefeuille de l'État et des Entreprises Publiques
                   </span>
                 </div>
               </div>

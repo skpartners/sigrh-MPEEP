@@ -25,7 +25,7 @@ const MISE_A_JOUR = "Octobre 2026";
 export const CGU: DocumentJuridique = {
   titre: "Conditions générales d'utilisation",
   resume:
-    "Règles d'usage de SIGRH-PORTEFEUILLE, le système de gestion des ressources humaines du Ministère du Portefeuille de l'État et des Entreprises Publiques. Elles s'appliquent à toute personne qui s'y connecte.",
+    "Règles d'usage de SIGRH, le système de gestion des ressources humaines du Ministère du Portefeuille de l'État et des Entreprises Publiques. Elles s'appliquent à toute personne qui s'y connecte.",
   tuiles: [
     { libelle: "Dernière mise à jour", valeur: MISE_A_JOUR },
     { libelle: "Utilisateurs concernés", valeur: "Agents, responsables, gestionnaires RH, administrateur" },
@@ -36,7 +36,7 @@ export const CGU: DocumentJuridique = {
       id: "objet",
       titre: "1. Objet",
       paragraphes: [
-        "SIGRH-PORTEFEUILLE est le système d'information qui permet au Ministère du Portefeuille de l'État et des Entreprises Publiques (MPEEP) de gérer les dossiers, les carrières, les congés, les demandes d'actes, la formation et la programmation des effectifs de ses agents.",
+        "SIGRH est le système d'information qui permet au Ministère du Portefeuille de l'État et des Entreprises Publiques (MPEEP) de gérer les dossiers, les carrières, les congés, les demandes d'actes, la formation et la programmation des effectifs de ses agents.",
         "En vous connectant, vous acceptez les présentes conditions. Elles s'ajoutent à la politique de confidentialité et au document de protection des données, que vous acceptez aussi lors de votre première connexion.",
       ],
     },
@@ -119,7 +119,7 @@ export const CGU: DocumentJuridique = {
 export const CONFIDENTIALITE: DocumentJuridique = {
   titre: "Politique de confidentialité",
   resume:
-    "Quelles informations SIGRH-PORTEFEUILLE conserve sur vous, pourquoi, qui peut les consulter, combien de temps, et comment exercer vos droits.",
+    "Quelles informations SIGRH conserve sur vous, pourquoi, qui peut les consulter, combien de temps, et comment exercer vos droits.",
   tuiles: [
     { libelle: "Dernière mise à jour", valeur: MISE_A_JOUR },
     { libelle: "Responsable du traitement", valeur: "Ministère du Portefeuille de l'État et des Entreprises Publiques" },
@@ -221,7 +221,7 @@ export const CONFIDENTIALITE: DocumentJuridique = {
 export const PROTECTION_DONNEES: DocumentJuridique = {
   titre: "Protection des données personnelles",
   resume:
-    "Le cadre légal, les principes que le ministère s'engage à respecter, et les obligations de chaque utilisateur qui manipule des données personnelles dans SIGRH-PORTEFEUILLE.",
+    "Le cadre légal, les principes que le ministère s'engage à respecter, et les obligations de chaque utilisateur qui manipule des données personnelles dans SIGRH.",
   tuiles: [
     { libelle: "Dernière mise à jour", valeur: MISE_A_JOUR },
     { libelle: "Loi de référence", valeur: "Loi n° 2013-450 du 19 juin 2013" },
