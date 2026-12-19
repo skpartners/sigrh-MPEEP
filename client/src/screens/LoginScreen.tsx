@@ -95,7 +95,7 @@ export function LoginScreen() {
         () =>
           api<{ token: string; user: SessionUser }>("/api/v1/auth/login/", {
             method: "POST",
-            body: JSON.stringify({ matricule, password }),
+            body: JSON.stringify({ matricule, password, remember }),
           }),
         { detail: "Connexion sécurisée au SIGRH en cours." },
       );
@@ -202,7 +202,7 @@ export function LoginScreen() {
           <label className="flex items-center gap-2 pt-1">
             <input className="h-4 w-4 accent-primary" type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
             <span className="font-body-md text-body-md text-on-surface">
-              Maintenir ma session sur ce poste
+              Se souvenir de moi pendant 3 jours
             </span>
           </label>
 

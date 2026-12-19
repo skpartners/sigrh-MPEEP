@@ -192,7 +192,7 @@ export const CONFIDENTIALITE: DocumentJuridique = {
       id: "session",
       titre: "7. Données conservées dans votre navigateur",
       paragraphes: [
-        "La plateforme enregistre dans votre navigateur un jeton de session, nécessaire pour rester connecté, ainsi que quelques préférences d'affichage. Si vous cochez « Maintenir ma session sur ce poste », le jeton est conservé après la fermeture du navigateur : ne le faites que sur un appareil qui vous est réservé.",
+        "La plateforme enregistre dans votre navigateur un jeton de session, nécessaire pour rester connecté, ainsi que quelques préférences d'affichage. Si vous cochez « Se souvenir de moi pendant 3 jours », le jeton est conservé après la fermeture du navigateur pendant 3 jours : ne le faites que sur un appareil qui vous est réservé.",
       ],
     },
     {

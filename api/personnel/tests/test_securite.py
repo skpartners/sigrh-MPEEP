@@ -62,6 +62,17 @@ def test_jeton_expire_apres_sa_duree(api, settings):
     assert api.get("/api/v1/me/", **entete(connecter(api))).status_code == 200
 
 
+def test_se_souvenir_de_moi_prolonge_la_session_a_trois_jours(api, settings):
+    reponse = api.post("/api/v1/auth/login/", {"matricule": DRH, "password": "Sigrh-Dev-2026", "remember": True}, format="json")
+    assert reponse.status_code == 200
+    auth = entete(reponse)
+    # Au-delà de la durée ordinaire, la session tient encore ; après 3 jours, elle expire.
+    Token.objects.filter(user__username=DRH).update(created=timezone.now() - timedelta(hours=settings.JETON_HEURES + 1) + timedelta(days=3))
+    assert api.get("/api/v1/me/", **auth).status_code == 200
+    Token.objects.filter(user__username=DRH).update(created=timezone.now() - timedelta(days=3, minutes=1) + timedelta(hours=settings.JETON_HEURES))
+    assert api.get("/api/v1/me/", **auth).status_code == 401
+
+
 def test_fichier_depose_inaccessible_sans_autorisation(api, settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     nom = default_storage.save("identite/2026/12/piece.pdf", ContentFile(b"piece"))
