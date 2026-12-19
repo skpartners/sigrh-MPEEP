@@ -83,6 +83,10 @@ if not DEBUG and (SECRET_KEY in _CLES_REFUSEES or len(SECRET_KEY) < 50):
         "Générer : python -c \"import secrets; print(secrets.token_urlsafe(64))\""
     )
 
+# Adresse publique du site, imprimée dans les QR codes de vérification des états de dossier (sans elle : la première
+# origine https de SIGRH_SPA_ORIGINS).
+SIGRH_URL_PUBLIQUE = _env("SIGRH_URL_PUBLIQUE")
+
 # Politique de contenu (CSP) des pages HTML ; SIGRH_CSP=false la retire en cas d'urgence (voir config/securite.py).
 CSP_ACTIVE = _env("SIGRH_CSP", "true").lower() in {"1", "true", "yes"}
 
