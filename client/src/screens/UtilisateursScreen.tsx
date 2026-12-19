@@ -298,7 +298,6 @@ export function UtilisateursScreen() {
   }
 
   const courant = data;
-  const actifs = courant.utilisateurs.filter((compte) => compte.actif).length;
   const moi = courant.utilisateurs.find((compte) => compte.moi)?.matricule ?? "";
   const peutAttribuer = Boolean(formulaire && (courant.administrateur || formulaire.superieur === moi));
   const structureChoisie = courant.structures.find((item) => item.code === formulaire?.structure);
@@ -326,33 +325,20 @@ export function UtilisateursScreen() {
   }
 
   return (
-    <AppChrome>
+    <AppChrome
+      actions={
+        <button type="button" className={PRIMAIRE} onClick={ouvrirCreation}>
+          <Icone nom="person_add" className="text-lg" />
+          Créer un compte
+        </button>
+      }
+    >
       <div className={PAGE}>
         {courant.drh_vacant ? (
           <p role="status" className="rounded-lg bg-attention-container px-4 py-3 font-body-md text-body-md text-on-surface">
             Aucun DRH n'est nommé et aucun intérimaire n'est désigné : le visa RH des congés et la signature de l'acte n'ont personne. Cochez « Tient l'intérim du DRH » sur le compte du directeur concerné.
           </p>
         ) : null}
-        <section className={`${CARTE} p-6 motion-rise`} style={{ "--delay": "0ms" } as CSSProperties}>
-          <p className="flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
-            <span>Administration</span>
-            <Icone nom="chevron_right" className="text-xs" />
-            <span className="font-bold text-primary">Gestion des utilisateurs</span>
-          </p>
-          <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="max-w-3xl font-body-md text-body-md text-on-surface-variant">
-                {actifs} compte{actifs > 1 ? "s" : ""} actif{actifs > 1 ? "s" : ""} sur {data.utilisateurs.length}. Sans habilitations particulières, les droits du rôle s'appliquent.
-                {courant.administrateur ? " Votre compte d'administrateur est à part : tous les droits, sans structure ni supérieur. Il se modifie depuis le menu de profil." : ""}
-              </p>
-            </div>
-            <button type="button" className={PRIMAIRE} onClick={ouvrirCreation}>
-              <Icone nom="person_add" className="text-lg" />
-              Créer un compte
-            </button>
-          </div>
-        </section>
-
         <section className={`${CARTE} overflow-hidden motion-rise`} style={{ "--delay": "80ms" } as CSSProperties}>
           <div className="grid gap-3 p-4 md:grid-cols-3">
             <input className={CHAMP} value={recherche} placeholder="Matricule ou nom…" aria-label="Rechercher un compte" onChange={(event) => setRecherche(event.target.value)} />

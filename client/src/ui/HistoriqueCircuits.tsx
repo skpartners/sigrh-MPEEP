@@ -83,7 +83,7 @@ export function HistoriqueCircuits({ titre, lignes, vide = "Aucun dossier traitÃ
                     {ligne.periode ? <span className="block text-on-surface-variant">{ligne.periode}</span> : null}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`rounded px-2.5 py-1 font-label-sm text-label-sm font-bold ${ligne.refuse ? "bg-error-container text-on-error-container" : "bg-primary-fixed text-on-primary-fixed-variant"}`}>{ligne.issue}</span>
+                    <span className={`rounded px-2.5 py-1 font-label-sm text-label-sm font-bold ${ligne.refuse ? "bg-error-container text-on-error-container" : "bg-[#16a34a]/15 text-[#166534]"}`}>{ligne.issue}</span>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-on-surface-variant">{ligne.le ? dateLisible(ligne.le) : "â€”"}</td>
                   <td className="px-4 py-3">
