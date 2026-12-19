@@ -644,17 +644,17 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
             <Icone nom="person" className="text-lg" />
           </span>
         )}
-        <span className="hidden md:flex flex-col text-left">
-          <span className="font-label-md text-label-md text-on-surface font-semibold leading-tight">
+        <span className="hidden md:flex min-w-0 max-w-[9rem] flex-col text-left lg:max-w-[14rem]">
+          <span className="truncate font-label-md text-label-md text-on-surface font-semibold leading-tight">
             {user?.nom_complet ?? "Session"}
           </span>
           {user?.administrateur ? (
-            <span className="inline-flex w-fit items-center gap-1 rounded bg-secondary-container px-1.5 font-label-sm text-label-sm font-semibold text-on-secondary-container">
+            <span className="inline-flex w-fit max-w-full items-center gap-1 truncate rounded bg-secondary-container px-1.5 font-label-sm text-label-sm font-semibold text-on-secondary-container">
               <Icone nom="admin_panel_settings" className="text-sm leading-none" />
               Mode administrateur
             </span>
           ) : (
-            <span className="font-label-sm text-label-sm text-on-surface-variant" title={user?.fonction || undefined}>{user?.fonction ? sigleFonction(user.fonction) : ""}</span>
+            <span className="truncate font-label-sm text-label-sm text-on-surface-variant" title={user?.fonction || undefined}>{user?.fonction ? sigleFonction(user.fonction) : ""}</span>
           )}
         </span>
         <Icone nom="expand_more" className="text-lg text-on-surface-variant hidden sm:inline" />
