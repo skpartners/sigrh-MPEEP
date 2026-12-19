@@ -124,9 +124,10 @@ function coiffer(feuille: FeuilleX): FeuilleX {
     ...feuille,
     largeurs,
     lignes: [
-      bande("RÉPUBLIQUE DE CÔTE D'IVOIRE", { gras: true, taille: 16, couleur: "FFFFFF", fond: "FF8200", aligne: "center" }, 22),
-      bande("Union – Discipline – Travail", { italique: true, taille: 11, couleur: "FF8200", fond: "FFFFFF", aligne: "center" }, 16),
-      bande("MINISTÈRE DU PORTEFEUILLE DE L'ÉTAT ET DES ENTREPRISES PUBLIQUES", { gras: true, taille: 12, couleur: "FFFFFF", fond: "009A44", aligne: "center" }, 20),
+      // Trois lignes blanches (58 pt) : le logotype officiel, posé par poserLogos, porte « République de Côte d'Ivoire » et le ministère.
+      bande("", { fond: "FFFFFF" }, 20),
+      bande("", { fond: "FFFFFF" }, 18),
+      bande("", { fond: "FFFFFF" }, 20),
       liseré,
       ...feuille.lignes,
     ],

@@ -1,13 +1,12 @@
-import { srcArmoiries } from "./Logo";
-
 /**
- * Armoiries de l'en-tête des feuilles Excel. Le sceau est rond, à gauche du bandeau,
- * et repris dans l'en-tête de page à partir de la deuxième page.
+ * Logotype officiel du ministère en tête des feuilles Excel (armoiries, République de Côte d'Ivoire, nom du ministère),
+ * à gauche du bandeau, et repris dans l'en-tête de page à partir de la deuxième page.
  */
 
 const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const NS_PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
-const TAILLE = 640080;
+/** Hauteur du logotype : un peu moins que les trois lignes du bandeau (58 pt). */
+const TAILLE = 685800;
 /** Unités de largeur Excel : le bandeau couvre la grille d'un écran large. */
 export const LARGEUR_VISIBLE = 300;
 
@@ -177,7 +176,7 @@ function ancre(cx: number): string {
   return (
     `<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>70000</xdr:colOff>` +
     `<xdr:row>0</xdr:row><xdr:rowOff>40000</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${TAILLE}"/>` +
-    `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="80" name="Emblemes"/>` +
+    `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="80" name="Logotype" descr="République de Côte d'Ivoire. Ministère du Portefeuille de l'État et des Entreprises Publiques"/>` +
     `<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill>` +
     `<a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm>` +
     `<a:off x="0" y="0"/><a:ext cx="${cx}" cy="${TAILLE}"/></a:xfrm>` +
@@ -211,7 +210,7 @@ function vml(largeur: number, hauteur: number): string {
     `</v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/>` +
     `<o:lock v:ext="edit" aspectratio="t"/></v:shapetype>` +
     `<v:shape id="LH" o:spid="_x0000_s1025" type="#_x0000_t75" style="position:absolute;margin-left:0;margin-top:0;width:${largeurPt}pt;height:42pt;z-index:1">` +
-    `<v:imagedata o:relid="rIdLogo" o:title="Emblèmes"/><o:lock v:ext="edit" rotation="t"/></v:shape></xml>`
+    `<v:imagedata o:relid="rIdLogo" o:title="Logotype du ministère"/><o:lock v:ext="edit" rotation="t"/></v:shape></xml>`
   );
 }
 
@@ -240,9 +239,21 @@ function types(fichiers: FichiersClasseur, feuilles: number[]): void {
 }
 
 async function charger(): Promise<Entete | null> {
-  const armoiries = await image(srcArmoiries());
-  if (!armoiries) return null;
-  return composer([armoiries]);
+  const logo = await image(`${import.meta.env.BASE_URL}logo-ministere.webp`);
+  if (!logo) return null;
+  const hauteur = HAUTEUR_IMAGE;
+  const largeur = Math.round((logo.width * hauteur) / logo.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = largeur;
+  canvas.height = hauteur;
+  const contexte = canvas.getContext("2d");
+  if (!contexte) return null;
+  contexte.fillStyle = "#ffffff";
+  contexte.fillRect(0, 0, largeur, hauteur);
+  contexte.drawImage(logo, 0, 0, largeur, hauteur);
+  logo.close();
+  const blob = await new Promise<Blob | null>((resoudre) => canvas.toBlob(resoudre, "image/png"));
+  return blob ? { octets: new Uint8Array(await blob.arrayBuffer()), largeur, hauteur } : null;
 }
 
 async function image(url: string): Promise<ImageBitmap | null> {
@@ -255,33 +266,5 @@ async function image(url: string): Promise<ImageBitmap | null> {
   }
 }
 
-const COTE = 240;
-const ECART = 28;
-
-async function composer(sceaux: ImageBitmap[]): Promise<Entete | null> {
-  const largeur = sceaux.length * COTE + Math.max(0, sceaux.length - 1) * ECART;
-  const canvas = document.createElement("canvas");
-  canvas.width = largeur;
-  canvas.height = COTE;
-  const contexte = canvas.getContext("2d");
-  if (!contexte) return null;
-  sceaux.forEach((sceau, index) => dessinerSceau(contexte, sceau, index * (COTE + ECART)));
-  const blob = await new Promise<Blob | null>((resoudre) => canvas.toBlob(resoudre, "image/png"));
-  sceaux.forEach((sceau) => sceau.close());
-  return blob ? { octets: new Uint8Array(await blob.arrayBuffer()), largeur, hauteur: COTE } : null;
-}
-
-function dessinerSceau(contexte: CanvasRenderingContext2D, image: ImageBitmap, x: number): void {
-  contexte.save();
-  contexte.beginPath();
-  contexte.arc(x + COTE / 2, COTE / 2, COTE / 2 - 1, 0, Math.PI * 2);
-  contexte.clip();
-  contexte.fillStyle = "#ffffff";
-  contexte.fillRect(x, 0, COTE, COTE);
-  const boite = COTE * 0.76;
-  const ratio = Math.min(boite / image.width, boite / image.height);
-  const largeur = image.width * ratio;
-  const hauteur = image.height * ratio;
-  contexte.drawImage(image, x + (COTE - largeur) / 2, (COTE - hauteur) / 2, largeur, hauteur);
-  contexte.restore();
-}
+/** Résolution de l'image incorporée (pixels) : nette à l'impression, sans alourdir le classeur. */
+const HAUTEUR_IMAGE = 200;
