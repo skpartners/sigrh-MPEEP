@@ -159,7 +159,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:font-label-md focus:text-on-primary">Aller au contenu</a>
       <header ref={enteteRef} className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-2xl border-b border-hairline/60 shadow-[0_1px_20px_color-mix(in_oklab,var(--color-primary)_10%,transparent)] pt-[env(safe-area-inset-top)]">
         <div className="barre-app h-14 sm:h-16 court:h-14 px-2 sm:px-6 flex items-center justify-between gap-1 sm:gap-3">
-          <div className="flex items-center gap-1 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-1 sm:gap-3 min-w-0 overflow-hidden">
             {avecSidebar && !large ? (
               <button
                 type="button"
@@ -173,7 +173,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
               </button>
             ) : null}
             <Link to="/app" title="SIGRH" aria-label="Menu principal" className="flex max-[22rem]:hidden items-center min-w-0 rounded">
-              <MarqueSigrh compact />
+              <MarqueSigrh compact sansNom={avecSidebar && !large} />
             </Link>
           </div>
           <div className="outils flex items-center gap-0.5 sm:gap-2 shrink-0" role="toolbar" aria-label="Outils de l'application">
