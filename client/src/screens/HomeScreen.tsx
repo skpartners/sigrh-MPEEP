@@ -169,16 +169,11 @@ export function HomeScreen() {
                   Assistance Technique DSI & Déploiement
                 </h4>
                 <p className={"font-body-sm text-body-sm text-on-surface-variant"}>
-                  Une difficulté d'enrôlement ou de synchronisation d'un matricule ? Nos ingénieurs sont joignables du lundi au vendredi.
+                  Une difficulté d'enrôlement ou de synchronisation d'un matricule ? Ouvrez un ticket : l'équipe technique le traite et vous répond.
                 </p>
               </div>
             </div>
             <div className={"flex items-center gap-space-sm shrink-0"}>
-              <span className={"font-code-num text-code-num text-primary bg-surface-container-lowest px-3 py-1.5 rounded-lg border border-hairline font-semibold"}>
-                
-          Centre d'Appels : +225 20 21 00 00
-        
-              </span>
               <button className={"px-space-md py-1.5 bg-primary text-on-primary rounded font-label-sm text-label-sm hover:bg-primary-container transition-colors"} type="button" onClick={() => setTicketOuvert(true)}>
                 Ouvrir un ticket
               </button>
@@ -220,17 +215,9 @@ export function HomeScreen() {
             <span className={"font-label-lg text-label-lg text-on-surface"}>
               Centre d'Assistance
             </span>
-            <div className={"font-body-sm text-body-sm text-on-surface-variant space-y-space-xs"}>
-              <p>
-                Support Technique DSI : +225 20 21 00 00
-              </p>
-              <p>
-                Abidjan-Plateau, Immeuble SCIAM
-              </p>
-              <p>
-                Lundi - Vendredi : 07h30 - 16h30 GMT
-              </p>
-            </div>
+            <p className={"font-body-sm text-body-sm text-on-surface-variant"}>
+              Une difficulté ou une anomalie ? Ouvrez un ticket depuis l'accueil : il est suivi par l'équipe technique, qui vous répond.
+            </p>
           </div>
         </div>
         <div className={"pt-space-md flex flex-col md:flex-row items-center justify-between gap-space-md font-label-sm text-label-sm text-on-surface-variant"}>
