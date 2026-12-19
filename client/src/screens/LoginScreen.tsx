@@ -126,7 +126,7 @@ export function LoginScreen() {
           event.preventDefault();
           slideTo("/", "back");
         }}
-        className="absolute top-6 court:top-3 left-4 z-20 inline-flex items-center gap-1 rounded-full bg-surface-container-lowest/80 px-3 py-1.5 font-label-lg text-label-lg font-semibold text-primary shadow-sm backdrop-blur-sm hover:bg-surface-container-lowest"
+        className="absolute top-6 court:top-3 left-4 z-20 inline-flex items-center gap-1 rounded-full bg-surface-container-lowest/80 px-3 py-1.5 font-label-lg text-label-lg font-semibold text-on-surface shadow-sm backdrop-blur-sm hover:bg-surface-container-lowest"
       >
         <Icone nom="arrow_back" className="text-[1.125rem]" />
         Accueil
@@ -141,7 +141,7 @@ export function LoginScreen() {
               <LogoMinistere className="h-24 court:h-16 tres-court:h-12" />
             </span>
           </h1>
-          <p className="mt-4 court:mt-2 tres-court:hidden font-label-lg text-label-lg font-bold tracking-widest text-primary uppercase">
+          <p className="mt-4 court:mt-2 tres-court:hidden font-label-lg text-label-lg font-bold tracking-widest text-on-surface uppercase">
             SIGRH
           </p>
           <p className="mt-1 court:hidden font-body-md text-body-md text-on-surface-variant">
@@ -172,7 +172,7 @@ export function LoginScreen() {
                 Mot de passe
               </label>
               <a
-                className="font-label-lg text-label-lg font-semibold text-secondary hover:underline"
+                className="font-label-lg text-label-lg font-semibold text-on-surface underline underline-offset-4 hover:text-secondary"
                 href="#"
                 data-soon="La réinitialisation en ligne arrive bientôt. En attendant, contactez l'astreinte DSI ou votre gestionnaire RH."
               >
@@ -238,9 +238,9 @@ export function LoginScreen() {
         ) : null}
 
         <nav className="mt-6 court:mt-4 tres-court:mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1" aria-label="Informations légales">
-          <Link to="/conditions-generales" className="font-label-lg text-label-lg text-primary hover:underline">CGU</Link>
-          <Link to="/confidentialite" className="font-label-lg text-label-lg text-primary hover:underline">Confidentialité</Link>
-          <Link to="/protection-des-donnees" className="font-label-lg text-label-lg text-primary hover:underline">Protection des données</Link>
+          <Link to="/conditions-generales" className="font-label-lg text-label-lg font-semibold text-on-surface underline underline-offset-4 hover:text-secondary">CGU</Link>
+          <Link to="/confidentialite" className="font-label-lg text-label-lg font-semibold text-on-surface underline underline-offset-4 hover:text-secondary">Confidentialité</Link>
+          <Link to="/protection-des-donnees" className="font-label-lg text-label-lg font-semibold text-on-surface underline underline-offset-4 hover:text-secondary">Protection des données</Link>
         </nav>
       </section>
     </main>
