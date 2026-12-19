@@ -50,8 +50,11 @@ def media(request, path):
 
 
 urlpatterns = [
-    path("sigrh/admin/", admin.site.urls),
     path("sigrh/api/v1/", include("personnel.urls")),
     re_path(r"^sigrh/media/(?P<path>.*)$", media),
     re_path(r"^sigrh(?:/(?P<chemin>.*))?$", application_front),
 ]
+# L'administration Django n'est pas exposée en production (le tunnel la rendrait joignable d'Internet) : les
+# réglages passent par l'application. Elle s'ouvre en développement, ou avec SIGRH_ADMIN_DJANGO=true.
+if settings.ADMIN_DJANGO:
+    urlpatterns.insert(0, path("sigrh/admin/", admin.site.urls))

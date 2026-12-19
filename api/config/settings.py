@@ -83,6 +83,9 @@ if not DEBUG and (SECRET_KEY in _CLES_REFUSEES or len(SECRET_KEY) < 50):
         "Générer : python -c \"import secrets; print(secrets.token_urlsafe(64))\""
     )
 
+# Administration Django (sigrh/admin/) : ouverte en développement seulement, sauf demande explicite.
+ADMIN_DJANGO = _env("SIGRH_ADMIN_DJANGO", "true" if DEBUG else "false").lower() in {"1", "true", "yes"}
+
 # Transport : en production tout passe par HTTPS (tunnel Cloudflare). Les données qui voyagent, y compris les actions
 # rejouées après une coupure, ne sont donc lisibles par aucun intermédiaire. HSTS interdit ensuite au navigateur de
 # retomber en HTTP. Désactivable avec SIGRH_HTTPS=false (réseau interne sans TLS uniquement).
