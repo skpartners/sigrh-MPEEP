@@ -192,7 +192,7 @@ export function HomeScreen() {
     <footer className={"relative w-full bg-surface-container-low/70 mt-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"}>
       <div className={"bande-drapeau"} aria-hidden="true"></div>
       <div className={"mx-auto px-margin-desktop py-space-xl"}>
-        <div className={"grid grid-cols-1 md:grid-cols-4 gap-space-lg mb-space-lg"}>
+        <div className={"grid grid-cols-1 md:grid-cols-3 gap-space-lg mb-space-lg"}>
           <div className={"space-y-space-sm"}>
             <div className={"flex items-center gap-space-sm"}>
               <Icone nom="account_balance" className="text-primary text-[1.5rem]" />
@@ -203,28 +203,6 @@ export function HomeScreen() {
             <p className={"font-body-sm text-body-sm text-on-surface-variant"}>
               Système Intégré de Gestion des Ressources Humaines du Ministère du Portefeuille de l'État et des Entreprises Publiques, au service de ses agents et de ses structures. République de Côte d'Ivoire.
             </p>
-          </div>
-          <div className={"space-y-space-xs"}>
-            <span className={"font-label-lg text-label-lg text-on-surface"}>
-              Gouvernance & Textes
-            </span>
-            <ul className={"space-y-space-xs font-body-sm text-body-sm text-on-surface-variant"}>
-              <li>
-                <a className={"hover:text-on-surface"} href={"#"} data-soon>
-                  Loi portant organisation des Entreprises Publiques
-                </a>
-              </li>
-              <li>
-                <a className={"hover:text-on-surface"} href={"#"} data-soon>
-                  Statut Général de la Fonction Publique
-                </a>
-              </li>
-              <li>
-                <a className={"hover:text-on-surface"} href={"#"} data-soon>
-                  Recueil des Décrets d'Avancement 2025-2026
-                </a>
-              </li>
-            </ul>
           </div>
           <div className={"space-y-space-xs"}>
             <span className={"font-label-lg text-label-lg text-on-surface"}>
@@ -260,11 +238,8 @@ export function HomeScreen() {
             © 2026 Ministère du Portefeuille de l'État et des Entreprises Publiques. République de Côte d'Ivoire. Tous droits réservés.
           </p>
           <div className={"flex items-center gap-space-md"}>
-            <span>
-              Version 4.2.1-SEC
-            </span>
-            <span>
-              Infrastructure Cloud Souverain National
+            <span className="tabular-nums">
+              Version {__VERSION_APPLICATION__}
             </span>
           </div>
         </div>
