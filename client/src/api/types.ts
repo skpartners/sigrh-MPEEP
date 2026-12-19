@@ -22,7 +22,6 @@ export type Pilier = {
   texte: string;
   points: string[];
   lien: string;
-  indicateur: string;
 };
 
 export type AgentBrief = {

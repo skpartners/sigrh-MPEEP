@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && node scripts/construire-dist.mjs",
     "preview": "vite preview",
     "lint": "eslint src",
+    "contrats": "node scripts/extraire-contrats.mjs",
     "test": "vitest run"
   },
   "dependencies": {
