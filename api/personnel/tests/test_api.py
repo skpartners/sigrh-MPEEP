@@ -5677,3 +5677,24 @@ def test_le_logotype_du_ministere_se_remplace_et_se_retablit(api):
     assert api.get("/api/v1/public/identite/").json()["logotype_url"] == depot.json()["logotype_url"]
     assert api.delete("/api/v1/parametres/logotype/retirer/", **auth).json()["logotype_url"] == ""
     assert api.get("/api/v1/public/identite/").json()["logotype_url"] == ""
+
+
+def test_l_api_repond_503_tant_qu_une_migration_est_en_attente(api, monkeypatch):
+    from config import migrations_a_jour
+
+    monkeypatch.setattr(migrations_a_jour, "migrations_en_attente", lambda: ["personnel.0999_exemple"])
+    reponse = api.get("/api/v1/public/identite/")
+    assert reponse.status_code == 503
+    assert reponse.json()["migrations"] == ["personnel.0999_exemple"]
+    assert reponse["Retry-After"]
+    # Le front reste servi : l'utilisateur voit un message, pas une page blanche.
+    assert api.get("/sigrh/").status_code == 200
+    monkeypatch.setattr(migrations_a_jour, "migrations_en_attente", lambda: [])
+    assert api.get("/api/v1/public/identite/").status_code == 200
+
+
+def test_la_garde_des_migrations_voit_une_base_a_jour():
+    from config import migrations_a_jour
+
+    migrations_a_jour._etat.update(quand=0.0, noms=[])
+    assert migrations_a_jour.migrations_en_attente() == []

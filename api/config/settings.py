@@ -140,6 +140,7 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "config.securite.EnTetesSecurite",
+    "config.migrations_a_jour.MigrationsAJour",
     "config.statiques.WhiteNoiseFront",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
