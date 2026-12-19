@@ -5646,3 +5646,16 @@ def test_la_limite_globale_de_debit_repond_429(api, monkeypatch):
     monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "utilisateur", "4/min")
     codes = [api.get("/api/v1/agents/349812K/etats/", HTTP_AUTHORIZATION=f"Token {jeton}").status_code for _ in range(8)]
     assert codes[0] != 429 and 429 in codes
+
+
+def test_les_exports_lourds_ont_un_plafond_plus_bas(api, monkeypatch):
+    """Un export (ici l'état des congés) est limité plus bas que le reste de l'API."""
+    from rest_framework.throttling import SimpleRateThrottle
+
+    jeton = _token(api)
+    monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "lourd", "2/min")
+    codes = [
+        api.get("/api/v1/agents/349812K/social/rapport/", HTTP_AUTHORIZATION=f"Token {jeton}", HTTP_X_SANS_FOND="1").status_code
+        for _ in range(5)
+    ]
+    assert 429 in codes and codes[0] != 429

@@ -313,6 +313,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "utilisateur": _env("SIGRH_LIMITE_UTILISATEUR", "600/min"),
         "anonyme": _env("SIGRH_LIMITE_ANONYME", "120/min"),
+        # Exports et imports lourds (PDF, classeurs, archives), par compte.
+        "lourd": _env("SIGRH_LIMITE_LOURDE", "20/min"),
     },
     "EXCEPTION_HANDLER": "personnel.antivirus.gestionnaire_erreurs",
 }

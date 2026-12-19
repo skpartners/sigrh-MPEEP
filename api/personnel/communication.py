@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import relais
+from .limites import plafond_lourd
 from .taches import en_arriere_plan
 from .communications import _interdit
 from .models import Agent, ConsultationFlash, LecturePublication, Notification, Publication, ReponseSondage
@@ -696,6 +697,7 @@ def exporter(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@plafond_lourd
 def exporter_publication(request, pk: int):
     refus = _interdit(request.user, "lecture")
     if refus:

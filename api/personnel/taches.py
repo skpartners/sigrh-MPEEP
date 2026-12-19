@@ -33,6 +33,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.utils.encoders import JSONEncoder
 
+from .limites import plafond_lourd
 from .models import TacheFond
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,26 @@ def worker_disponible() -> bool:
     return _sonde["ok"]
 
 
+# Protection du worker : le plafond « lourd » limite le rythme des demandes, ces bornes limitent ce qui s'empile derrière lui.
+# Au-delà, la demande est refusée (429) plutôt que mise en file ; une demande restée trop longtemps en attente est abandonnée.
+TACHES_PAR_UTILISATEUR = 3
+TACHES_EN_FILE_MAX = 40
+ATTENTE_MAX = timedelta(minutes=15)
+
+
+def _file_saturee(utilisateur) -> str:
+    """Message de refus si l'utilisateur ou le worker a déjà trop de tâches en cours ; vide sinon."""
+    actives = TacheFond.objects.filter(
+        statut__in=[TacheFond.Statut.ATTENTE, TacheFond.Statut.EN_COURS],
+        cree_le__gt=timezone.now() - ATTENTE_MAX - timedelta(minutes=35),
+    )
+    if actives.filter(utilisateur=utilisateur).count() >= TACHES_PAR_UTILISATEUR:
+        return f"Vous avez déjà {TACHES_PAR_UTILISATEUR} traitements en cours. Attendez la fin de l'un d'eux avant d'en lancer un autre."
+    if actives.count() >= TACHES_EN_FILE_MAX:
+        return "Le serveur traite beaucoup de demandes en ce moment. Réessayez dans quelques minutes."
+    return ""
+
+
 def en_arriere_plan(libelle: str):
     """Confie la vue à Celery quand c'est possible ; sinon elle s'exécute dans la requête, comme avant."""
 
@@ -74,9 +95,13 @@ def en_arriere_plan(libelle: str):
         REGISTRE[nom] = vue
 
         @functools.wraps(vue)
+        @plafond_lourd
         def enveloppe(request, *args, **kwargs):
             if request.headers.get("X-Sans-Fond") == "1" or not worker_disponible():
                 return vue(request, *args, **kwargs)
+            refus = _file_saturee(request.user)
+            if refus:
+                return Response({"detail": refus}, status=429)
             tache = _creer(request, nom, libelle, kwargs)
             executer_vue.delay(str(tache.id))
             return Response({"tache": str(tache.id), "libelle": libelle}, status=202)
@@ -184,6 +209,16 @@ def executer_vue(identifiant: str) -> None:
     import personnel.urls  # noqa: F401
 
     tache = TacheFond.objects.select_related("utilisateur", "utilisateur__profil").get(pk=identifiant)
+    if timezone.now() - tache.cree_le > ATTENTE_MAX:
+        # Restée trop longtemps en file (worker arrêté ou saturé) : l'abandonner évite de produire un fichier que personne n'attend.
+        tache.statut = TacheFond.Statut.ECHEC
+        tache.code_http = 408
+        tache.message = "La demande a attendu trop longtemps. Relancez-la."
+        tache.termine_le = timezone.now()
+        _supprimer_entrees(tache)
+        tache.save()
+        _prevenir(tache)
+        return
     tache.statut = TacheFond.Statut.EN_COURS
     tache.save(update_fields=["statut"])
     jeton = COURANTE.set(identifiant)

@@ -53,6 +53,7 @@ from . import resume_carrieres
 from . import consultations, mots_de_passe
 from .adhesion import adhesion_complete
 from .authentification import connexion_bloquee, jeton_expire
+from .limites import plafond_lourd
 from .circuits_config import enregistrer, lister
 from .hors_ligne import idempotente
 from .hors_ligne_catalogue import ACTE, CONGE, DOSSIER, FICHIER, NOTIFICATION
@@ -838,6 +839,7 @@ def releve_conges(_request, matricule: str):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 @dans_le_perimetre
+@plafond_lourd
 def rapport_social(_request, matricule: str):
     from .rapports.documents import rendre_social
 
@@ -1227,6 +1229,7 @@ def _date_export(valeur: str) -> str:
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@plafond_lourd
 def exporter_situation(request):
     """Classeur Excel des agents d'une position (ou de tout l'effectif), dans le périmètre de la personne connectée."""
     from .classeur import habiller
