@@ -11,7 +11,7 @@ La base est un fichier **SQLite** : `api/db.sqlite3` (moteur `django.db.backends
 | API Django | `api/` | http://127.0.0.1:8101 |
 | Front React (Vite) | `client/` | http://127.0.0.1:9100 |
 
-Les maquettes d'origine sont dans `Templates/`. L'interface servie est entièrement React, dans `client/src/screens/` (accueil, connexion, tableau de bord, dossier, carrières, circuits, action sociale, formation).
+L'interface servie est entièrement React, dans `client/src/screens/` (accueil, connexion, tableau de bord, dossier, carrières, circuits, action sociale, formation).
 
 ## Démarrage local
 

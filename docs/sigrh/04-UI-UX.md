@@ -28,7 +28,7 @@ Deux cartes en tête : **GRH** et **Mon espace**. Menu utilisateur : Secrétaria
 | Utilisateurs | `screens/UtilisateursScreen.tsx` |
 
 ## 4. Direction visuelle
-Couleurs et logo réglés dans Paramètres (ministère). Styles dans `client/src/styles/app.css` ; Tailwind 4. Gabarits d'origine dans `Templates/`.
+Couleurs et logo réglés dans Paramètres (ministère). Styles dans `client/src/styles/app.css` ; Tailwind 4.
 
 ## 5. États
 Chargement, vide, erreur : à documenter écran par écran (à confirmer).

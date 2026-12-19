@@ -11,7 +11,7 @@ Interface, messages, commentaires métier et noms de modèles en français. Noms
 Branche courante : `feature/mon-espace-tableaux-de-bord`. Commits par lots cohérents, chaque commit doit compiler. Hooks respectés, jamais contournés. Push seulement sur demande.
 
 ## 3. Structure
-`api/` (Django), `client/` (React), `docs/`, `Templates/`, `scripts/import_personnel/`, `api/deploiement/`.
+`api/` (Django), `client/` (React), `docs/`, `scripts/import_personnel/`, `api/deploiement/`.
 
 ## 4. Nommage
 Modèles et fonctions métier en français, sans accents dans les identifiants. Écrans : `NomScreen.tsx`.

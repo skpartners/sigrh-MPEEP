@@ -26,7 +26,7 @@ Les Word se génèrent depuis ces fichiers : voir [word/README.md](word/README.m
 ## Documents du dépôt que ce dossier complète
 
 `README.md` (démarrage local, base, tâches de fond), `docs/IMPORT_PERSONNEL.md` (import du fichier du personnel),
-`api/deploiement/` (installation des services), `Templates/` (maquettes d'origine). Quand un chiffre ou un comportement y est
+`api/deploiement/` (installation des services). Quand un chiffre ou un comportement y est
 décrit, ce dossier le reprend sans le remplacer : en cas d'écart, le code fait foi.
 
 ## Ce que ce dossier ne dit pas

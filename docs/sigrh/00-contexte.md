@@ -88,7 +88,7 @@ Le dossier couvre l'application web, l'API, les tâches de fond et l'exploitatio
 
 ## 9. Documents sources
 
-README du dépôt, `docs/IMPORT_PERSONNEL.md`, `Templates/` (maquettes d'origine), et les comptes rendus de séances de travail avec le responsable RH (décisions sur le recrutement et les statistiques).
+README du dépôt, `docs/IMPORT_PERSONNEL.md`, et les comptes rendus de séances de travail avec le responsable RH (décisions sur le recrutement et les statistiques).
 
 ## 10. Décisions
 
