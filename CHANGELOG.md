@@ -1,0 +1,38 @@
+# Journal des modifications
+
+Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Numérotation [SemVer](https://semver.org/lang/fr/) :
+`MAJEUR.MINEUR.CORRECTIF`. Le numéro vit dans `api/pyproject.toml` et `client/package.json` (un test vérifie qu'ils concordent) ;
+l'API le déclare sur `/api/v1/health/` et le pied de page l'affiche. Chaque livraison est étiquetée `vX.Y.Z` dans Git.
+
+## [Non publié]
+
+## [0.2.0] - 2026-12-19
+
+Audit du 19 décembre 2026 (`docs/AUDIT-2026-12-19.md`), lots 1 à 5.
+
+### Ajouté
+- Logotype officiel du ministère : connexion, barre du haut (armoiries seules sur petit écran), accueil, pages publiques et
+  en-tête des exports Excel ; remplaçable dans Paramètres (migration 0204).
+- Santé détaillée `/api/v1/health/detail/` (base, cache, antivirus, worker, disque, dernière sauvegarde).
+- Journal d'audit `audit.log` (actions sensibles et exports, conservé 365 jours) et configuration `LOGGING` avec rotation.
+- L'API répond 503 tant qu'une migration est en attente, au lieu d'erreurs 500 muettes.
+- Script de déploiement `make deploiement` : sauvegarde, migrations, build, redémarrage et contrôle des trois services.
+- Intégration continue (ruff, tests, pip-audit, tsc, eslint, vitest, build), Dependabot, ruff et eslint configurés.
+- Plafonds de débit par utilisateur et par route lourde ; file de tâches bornée côté worker.
+- En-têtes de sécurité (CSP, Permissions-Policy, Referrer-Policy).
+
+### Modifié
+- « SIGRH-PORTEFEUILLE » devient « SIGRH ». Accueil : fonction de la ministre sous son portrait, mentions fictives retirées.
+- Textes de connexion en couleur sombre lisible.
+- Dépendances mises à jour (Django 5.2.20, Django REST framework 3.18.3, Pillow 13).
+- Python 3.12 au minimum.
+
+### Sécurité
+- Refus de démarrer en production avec une clé secrète absente ou publique ; administration Django fermée par défaut.
+- Lecture XML des imports protégée contre les entités externes.
+
+### Supprimé
+- Code mort (écran Carrières, génération d'actes obsolète, composants inutilisés) ; dossiers d'outils de développement du dépôt.
+
+## [0.1.0]
+Version de travail initiale, avant l'audit.

@@ -45,3 +45,21 @@ def test_une_demande_restee_trop_longtemps_en_file_est_abandonnee():
     taches.executer_vue(str(tache.pk))
     tache.refresh_from_db()
     assert tache.statut == TacheFond.Statut.ECHEC and tache.code_http == 408
+
+
+def test_la_surveillance_de_sante_alerte_une_fois_par_panne(monkeypatch):
+    from django.core.management import call_command
+
+    from personnel import sante, taches
+    from personnel.models import Notification
+
+    call_command("seed_demo")
+    monkeypatch.setattr(sante, "_disque", lambda: False)
+    assert taches.surveiller_sante() == "degrade"
+    envoyees = Notification.objects.filter(titre="Service dégradé").count()
+    assert envoyees >= 1
+    taches.surveiller_sante()  # même panne : pas de nouvelle alerte
+    assert Notification.objects.filter(titre="Service dégradé").count() == envoyees
+    monkeypatch.setattr(sante, "_disque", lambda: True)
+    assert taches.surveiller_sante() == "ok"
+    assert Notification.objects.filter(titre="Service rétabli").count() >= 1

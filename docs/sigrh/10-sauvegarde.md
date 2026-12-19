@@ -1,8 +1,8 @@
 # Sauvegarde — SIGRH
 
 Statut : draft
-Version : 0.2
-Date : 2026-12-10
+Version : 0.3
+Date : 2026-12-19
 
 ## 1. Constat
 Au 7 décembre, aucune sauvegarde automatique n'existait. Depuis le 10 décembre, une commande de sauvegarde chiffrée et
@@ -50,11 +50,31 @@ notifie les administrateurs dans l'application ; un échec de l'essai n'apparaî
 7. Redémarrer, vérifier la connexion et un dossier avec pièce jointe.
 8. Supprimer `C:\restauration` : son contenu n'est plus chiffré.
 
-## 4. Reste à décider
-Où garder la copie hors du serveur ; une conservation mensuelle sur 12 mois (non prévue par la commande).
+## 4. Objectifs proposés (à valider par le client)
+
+| Objectif | Valeur proposée | Pourquoi |
+| --- | --- | --- |
+| Fréquence | une sauvegarde par jour (13 h) | les données évoluent en journée, pas à la minute |
+| Point de reprise (perte maximale acceptée) | 24 heures | découle de la fréquence ; plus court = base répliquée, hors périmètre |
+| Délai de reprise (retour en service) | 4 heures ouvrées | réinstaller, restaurer, vérifier (§3) |
+| Conservation | 30 jours, jamais moins de 7 archives | déjà appliqué (`SIGRH_SAUVEGARDE_JOURS`) |
+| Conservation longue | 12 sauvegardes mensuelles : **non prévue**, à décider | la commande ne la fait pas |
+| Copie hors du serveur | obligatoire (`SIGRH_SAUVEGARDE_COPIE`, disque externe ou partage) | la perte du serveur emporte aussi les archives locales |
+| Clé de chiffrement | notée hors du serveur, avec une copie de `api\.env`, chez deux personnes | sans elle, aucune archive n'est lisible |
+
+Suivi automatique : `/api/v1/health/detail/` passe la sauvegarde à « ko » quand la dernière archive a plus de 36 heures.
 
 ## 5. Avant une migration
-Toujours un dump complet avant `make migrer-production`.
+`make deploiement` (script `api\deploiement\deployer.ps1`) fait une sauvegarde complète avant les migrations et s'arrête si elle échoue.
+
+### Essai de restauration sur une machine neuve (à faire une fois, avant la remise)
+L'essai hebdomadaire (`restaurer --essai`) prouve que l'archive se relit dans une base jetable ; il ne prouve pas la procédure
+complète. À réaliser une fois sur un poste vierge, en suivant §3 « Restaurer après un sinistre » **sans rien d'autre que
+l'archive, la clé et la copie de `.env`**, puis noter ici la date, la durée mesurée et les écarts :
+
+| Date | Réalisé par | Durée | Écarts constatés |
+| --- | --- | --- | --- |
+| à faire | | | |
 
 ## 6. Responsabilités
 À désigner (DSI ?). Décision ouverte.
@@ -66,4 +86,4 @@ Date de la dernière sauvegarde réussie, taille, dernier test de restauration :
 Tant que la tâche planifiée n'a pas réussi, la perte du serveur reste la perte des données.
 
 ## 9. Prochaines étapes
-Désigner le responsable, mettre en service, brancher le disque de copie.
+Désigner le responsable, mettre en service, brancher le disque de copie, faire l'essai sur machine neuve (§5), valider les objectifs (§4).

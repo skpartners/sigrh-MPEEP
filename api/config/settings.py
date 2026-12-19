@@ -1,9 +1,12 @@
 import os
+import tomllib
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Numéro de livraison (SemVer) : une seule source, `version` de pyproject.toml (le front et le CHANGELOG doivent porter le même).
+VERSION_APPLICATION = tomllib.loads((BASE_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 _HOTES_LOCAUX = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
 
 
@@ -148,9 +151,48 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "personnel.authentification.AuteurPdfMiddleware",
     "personnel.hors_ligne.SaisieHorsLigneMiddleware",
+    "config.audit.JournalAudit",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Journaux : console (capturée par NSSM, qui la fait tourner) et, si SIGRH_LOG_DIR est défini, des fichiers à rotation quotidienne.
+#   sigrh.log : tout ce que l'application signale (niveau SIGRH_LOG_NIVEAU, WARNING par défaut) ;
+#   audit.log : actions sensibles (config/audit.py), conservé SIGRH_AUDIT_JOURS jours (365 par défaut), jamais de corps de requête.
+_LOG_DIR = _env("SIGRH_LOG_DIR")
+_FORMAT = {"format": "{asctime} {levelname} {name} {message}", "style": "{", "datefmt": "%Y-%m-%d %H:%M:%S"}
+_HANDLERS = {"console": {"class": "logging.StreamHandler", "formatter": "standard"}}
+if _LOG_DIR:
+    Path(_LOG_DIR).mkdir(parents=True, exist_ok=True)
+    _HANDLERS["fichier"] = {
+        "class": "logging.handlers.TimedRotatingFileHandler",
+        "filename": str(Path(_LOG_DIR) / "sigrh.log"),
+        "when": "midnight",
+        "backupCount": int(_env("SIGRH_LOG_JOURS", "30")),
+        "encoding": "utf-8",
+        "delay": True,
+        "formatter": "standard",
+    }
+    _HANDLERS["audit"] = {
+        "class": "logging.handlers.TimedRotatingFileHandler",
+        "filename": str(Path(_LOG_DIR) / "audit.log"),
+        "when": "midnight",
+        "backupCount": int(_env("SIGRH_AUDIT_JOURS", "365")),
+        "encoding": "utf-8",
+        "delay": True,
+        "formatter": "standard",
+    }
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"standard": _FORMAT},
+    "handlers": _HANDLERS,
+    "root": {"handlers": [h for h in _HANDLERS if h != "audit"], "level": _env("SIGRH_LOG_NIVEAU", "WARNING").upper()},
+    "loggers": {
+        "sigrh": {"handlers": [h for h in _HANDLERS if h != "audit"], "level": "INFO", "propagate": False},
+        "sigrh.audit": {"handlers": list(_HANDLERS) if _LOG_DIR else ["console"], "level": "INFO", "propagate": False},
+    },
+}
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -298,6 +340,8 @@ CELERY_BEAT_SCHEDULE = {
     # Résultats de tâches de fond et fichiers de la messagerie : jamais conservés au-delà de leur durée.
     "purger-taches": {"task": "personnel.purger_taches", "schedule": 3600},
     "purger-medias": {"task": "personnel.purger_medias", "schedule": 1800},
+    # Santé (base, cache, antivirus, worker, disque, sauvegarde) : alerte aux administrateurs dans l'application.
+    "surveiller-sante": {"task": "personnel.surveiller_sante", "schedule": 600},
 }
 # Un worker traite plusieurs tâches à la fois (threads) : un long import ne bloque pas les rappels ni les autres exports.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1

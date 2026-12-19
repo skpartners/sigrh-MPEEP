@@ -319,3 +319,34 @@ def fichier_tache(request, identifiant):
     reponse = FileResponse(tache.fichier.open("rb"), content_type=tache.type_contenu or "application/octet-stream")
     reponse["Content-Disposition"] = f'attachment; filename="{tache.nom_fichier}"'
     return reponse
+
+
+@shared_task(name="personnel.surveiller_sante", ignore_result=True)
+def surveiller_sante() -> str:
+    """Contrôle la santé toutes les dix minutes et prévient les administrateurs dans l'application quand un composant tombe en panne.
+
+    Une seule alerte par panne (le même ensemble de composants en panne n'est pas resignalé avant six heures) ; un retour à la normale est signalé aussi.
+    """
+    from . import sante
+    from .models import Notification, Profil
+
+    global_, composants = sante.etat()
+    en_panne = ",".join(sorted(nom for nom, valeur in composants.items() if valeur == "ko"))
+    precedent = cache.get("sigrh:sante:alerte", "")
+    if en_panne == precedent:
+        return global_
+    cache.set("sigrh:sante:alerte", en_panne, 6 * 3600)
+    if not en_panne and not precedent:
+        return global_
+    titre = "Service rétabli" if not en_panne else "Service dégradé" if global_ == "degrade" else "Service en panne"
+    message = "Tous les composants répondent." if not en_panne else f"Composants en panne : {en_panne.replace(',', ', ')}."
+    for profil in Profil.objects.filter(administrateur=True).select_related("user"):
+        Notification.objects.create(
+            destinataire=profil.user,
+            categorie=Notification.Categorie.SYSTEME,
+            titre=titre,
+            message=message,
+            lien="/app",
+            creee_le=timezone.now(),
+        )
+    return global_

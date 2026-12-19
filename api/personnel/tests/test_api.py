@@ -5698,3 +5698,52 @@ def test_la_garde_des_migrations_voit_une_base_a_jour():
 
     migrations_a_jour._etat.update(quand=0.0, noms=[])
     assert migrations_a_jour.migrations_en_attente() == []
+
+
+def test_sante_detaillee_controle_les_dependances(api, monkeypatch):
+    from personnel import sante
+
+    reponse = api.get("/api/v1/health/detail/")
+    corps = reponse.json()
+    assert reponse.status_code == 200 and corps["status"] in {"ok", "degrade"}
+    assert corps["composants"]["base"] == "ok" and corps["composants"]["cache"] == "ok"
+    assert corps["version"] == api.get("/api/v1/health/").json()["version"]
+
+    # Une dépendance secondaire en panne : service dégradé mais toujours servi.
+    monkeypatch.setattr(sante, "_disque", lambda: False)
+    secondaire = api.get("/api/v1/health/detail/")
+    assert secondaire.status_code == 200 and secondaire.json()["status"] == "degrade"
+    assert secondaire.json()["composants"]["disque"] == "ko"
+
+    # La base en panne : 503, la supervision doit alerter.
+    monkeypatch.setattr(sante, "_base", lambda: False)
+    assert api.get("/api/v1/health/detail/").status_code == 503
+
+
+def test_le_journal_d_audit_trace_les_actions_sensibles_sans_corps(api, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="sigrh.audit")
+    jeton = api.post("/api/v1/auth/login/", {"matricule": "DRH-2018-044", "password": "Sigrh-Dev-2026"}, format="json").json()["token"]
+    auth = {"HTTP_AUTHORIZATION": f"Token {jeton}"}
+    api.post("/api/v1/parametres/inactivite/", {"minutes": 15}, format="json", **auth)
+    api.get("/api/v1/situation/export/", **auth)
+    api.get("/api/v1/me/", **auth)  # lecture ordinaire : pas tracée
+    lignes = [r.getMessage() for r in caplog.records if r.name == "sigrh.audit"]
+    assert any("ECRITURE POST /api/v1/auth/login/" in ligne for ligne in lignes)
+    assert any("ECRITURE POST /api/v1/parametres/inactivite/" in ligne and "auteur=DRH-2018-044" in ligne for ligne in lignes)
+    assert any("EXPORT GET /api/v1/situation/export/" in ligne for ligne in lignes)
+    assert not any("/api/v1/me/ " in ligne for ligne in lignes)
+    assert not any("Sigrh-Dev-2026" in ligne for ligne in lignes)
+
+
+def test_la_version_de_l_api_est_celle_du_front_et_du_journal_des_modifications():
+    import json
+    from pathlib import Path
+
+    from django.conf import settings
+
+    racine = Path(settings.BASE_DIR).parent
+    front = json.loads((racine / "client" / "package.json").read_text(encoding="utf-8"))["version"]
+    assert settings.VERSION_APPLICATION == front
+    assert f"## [{front}]" in (racine / "CHANGELOG.md").read_text(encoding="utf-8")

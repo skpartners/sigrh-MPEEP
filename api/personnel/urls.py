@@ -6,6 +6,7 @@ from . import consultations, acte_conge, absences, adhesion, secretariat, taches
 
 urlpatterns = [
     path("health/", views.health, name="health"),
+    path("health/detail/", views.health_detail, name="health-detail"),
     path("public/accueil/", views.accueil, name="accueil"),
     path("public/communications/", communications.publiques, name="communications-publiques"),
     path("public/communications/<int:pk>/piece/", communications.piece_publique, name="communications-publiques-piece"),

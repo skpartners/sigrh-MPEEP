@@ -47,7 +47,7 @@ from .models import (
     TypeFinCarriere,
 )
 from . import resume_carrieres
-from . import consultations, mots_de_passe
+from . import consultations, mots_de_passe, sante
 from .adhesion import adhesion_complete
 from .authentification import connexion_bloquee, jeton_expire
 from .limites import plafond_lourd
@@ -232,7 +232,18 @@ def _encadrant(user, profil) -> bool:
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health(_request):
-    return Response({"status": "ok", "service": "sigrh-api"})
+    return Response({"status": "ok", "service": "sigrh-api", "version": settings.VERSION_APPLICATION})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def health_detail(_request):
+    """Contrôle des dépendances (base, cache, antivirus, worker, disque, sauvegarde) pour la supervision : 503 si la base ou le cache sont en panne."""
+    global_, composants = sante.etat()
+    return Response(
+        {"status": global_, "service": "sigrh-api", "version": settings.VERSION_APPLICATION, "composants": composants},
+        status=503 if global_ == "ko" else 200,
+    )
 
 
 def _entier(valeur: int) -> str:

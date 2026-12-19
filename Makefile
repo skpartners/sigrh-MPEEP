@@ -9,7 +9,7 @@ JOURNAL    := api/logs/sigrh-service.log
 
 .DEFAULT_GOAL := aide
 .PHONY: aide dev api front installer build migrer migrer-production migrations tests verifier \
-        service-installer service-demarrer service-arreter service-redemarrer service-etat service-journal clamav-verifier deploiement redis-installer
+        service-installer service-demarrer service-arreter service-redemarrer service-etat service-journal clamav-verifier deploiement supervision-planifier redis-installer
 
 aide: ## Liste les cibles
 	@$(POWERSHELL) -File scripts/aide-make.ps1
@@ -89,4 +89,8 @@ celery-redemarrer: ## Redémarre le worker et beat (console administrateur)
 	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service SIGRH-Celery
 	@$(POWERSHELL) -File scripts/nssm-service.ps1 -Action restart -Service SIGRH-Celery-Beat
 
-deploiement: build migrer-production service-redemarrer celery-redemarrer ## Build, migrations de la production, redémarrage (console administrateur)
+supervision-planifier: ## Planifie la supervision externe toutes les 5 minutes (console administrateur)
+	@$(POWERSHELL) -File api/deploiement/planifier-supervision.ps1
+
+deploiement: ## Déploiement complet : sauvegarde, migrations, build, redémarrage des 3 services, contrôle de version (console administrateur)
+	@$(POWERSHELL) -File api/deploiement/deployer.ps1
