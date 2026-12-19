@@ -18,6 +18,9 @@ API : port 8101 ; front : port 9100. Base SQLite par défaut. `make tests` lance
 ## 2. Variables (`api/.env`)
 `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `SIGRH_SPA_ORIGINS`, `DJANGO_SECRET_KEY`, `SIGRH_HTTPS`, `SIGRH_CLAMAV*`, `CHANNEL_LAYERS_REDIS_URL`, `SIGRH_ADMIN_*`, ainsi que les paramètres PostgreSQL.
 
+### La clé secrète (`DJANGO_SECRET_KEY`)
+Elle doit compter 50 caractères au moins et rester propre à ce serveur. Elle signe les **QR codes de vérification** imprimés sur les états de dossier, ainsi que les liens temporaires vers les fichiers. **La changer invalide tous les QR codes déjà imprimés** (la page publique de vérification ne les reconnaît plus) et les liens en cours. Il faut donc la conserver avec les sauvegardes (coffre du client, jamais dans le dépôt) et ne la faire tourner qu'en cas de fuite, en prévenant les services qui ont des états imprimés en circulation. Une clé dédiée aux QR codes est une évolution possible : elle permettrait de faire tourner la clé générale sans toucher aux états imprimés.
+
 ## 3. Serveur de production
 Services Windows (NSSM) : `SIGRH`, `SIGRH-Celery`, `SIGRH-Celery-Beat`, `SIGRH-Redis` (127.0.0.1:6410), `ClamAV-Daemon` (127.0.0.1:3310), `ClamAV-Freshclam`.
 
