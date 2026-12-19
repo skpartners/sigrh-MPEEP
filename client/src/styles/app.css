@@ -1443,6 +1443,27 @@ a[class*="rounded"]:not(.lien-etendu):active {
   }
 }
 
+/* Téléphone : les boutons d'action (icône + libellé court) ne montrent que l'icône ; le libellé reste le nom accessible. */
+@media (max-width: 39.99em) {
+  main [data-action-icone] {
+    gap: 0;
+    font-size: 0;
+    min-width: 2.75rem;
+    padding-inline: 0.75rem;
+  }
+  main [data-action-icone] > .icone {
+    font-size: 1.25rem;
+  }
+  main [data-action-icone] > :not(.icone) {
+    display: none;
+  }
+  /* Fil d'Ariane : zone d'appui confortable au doigt. */
+  nav[aria-label="Fil d'Ariane"] a {
+    display: inline-block;
+    padding-block: 0.65rem;
+  }
+}
+
 /* Téléphone : filtres et onglets de page sur une seule rangée qui défile, au lieu de plusieurs lignes inégales. */
 @media (max-width: 39.99em) {
   main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {

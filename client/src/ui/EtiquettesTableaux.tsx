@@ -48,6 +48,27 @@ function ouvrirAuClavier(event: KeyboardEvent) {
   cible.click();
 }
 
+/**
+ * Téléphone : les boutons d'action « icône + libellé » ne gardent que l'icône (le libellé passe en nom accessible et en infobulle).
+ * Seuls sont retenus les boutons faits d'une icône et d'un texte court, hors tableaux, fenêtres, menus, onglets et validations de
+ * formulaire, où le libellé reste affiché. `data-garder-libelle` ou `w-full` laissent le libellé en place.
+ */
+const ACTIONS_EXCLUES = "table, dialog, [role=dialog], [role=tablist], [role=menu], [role=listbox], nav, aside";
+
+function reduireActionsEnIcones() {
+  document.querySelectorAll<HTMLElement>("main :is(button, a):not([data-action-icone]):not([data-garder-libelle]):not([type=submit]):not(.w-full)").forEach((bouton) => {
+    if (bouton.closest(ACTIONS_EXCLUES) || bouton.getAttribute("role") === "tab") return;
+    const enfants = [...bouton.children];
+    if (enfants.length === 0 || enfants.length > 3 || !enfants.every((enfant) => enfant.classList.contains("icone") || (enfant.tagName === "SPAN" && enfant.childElementCount === 0))) return;
+    if (enfants.filter((enfant) => !enfant.classList.contains("icone")).length > 1) return; // un seul libellé : pas de pastille de compteur à cacher
+    const libelle = texteVisible(bouton);
+    if (libelle.length === 0 || libelle.length > 28) return;
+    bouton.dataset.actionIcone = "";
+    if (!bouton.hasAttribute("aria-label")) bouton.setAttribute("aria-label", libelle);
+    if (!bouton.hasAttribute("title")) bouton.setAttribute("title", libelle);
+  });
+}
+
 export function EtiquettesTableaux() {
   const { pathname } = useLocation();
 
@@ -58,6 +79,7 @@ export function EtiquettesTableaux() {
       frame = requestAnimationFrame(() => {
         etiqueter();
         rendreAccessibles();
+        reduireActionsEnIcones();
       });
     };
     planifier();

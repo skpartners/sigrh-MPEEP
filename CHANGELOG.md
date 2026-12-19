@@ -9,6 +9,7 @@ l'API le déclare sur `/api/v1/health/` et le pied de page l'affiche. Chaque liv
 ### Modifié
 - Premier chargement du front : 156 Ko compressés au lieu de 717 Ko (écrans chargés à la demande, graphiques à part).
 - Téléphone : barre de modules en bas, pied de page retiré (mentions légales dans le menu du compte), titre compact, filtres sur une rangée.
+- Téléphone : les boutons d'action (icône + libellé court) ne montrent que l'icône ; le libellé reste leur nom accessible. Tableaux, fenêtres, onglets et validations de formulaire gardent leur texte.
 - Page de connexion : défile normalement au lieu de rétrécir sur les petits écrans.
 - Lignes et cartes « Modifier … » utilisables au clavier ; garde d'erreurs d'affichage (global et par page).
 
