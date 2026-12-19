@@ -1409,6 +1409,40 @@ a[class*="rounded"]:not(.lien-etendu):active {
   }
 }
 
+/* Barre de modules du téléphone : la pastille glisse avec un petit rebond, l'icône active « pop », l'appui enfonce l'icône. */
+.barre-pastille {
+  transition: transform 620ms linear(0, 0.027, 0.096, 0.192, 0.303, 0.42, 0.535, 0.643, 0.74, 0.825, 0.895, 0.952, 0.997, 1.029, 1.052, 1.065, 1.072, 1.073, 1.071, 1.065, 1.058, 1.049, 1.041, 1.032, 1.025, 1.018, 1.012, 1.007, 1.003, 1);
+}
+.barre-icone {
+  transition: transform 160ms ease-out;
+}
+.barre-entree:active .barre-icone {
+  transform: scale(0.86);
+}
+@keyframes barre-pop {
+  0% { transform: scale(0.72) translateY(3px); }
+  55% { transform: scale(1.2) translateY(-3px); }
+  100% { transform: scale(1) translateY(0); }
+}
+@keyframes barre-libelle {
+  from { opacity: 0.4; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .barre-icone-active > * {
+    animation: barre-pop 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .barre-entree[aria-current="page"] > span:last-child {
+    animation: barre-libelle 320ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barre-pastille,
+  .barre-icone {
+    transition: none;
+  }
+}
+
 /* Téléphone : filtres et onglets de page sur une seule rangée qui défile, au lieu de plusieurs lignes inégales. */
 @media (max-width: 39.99em) {
   main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {

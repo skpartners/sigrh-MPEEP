@@ -336,24 +336,58 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   );
 }
 
+let dernierCentreBarre: number | null = null;
 const LIBELLE_COURT: Record<string, string> = { "Service courrier": "Courrier", "Mon espace": "Mon espace" };
 
-/** Téléphone : les modules en barre du bas (icône et libellé court), à la place du pied de page. */
+/** Téléphone : les modules en barre du bas (icône et libellé court), à la place du pied de page. La pastille glisse d'un module à l'autre. */
 function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | null; acces: SessionUser["acces"]; pathname: string }) {
   const modules = NAV.flatMap((section) => section.liens).filter((lien) => !lien.horsAccueil && !lien.bientot && moduleAutorise(acces, lien));
-  const entree = "flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 font-label-sm text-[0.6875rem] leading-tight";
-  const pastille = (actif: boolean) => `flex h-7 w-12 items-center justify-center rounded-full transition-colors ${actif ? "bg-primary/20 text-on-surface" : "text-on-surface-variant"}`;
+  const barre = useRef<HTMLElement>(null);
+  // Chaque écran remonte sa propre coquille : la position précédente est gardée hors du composant, pour que la pastille parte de
+  // là où elle était et glisse jusqu'au nouveau module au lieu d'apparaître.
+  const [centre, setCentre] = useState<number | null>(dernierCentreBarre);
+  const actifCle = pathname === "/app" ? "/app" : courant?.to ?? "";
+
+  // Le centre de l'entrée active est mesuré sur la barre : juste à toute largeur, et après une rotation de l'écran.
+  useLayoutEffect(() => {
+    let image = 0;
+    const mesurer = (animer: boolean) => {
+      const actif = barre.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      const suivant = actif ? actif.offsetLeft + actif.offsetWidth / 2 : null;
+      dernierCentreBarre = suivant;
+      // Une image d'attente : la position d'avant est peinte, puis la nouvelle déclenche la transition.
+      if (animer) image = requestAnimationFrame(() => setCentre(suivant));
+      else setCentre(suivant);
+    };
+    mesurer(true);
+    const surRedimension = () => mesurer(false);
+    window.addEventListener("resize", surRedimension);
+    return () => {
+      cancelAnimationFrame(image);
+      window.removeEventListener("resize", surRedimension);
+    };
+  }, [actifCle, modules.length]);
+
+  const entree = "barre-entree relative z-10 flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 font-label-sm text-[0.6875rem] leading-tight transition-colors duration-300";
+  const icone = (actif: boolean) => `barre-icone flex h-7 w-12 items-center justify-center ${actif ? "barre-icone-active text-on-surface" : "text-on-surface-variant"}`;
   return (
-    <nav aria-label="Modules" className="flex sm:hidden">
+    <nav ref={barre} aria-label="Modules" className="relative flex sm:hidden">
+      {centre !== null ? (
+        <span
+          aria-hidden="true"
+          className="barre-pastille pointer-events-none absolute left-0 top-1.5 h-7 w-12 rounded-full bg-primary/25"
+          style={{ transform: `translateX(${centre - 24}px)` }}
+        />
+      ) : null}
       <Link to="/app" aria-current={pathname === "/app" ? "page" : undefined} className={`${entree} ${pathname === "/app" ? "font-bold text-on-surface" : "text-on-surface-variant"}`}>
-        <span className={pastille(pathname === "/app")}><Icone nom="home" className="text-[1.375rem]" /></span>
+        <span className={icone(pathname === "/app")}><Icone nom="home" className="text-[1.375rem]" /></span>
         Accueil
       </Link>
       {modules.map((lien) => {
         const actif = pathname !== "/app" && courant?.to === lien.to;
         return (
           <Link key={lien.to} to={destinationModule(acces, lien)} aria-current={actif ? "page" : undefined} className={`${entree} ${actif ? "font-bold text-on-surface" : "text-on-surface-variant"}`}>
-            <span className={pastille(actif)}><Icone nom={lien.icone} className="text-[1.375rem]" /></span>
+            <span className={icone(actif)}><Icone nom={lien.icone} className="text-[1.375rem]" /></span>
             <span className="max-w-full truncate">{LIBELLE_COURT[lien.libelle] ?? lien.libelle}</span>
           </Link>
         );
