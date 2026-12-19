@@ -243,13 +243,6 @@ def _corps_acte_demande(feuille, demande) -> list:
     return corps
 
 
-def _date_visa_final(demande):
-    from ..demande_acte import visa_final
-
-    visa = visa_final(demande)
-    return visa.date if visa else None
-
-
 def _visa_de(demande) -> str:
     from ..demande_acte import visa_initial
 
@@ -324,25 +317,6 @@ def rendre_dossier(agent, url_verification: str = "", empreinte: str = "") -> by
     from .dossier_cv import rendre_dossier_cv
 
     return rendre_dossier_cv(agent, _signataire(), url_verification, empreinte)
-
-
-def _rendre_dossier_ancien(agent) -> bytes:
-    return assembler(
-        _meta_agent(
-            agent,
-            "dossier",
-            "Dossier numérique",
-            "État administratif du dossier individuel",
-            "dossier individuel confidentiel",
-            "Dossier",
-            CARRIERES,
-            "CONFIDENTIEL",
-            "bulletin",
-            "DOSSIER",
-        ),
-        lambda feuille: _corps_dossier(feuille, agent),
-        _signataire(),
-    )
 
 
 def rendre_registre(publications) -> bytes:
@@ -684,163 +658,6 @@ def _corps_social(feuille, agent) -> list:
     return histoire
 
 
-def _corps_dossier(feuille, agent) -> list:
-    from ..present import projection, situation_administrative
-
-    actes = list(agent.actes.all())
-    evaluations = list(agent.evaluations.all())
-    absences = list(agent.absences.all())
-    formations = list(agent.formations.all())
-    prestations = list(agent.prestations.all())
-    pieces = list(agent.pieces.all())
-    demandes = list(agent.demandes.all())
-    visas = list(agent.visas_dossier.all())
-    proj = projection(agent)
-    histoire = [
-        *_identite_dossier(feuille, agent),
-        Spacer(1, 3 * mm),
-        metriques(feuille, [
-            ("Actes", str(len(actes))),
-            ("Pièces", str(len(pieces))),
-            ("Reliquat de congés", f"{agent.reliquat_conges} j"),
-            ("Radiation", _iso(proj["date_radiation"]) if proj else "—"),
-        ]),
-        Spacer(1, 4 * mm),
-        *_sections_profil(feuille, agent),
-        *section(feuille, "Situation administrative"),
-        fiche(feuille, [
-            (ligne["libelle"], _valeur_situation(ligne["valeur"]))
-            for ligne in situation_administrative(agent)
-        ]),
-        Spacer(1, 3 * mm),
-        fiche(feuille, [
-            ("Téléphone", agent.telephone),
-            ("Courriel", agent.courriel),
-            ("Lieu de travail", agent.localisation),
-            ("Habilitation", agent.habilitation),
-            ("Visite médicale", agent.visite_medicale),
-            ("Affiliation CGRAE", agent.affiliation_cgrae),
-        ]),
-    ]
-    if proj:
-        histoire += [
-            Spacer(1, 2 * mm),
-            *texte(
-                feuille,
-                f"Projection indicative : prochain échelon {proj['prochain_echelon'] or '—'} "
-                f"le {_iso(proj['date_prochain_echelon'])}, radiation des cadres le {_iso(proj['date_radiation'])} "
-                f"(limite d'âge {proj['age_limite']} ans, {proj['service_restant']}).",
-            ),
-        ]
-    histoire += [
-        Spacer(1, 3 * mm),
-        *section(feuille, "Parcours fonction Publique"),
-        tableau(
-            feuille,
-            ["Date d'effet", "Nature", "Intitulé", "Acte"],
-            [
-                [_jour(item.date_effet), item.get_type_display(), item.intitule + (f" : {item.detail}" if item.detail else ""), item.reference_acte]
-                for item in agent.parcours.all()
-            ],
-            [1.2, 1.2, 3.2, 1.4],
-            compact=True,
-        ),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Actes et décisions"),
-        tableau(
-            feuille,
-            ["Référence", "Nature", "Effet", "Statut"],
-            [
-                [item.reference, item.nature, _jour(item.date_effet), item.get_statut_display()]
-                for item in actes
-            ],
-            [1.6, 2.2, 1.6, 1.6],
-            compact=True,
-        ),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Notations"),
-        tableau(
-            feuille,
-            ["Exercice", "Note", "Mention", "Statut"],
-            [
-                [str(item.annee), f"{item.note} / 20", item.mention, item.statut]
-                for item in evaluations
-            ],
-            [1, 1, 2, 2],
-            compact=True,
-        ),
-    ]
-    if evaluations and evaluations[0].appreciation:
-        histoire += [Spacer(1, 2 * mm), *texte(feuille, f"Dernière appréciation ({evaluations[0].annee}). {evaluations[0].appreciation}")]
-    histoire += [
-        Spacer(1, 3 * mm),
-        *section(feuille, "Congés et absences"),
-        _tableau_jours(feuille, absences),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Formations"),
-        _tableau_formations(feuille, formations),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Action sociale"),
-        *_fiche_sociale(feuille, agent),
-        KeepTogether([
-            *section(feuille, "Prestations"),
-            _tableau_prestations(feuille, prestations),
-        ]),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Pièces versées au dossier"),
-        tableau(
-            feuille,
-            ["Intitulé", "Catégorie", "Dépôt", "Contrôle"],
-            [
-                [item.intitule, item.categorie, _jour(item.date_depot), "Vérifiée" if item.verifiee else "À vérifier"]
-                for item in pieces
-            ],
-            [2.4, 1.4, 1.6, 1.2],
-            compact=True,
-        ),
-        Spacer(1, 2 * mm),
-        *texte(
-            feuille,
-            "Les scans restent consultables dans le dossier numérique. "
-            "Le présent état en dresse la situation administrative à la date d'édition.",
-        ),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Demandes"),
-        tableau(
-            feuille,
-            ["Référence", "Nature", "Étape", "Échéance"],
-            [[item.reference, item.nature, item.etape, item.echeance] for item in demandes],
-            [1.4, 1.8, 2, 1.4],
-            compact=True,
-        ),
-        Spacer(1, 3 * mm),
-        *section(feuille, "Visas du dossier"),
-        tableau(
-            feuille,
-            ["Instance", "Avis", "Date", "Référence"],
-            [
-                [item.instance, item.avis, _jour(item.date), item.reference]
-                for item in visas
-            ],
-            [2, 1.4, 1.6, 1.6],
-            compact=True,
-        ),
-    ]
-    if agent.ayants_droit.exists():
-        histoire += [
-            Spacer(1, 3 * mm),
-            *section(feuille, "Ayants droit"),
-            tableau(
-                feuille,
-                ["Nom", "Lien", "Statut"],
-                [[item.nom, item.lien, item.statut] for item in agent.ayants_droit.all()],
-                [2.2, 1.6, 1.4],
-                compact=True,
-            ),
-        ]
-    return histoire
-
-
 def _sections_profil(feuille, agent) -> list:
     """Ce que l'agent renseigne dans son profil : état civil, coordonnées, famille et parcours académique."""
     naissance = " à ".join(part for part in (_iso(agent.date_naissance.isoformat()) if agent.date_naissance else "", agent.lieu_naissance) if part)
@@ -911,45 +728,6 @@ def _valeur_situation(valeur) -> str:
     if len(texte_valeur) >= 10 and texte_valeur[4:5] == "-" and texte_valeur[7:8] == "-":
         return _iso(texte_valeur)
     return texte_valeur
-
-
-def _tableau_jours(feuille, absences) -> Table:
-    return tableau_reporte(
-        feuille,
-        ["Début", "Fin", "Jours", "Nature", "Statut"],
-        [[_jour(item.debut), _jour(item.fin), f"{item.jours} j", item.nature, item.statut] for item in absences],
-        [1.4, 1.4, 0.8, 2, 1.4],
-        [[None, None, float(item.jours), None, None] for item in absences],
-        compact=True,
-    )
-
-
-def _tableau_formations(feuille, formations) -> Table:
-    return tableau_reporte(
-        feuille,
-        ["Intitulé", "Organisme", "Début", "Heures", "Statut"],
-        [
-            [item.intitule, item.organisme, _jour(item.debut), str(item.heures), item.statut]
-            for item in formations
-        ],
-        [2, 1.6, 1.4, 0.8, 1.2],
-        [[None, None, None, float(item.heures), None] for item in formations],
-        compact=True,
-    )
-
-
-def _tableau_prestations(feuille, prestations) -> Table:
-    return tableau_reporte(
-        feuille,
-        ["Référence", "Nature", "Demandée le", "Montant (FCFA)", "Statut"],
-        [
-            [item.reference, item.nature, _jour(item.date_demande), _entier(item.montant), item.statut]
-            for item in prestations
-        ],
-        [1.4, 1.6, 1.4, 1.3, 1.3],
-        [[None, None, None, float(item.montant), None] for item in prestations],
-        compact=True,
-    )
 
 
 def _fiche_sociale(feuille, agent) -> list:
@@ -1430,28 +1208,6 @@ def _identite_serree(feuille, agent) -> Table:
         ("LINEBELOW", (0, 0), (-1, -2), 0.2, FILET),
     ]))
     return tableau
-
-
-def _identite_dossier(feuille, agent) -> list:
-    """Identité du dossier numérique, avec le portrait lorsqu'il est lisible."""
-    identite = _champs_identite(agent)
-    portrait = _portrait(agent)
-    if portrait is None:
-        return [*section(feuille, "Identité administrative"), fiche(feuille, identite)]
-    cote = 32 * mm
-    reste = largeur() - cote - 4 * mm
-    ligne = Table([[portrait, fiche(feuille, identite, reste)]], colWidths=[cote + 4 * mm, reste])
-    ligne.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (0, 0), "MIDDLE"),
-        ("VALIGN", (1, 0), (1, 0), "TOP"),
-        ("ALIGN", (0, 0), (0, 0), "CENTER"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (0, 0), 4 * mm),
-        ("RIGHTPADDING", (1, 0), (1, 0), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-    ]))
-    return [*section(feuille, "Identité administrative"), ligne]
 
 
 class _PortraitRond(Flowable):
