@@ -145,7 +145,7 @@ function BandeIndicateurs({ kpis }: { kpis: Kpi[] | undefined }) {
             ))
           : kpis.map((kpi) => (
               <li key={kpi.libelle} className="motion-content bg-surface-container-lowest p-5 flex flex-col gap-3 min-w-0">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <span className="flex items-center gap-2.5 min-w-0">
                     <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${TON_PASTILLE[kpi.ton] ?? TON_PASTILLE.primary}`}>
                       <Icone nom={kpi.icone} className="text-xl" />
@@ -153,7 +153,7 @@ function BandeIndicateurs({ kpis }: { kpis: Kpi[] | undefined }) {
                     <span className="font-label-lg text-label-lg text-on-surface-variant">{kpi.libelle}</span>
                   </span>
                   {kpi.badge ? (
-                    <span className={`font-label-sm text-label-sm px-2 py-0.5 rounded-full whitespace-nowrap ${TON_BADGE[kpi.badge_ton] ?? TON_BADGE.neutre}`}>{kpi.badge}</span>
+                    <span className={`font-label-sm text-label-sm px-2 py-0.5 rounded-full max-w-full truncate ${TON_BADGE[kpi.badge_ton] ?? TON_BADGE.neutre}`}>{kpi.badge}</span>
                   ) : null}
                 </div>
                 <p className="flex items-baseline gap-1.5">
