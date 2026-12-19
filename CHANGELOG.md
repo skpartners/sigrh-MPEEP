@@ -6,6 +6,14 @@ l'API le déclare sur `/api/v1/health/` et le pied de page l'affiche. Chaque liv
 
 ## [Non publié]
 
+### Modifié
+- Premier chargement du front : 156 Ko compressés au lieu de 717 Ko (écrans chargés à la demande, graphiques à part).
+- Page de connexion : défile normalement au lieu de rétrécir sur les petits écrans.
+- Lignes et cartes « Modifier … » utilisables au clavier ; garde d'erreurs d'affichage (global et par page).
+
+### Corrigé
+- Statistiques : l'état des retraités (source « dossier de retraite ») provoquait une erreur 500 sur le calcul de l'année de départ.
+
 ## [0.2.0] - 2026-12-19
 
 Audit du 19 décembre 2026 (`docs/AUDIT-2026-12-19.md`), lots 1 à 5.

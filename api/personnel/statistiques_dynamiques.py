@@ -831,7 +831,8 @@ def _expression_champ(champ: Champ, prefixe: str = "", ref: str = "pk", periodes
     if champ.calcul == "annee":
         return ExtractYear(chemin)
     if champ.calcul == "annee_depart_retraite":
-        return _annee_depart_retraite(chemin, f"{prefixe}grade")
+        # Le grade se lit au même niveau que la date de naissance (sur l'agent, ou sur l'enregistrement d'une source rattachée à l'agent).
+        return _annee_depart_retraite(chemin, f"{chemin.removesuffix('date_naissance')}grade")
     if champ.calcul == "tranche_age":
         return _tranche(chemin)
     if champ.calcul == "tranche_detail":

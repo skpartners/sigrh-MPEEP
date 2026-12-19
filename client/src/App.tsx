@@ -1,64 +1,73 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { etatConnexion, useEnLigne } from "./hors-ligne/connexion";
-import { useEffect, useRef, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { MotDePasseObligatoireScreen } from "./screens/MotDePasseObligatoireScreen";
 import { RequireAuth } from "./auth/RequireAuth";
-import { AbsencesScreen, CongesScreen, DisciplineScreen, FinCarriereScreen, SituationScreen } from "./screens/carrieres/Rubriques";
-import { DotationScreen } from "./screens/dotation/DotationScreen";
-import { CircuitsScreen } from "./screens/CircuitsScreen";
-import { HabilitationsScreen } from "./screens/HabilitationsScreen";
-import { StatistiquesScreen } from "./screens/StatistiquesScreen";
-import { CommunicationScreen } from "./screens/CommunicationScreen";
-import { SondageScreen } from "./screens/SondageScreen";
-import { ParametresScreen } from "./screens/ParametresScreen";
-import { ImpressionScreen } from "./screens/secretariat/ImpressionScreen";
-import { CourrierScreen } from "./screens/secretariat/CourrierScreen";
-import { SecretariatScreen } from "./screens/secretariat/SecretariatScreen";
-import { StructuresScreen } from "./screens/StructuresScreen";
-import { UtilisateursScreen } from "./screens/UtilisateursScreen";
-import { AideScreen } from "./screens/AideScreen";
-import { AdhesionScreen } from "./screens/AdhesionScreen";
-import { DashboardScreen } from "./screens/DashboardScreen";
-import { DossierScreen } from "./screens/DossierScreen";
-import { DossiersEnCoursScreen } from "./screens/mon-espace/DossiersEnCoursScreen";
-import { MaTeamScreen } from "./screens/mon-espace/MaTeamScreen";
-import { MonEspaceScreen } from "./screens/mon-espace/MonEspaceScreen";
-import { ValidationsScreen } from "./screens/mon-espace/ValidationsScreen";
-import { BesoinsScreen } from "./screens/ModuleScreens";
-import { CartographieScreen } from "./screens/gpec/CartographieScreen";
-import { MobiliteInterneScreen } from "./screens/gpec/MobiliteInterneScreen";
-import { FormationScreen } from "./screens/formation/FormationScreen";
-import { CguScreen } from "./screens/CguScreen";
-import { VerificationDossierScreen } from "./screens/VerificationDossier";
-import { ConfidentialiteScreen } from "./screens/ConfidentialiteScreen";
-import { HomeScreen } from "./screens/HomeScreen";
-import { HubScreen } from "./screens/HubScreen";
-import { LoginScreen } from "./screens/LoginScreen";
-import { ProtectionDonneesScreen } from "./screens/ProtectionDonneesScreen";
 import { api, getToken, logout } from "./api/client";
 import { TOKEN_KEY } from "./api/adresse";
-import { MessagerieProvider } from "./screens/Messagerie";
-import { CouleursApplication } from "./ui/Couleurs";
+import { MessagerieProvider } from "./screens/Messagerie";import { CouleursApplication } from "./ui/Couleurs";
 import { FeedbackProvider } from "./ui/Feedback";
 import { EtiquettesTableaux } from "./ui/EtiquettesTableaux";
 import { PageMotion, TopProgress } from "./ui/Motion";
 import { NouvelleVersion } from "./ui/NouvelleVersion";
 import { TempsReelProvider } from "./ui/TempsReel";
 import { HorsLigne } from "./hors-ligne/HorsLigne";
+import { Chargement } from "./ui/Chargement";
+import { GardeErreurs } from "./ui/GardeErreurs";
 import { queryClient } from "./hors-ligne/queryClient";
-import { AgentScreen } from "./screens/AgentScreen";
-import { BilanCarriereScreen } from "./screens/grh/BilanCarriereScreen";
-import { BilanSatisfactionScreen } from "./screens/grh/BilanSatisfactionScreen";
-import { DistinctionsScreen } from "./screens/grh/DistinctionsScreen";
-import { FormationBilanScreen, FormationSuiviScreen } from "./screens/grh/FormationSuiviScreen";
-import { GrhAccueilScreen } from "./screens/grh/GrhAccueilScreen";
-import { ProgrammationScreen } from "./screens/grh/ProgrammationScreen";
-import { ProjetsEtudesScreen } from "./screens/ProjetsEtudesScreen";
-import { TicketsDsiScreen } from "./screens/TicketsDsiScreen";
+
+// Chaque écran est un fichier à part, chargé à la première visite de sa route : le premier chargement ne contient que la coquille.
+const MotDePasseObligatoireScreen = lazy(() => import("./screens/MotDePasseObligatoireScreen").then((m) => ({ default: m.MotDePasseObligatoireScreen })));
+const AbsencesScreen = lazy(() => import("./screens/carrieres/Rubriques").then((m) => ({ default: m.AbsencesScreen })));
+const CongesScreen = lazy(() => import("./screens/carrieres/Rubriques").then((m) => ({ default: m.CongesScreen })));
+const DisciplineScreen = lazy(() => import("./screens/carrieres/Rubriques").then((m) => ({ default: m.DisciplineScreen })));
+const FinCarriereScreen = lazy(() => import("./screens/carrieres/Rubriques").then((m) => ({ default: m.FinCarriereScreen })));
+const SituationScreen = lazy(() => import("./screens/carrieres/Rubriques").then((m) => ({ default: m.SituationScreen })));
+const DotationScreen = lazy(() => import("./screens/dotation/DotationScreen").then((m) => ({ default: m.DotationScreen })));
+const CircuitsScreen = lazy(() => import("./screens/CircuitsScreen").then((m) => ({ default: m.CircuitsScreen })));
+const HabilitationsScreen = lazy(() => import("./screens/HabilitationsScreen").then((m) => ({ default: m.HabilitationsScreen })));
+const StatistiquesScreen = lazy(() => import("./screens/StatistiquesScreen").then((m) => ({ default: m.StatistiquesScreen })));
+const CommunicationScreen = lazy(() => import("./screens/CommunicationScreen").then((m) => ({ default: m.CommunicationScreen })));
+const SondageScreen = lazy(() => import("./screens/SondageScreen").then((m) => ({ default: m.SondageScreen })));
+const ParametresScreen = lazy(() => import("./screens/ParametresScreen").then((m) => ({ default: m.ParametresScreen })));
+const ImpressionScreen = lazy(() => import("./screens/secretariat/ImpressionScreen").then((m) => ({ default: m.ImpressionScreen })));
+const CourrierScreen = lazy(() => import("./screens/secretariat/CourrierScreen").then((m) => ({ default: m.CourrierScreen })));
+const SecretariatScreen = lazy(() => import("./screens/secretariat/SecretariatScreen").then((m) => ({ default: m.SecretariatScreen })));
+const StructuresScreen = lazy(() => import("./screens/StructuresScreen").then((m) => ({ default: m.StructuresScreen })));
+const UtilisateursScreen = lazy(() => import("./screens/UtilisateursScreen").then((m) => ({ default: m.UtilisateursScreen })));
+const AideScreen = lazy(() => import("./screens/AideScreen").then((m) => ({ default: m.AideScreen })));
+const AdhesionScreen = lazy(() => import("./screens/AdhesionScreen").then((m) => ({ default: m.AdhesionScreen })));
+const DashboardScreen = lazy(() => import("./screens/DashboardScreen").then((m) => ({ default: m.DashboardScreen })));
+const DossierScreen = lazy(() => import("./screens/DossierScreen").then((m) => ({ default: m.DossierScreen })));
+const DossiersEnCoursScreen = lazy(() => import("./screens/mon-espace/DossiersEnCoursScreen").then((m) => ({ default: m.DossiersEnCoursScreen })));
+const MaTeamScreen = lazy(() => import("./screens/mon-espace/MaTeamScreen").then((m) => ({ default: m.MaTeamScreen })));
+const MonEspaceScreen = lazy(() => import("./screens/mon-espace/MonEspaceScreen").then((m) => ({ default: m.MonEspaceScreen })));
+const ValidationsScreen = lazy(() => import("./screens/mon-espace/ValidationsScreen").then((m) => ({ default: m.ValidationsScreen })));
+const BesoinsScreen = lazy(() => import("./screens/ModuleScreens").then((m) => ({ default: m.BesoinsScreen })));
+const CartographieScreen = lazy(() => import("./screens/gpec/CartographieScreen").then((m) => ({ default: m.CartographieScreen })));
+const MobiliteInterneScreen = lazy(() => import("./screens/gpec/MobiliteInterneScreen").then((m) => ({ default: m.MobiliteInterneScreen })));
+const FormationScreen = lazy(() => import("./screens/formation/FormationScreen").then((m) => ({ default: m.FormationScreen })));
+const CguScreen = lazy(() => import("./screens/CguScreen").then((m) => ({ default: m.CguScreen })));
+const VerificationDossierScreen = lazy(() => import("./screens/VerificationDossier").then((m) => ({ default: m.VerificationDossierScreen })));
+const ConfidentialiteScreen = lazy(() => import("./screens/ConfidentialiteScreen").then((m) => ({ default: m.ConfidentialiteScreen })));
+const HomeScreen = lazy(() => import("./screens/HomeScreen").then((m) => ({ default: m.HomeScreen })));
+const HubScreen = lazy(() => import("./screens/HubScreen").then((m) => ({ default: m.HubScreen })));
+const LoginScreen = lazy(() => import("./screens/LoginScreen").then((m) => ({ default: m.LoginScreen })));
+const ProtectionDonneesScreen = lazy(() => import("./screens/ProtectionDonneesScreen").then((m) => ({ default: m.ProtectionDonneesScreen })));
+const AgentScreen = lazy(() => import("./screens/AgentScreen").then((m) => ({ default: m.AgentScreen })));
+const BilanCarriereScreen = lazy(() => import("./screens/grh/BilanCarriereScreen").then((m) => ({ default: m.BilanCarriereScreen })));
+const BilanSatisfactionScreen = lazy(() => import("./screens/grh/BilanSatisfactionScreen").then((m) => ({ default: m.BilanSatisfactionScreen })));
+const DistinctionsScreen = lazy(() => import("./screens/grh/DistinctionsScreen").then((m) => ({ default: m.DistinctionsScreen })));
+const FormationBilanScreen = lazy(() => import("./screens/grh/FormationSuiviScreen").then((m) => ({ default: m.FormationBilanScreen })));
+const FormationSuiviScreen = lazy(() => import("./screens/grh/FormationSuiviScreen").then((m) => ({ default: m.FormationSuiviScreen })));
+const GrhAccueilScreen = lazy(() => import("./screens/grh/GrhAccueilScreen").then((m) => ({ default: m.GrhAccueilScreen })));
+const ProgrammationScreen = lazy(() => import("./screens/grh/ProgrammationScreen").then((m) => ({ default: m.ProgrammationScreen })));
+const ProjetsEtudesScreen = lazy(() => import("./screens/ProjetsEtudesScreen").then((m) => ({ default: m.ProjetsEtudesScreen })));
+const TicketsDsiScreen = lazy(() => import("./screens/TicketsDsiScreen").then((m) => ({ default: m.TicketsDsiScreen })));
 
 export function App() {
   return (
+    <GardeErreurs pleinePage>
     <QueryClientProvider client={queryClient}>
       <CouleursApplication />
       <BrowserRouter basename="/sigrh" useTransitions={false}>
@@ -68,7 +77,8 @@ export function App() {
           <NouvelleVersion />
           <SessionApplicative>
           <PublicMotion>
-            <Routes>
+            <GardeRoute>
+              <Routes>
               <Route path="/" element={<HomeScreen />} />
               <Route path="/connexion" element={<LoginScreen />} />
               <Route path="/verification/:jeton" element={<VerificationDossierScreen />} />
@@ -126,12 +136,24 @@ export function App() {
               <Route path="/app/tickets-dsi" element={<RequireAuth><TicketsDsiScreen /></RequireAuth>} />
               <Route path="/app/sondage" element={<RequireAuth><SondageScreen /></RequireAuth>} />
               <Route path="/app/aide" element={<RequireAuth><AideScreen /></RequireAuth>} />
-            </Routes>
+              </Routes>
+            </GardeRoute>
           </PublicMotion>
           </SessionApplicative>
         </FeedbackProvider>
       </BrowserRouter>
     </QueryClientProvider>
+    </GardeErreurs>
+  );
+}
+
+/** Garde par route : l'erreur d'un écran n'emporte pas la barre ni la session ; changer de page la réarme. */
+function GardeRoute({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <GardeErreurs cle={pathname}>
+      <Suspense fallback={<Chargement />}>{children}</Suspense>
+    </GardeErreurs>
   );
 }
 

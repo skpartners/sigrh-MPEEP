@@ -85,5 +85,24 @@ export default defineConfig(({ command }) => ({
   // Secours si Vite est lancé sans --outDir : ne pas vider client/dist, que le service peut tenir.
   // `npm run build` passe un dossier neuf (construire-dist.mjs) puis recopie dans dist.
   // L'aperçu (commande serve) continue de lire client/dist.
-  ...(command === "build" ? { build: { outDir: "dist-transit", emptyOutDir: true } } : {}),
+  ...(command === "build"
+    ? {
+        build: {
+          outDir: "dist-transit",
+          emptyOutDir: true,
+          chunkSizeWarningLimit: 650, // echarts (graphiques) est volontairement isolé
+          // Les graphiques (echarts) pèsent 700 Ko : un fichier à part, chargé seulement par les écrans qui en dessinent.
+          // React et ses bibliothèques changent rarement : un fichier stable, gardé en cache d'une livraison à l'autre.
+          rollupOptions: {
+            output: {
+              manualChunks(id: string) {
+                if (/node_modules[\\/](echarts|zrender)[\\/]/.test(id)) return "graphiques";
+                if (/node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|@tanstack)[\\/]/.test(id)) return "socle";
+                return undefined;
+              },
+            },
+          },
+        },
+      }
+    : {}),
 }));

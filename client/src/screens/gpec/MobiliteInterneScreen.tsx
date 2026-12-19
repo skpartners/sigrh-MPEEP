@@ -176,7 +176,7 @@ export function MobiliteInterneScreen() {
                   </thead>
                   <tbody>
                     {donnees.positions.map((item) => (
-                      <tr key={item.id} className={`border-t border-hairline ${donnees.peut_demander ? "cursor-pointer hover:bg-surface-container-low" : ""}`} onClick={donnees.peut_demander ? () => setPosition({ matricule: item.agent.matricule, nom: item.agent.nom_complet }) : undefined}>
+                      <tr key={item.id} data-ouvrable title={donnees.peut_demander ? `Demander une mobilité pour ${item.agent.nom_complet}` : undefined} className={`border-t border-hairline ${donnees.peut_demander ? "cursor-pointer hover:bg-surface-container-low" : ""}`} onClick={donnees.peut_demander ? () => setPosition({ matricule: item.agent.matricule, nom: item.agent.nom_complet }) : undefined}>
                         <td className="px-3 py-2 font-semibold text-on-surface">{item.agent.nom_complet}<span className="ml-2 font-normal text-on-surface-variant">{item.agent.matricule}</span></td>
                         <td className="px-3 py-2">{item.type_libelle}</td>
                         <td className="px-3 py-2 text-on-surface-variant">{item.structure_accueil || "—"}</td>

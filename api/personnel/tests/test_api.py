@@ -5747,3 +5747,13 @@ def test_la_version_de_l_api_est_celle_du_front_et_du_journal_des_modifications(
     front = json.loads((racine / "client" / "package.json").read_text(encoding="utf-8"))["version"]
     assert settings.VERSION_APPLICATION == front
     assert f"## [{front}]" in (racine / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_l_etat_des_retraites_calcule_l_annee_de_depart_depuis_le_dossier_de_retraite(api):
+    """Régression : sur une source rattachée à l'agent, le grade se lisait au mauvais niveau (erreur 500)."""
+    auth = _connexion(api, "DRH-2018-044")
+    reponse = api.get(
+        "/api/v1/statistiques/agents/?source=retraites&champs=agent.annee_depart_retraite,agent.grade,agent.sexe&croisements=&periodes={}",
+        **auth,
+    )
+    assert reponse.status_code == 200, reponse.content[:300]

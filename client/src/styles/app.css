@@ -211,8 +211,12 @@ html {
 button:focus-visible,
 a:focus-visible,
 [role="button"]:focus-visible,
-input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--color-primary-container);
+input[type="checkbox"]:focus-visible,
+tr[tabindex]:focus-visible,
+li[tabindex]:focus-visible,
+article[tabindex]:focus-visible {
+  /* Sombre et non orange : l'orange sur blanc n'atteint pas les 3:1 exigés pour un repère d'interface (WCAG 1.4.11). */
+  outline: 2px solid var(--color-on-surface);
   outline-offset: 2px;
 }
 
@@ -1399,12 +1403,6 @@ a[class*="rounded"]:not(.lien-etendu):active {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
 }
-/* Connexion : la carte se réduit d'un bloc à la hauteur réellement disponible (LoginScreen mesure
-   et pose --echelle-carte). « scale » est indépendant de « transform », que l'animation d'entrée utilise. */
-.login-carte {
-  scale: var(--echelle-carte, 1);
-}
-
 /*
  * Le contenu de l'application défile entre la barre du haut et le pied de page, qui restent en place : le curseur de
  * défilement ne remonte plus derrière eux. Les marges calées sur ces barres (var(--haut-entete), var(--haut-pied)) valent

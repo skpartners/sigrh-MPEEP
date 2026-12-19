@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, getToken, setToken } from "../api/client";
@@ -27,38 +27,6 @@ export function LoginScreen() {
   const feedback = useFeedback();
   const versIntro = useRef(slideTo);
   versIntro.current = slideTo;
-
-  // La page de connexion ne défile jamais : la carte s'adapte à la hauteur de l'écran.
-  useEffect(() => {
-    const racine = document.documentElement;
-    const avant = racine.style.overflow;
-    racine.style.overflow = "hidden";
-    return () => {
-      racine.style.overflow = avant;
-    };
-  }, []);
-
-  // Zoom du navigateur, taille de police, message d'erreur : la carte est mesurée telle qu'elle
-  // s'affiche et réduite juste assez pour tenir dans la hauteur utile.
-  const pageRef = useRef<HTMLElement>(null);
-  const carteRef = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const page = pageRef.current;
-    const carte = carteRef.current;
-    if (!page || !carte) return;
-    const ajuster = () => {
-      const style = getComputedStyle(page);
-      const utile = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const naturelle = carte.offsetHeight;
-      const echelle = naturelle > utile && naturelle > 0 ? Math.max(0.4, utile / naturelle) : 1;
-      carte.style.setProperty("--echelle-carte", echelle.toFixed(3));
-    };
-    ajuster();
-    const observateur = new ResizeObserver(ajuster);
-    observateur.observe(page);
-    observateur.observe(carte);
-    return () => observateur.disconnect();
-  }, []);
 
   useEffect(() => {
     if (pending) return;
@@ -111,7 +79,7 @@ export function LoginScreen() {
   }
 
   return (
-    <main ref={pageRef} className="relative flex h-dvh items-center justify-center overflow-hidden bg-[#1a2430] px-4 pt-16 pb-6 court:pt-14 court:pb-3 tres-court:pt-11 tres-court:pb-2 text-on-primary">
+    <main className="relative flex min-h-dvh items-center justify-center bg-[#1a2430] px-4 pt-16 pb-6 court:pt-14 court:pb-3 tres-court:pt-11 tres-court:pb-2 text-on-primary">
       <img
         src={`${import.meta.env.BASE_URL}DGPE%20siege.jpg`}
         alt=""
@@ -132,7 +100,7 @@ export function LoginScreen() {
         Accueil
       </Link>
 
-      <section ref={carteRef} className="login-carte motion-overlay-card relative z-10 w-full max-w-lg rounded-2xl border border-white/40 bg-white/20 px-6 py-8 court:py-5 tres-court:py-4 shadow-[0_20px_60px_color-mix(in_oklab,var(--color-primary)_32%,transparent)] backdrop-blur-2xl sm:px-8">
+      <section className="motion-overlay-card relative z-10 w-full max-w-lg rounded-2xl border border-white/40 bg-white/20 px-6 py-8 court:py-5 tres-court:py-4 shadow-[0_20px_60px_color-mix(in_oklab,var(--color-primary)_32%,transparent)] backdrop-blur-2xl sm:px-8">
         <div className="bande-drapeau absolute inset-x-0 top-0 rounded-t-2xl" aria-hidden="true" />
         <header className="mb-8 court:mb-5 tres-court:mb-3 text-center">
           <h1 className="m-0">
