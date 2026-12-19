@@ -5627,3 +5627,22 @@ def test_la_liste_des_etats_remis_est_reservee_au_gestionnaire(api):
     assert liste.status_code == 200
     assert len(liste.json()) == 1 and liste.json()[0]["revoque_le"] is None
     assert api.get("/api/v1/agents/349812K/etats/").status_code == 401
+
+
+def test_les_pages_portent_les_en_tetes_de_securite(client):
+    reponse = client.get("/sigrh/")
+    assert "default-src 'self'" in reponse["Content-Security-Policy"]
+    assert "script-src 'self'" in reponse["Content-Security-Policy"]
+    assert reponse["Referrer-Policy"] == "same-origin"
+    assert reponse["X-Content-Type-Options"] == "nosniff"
+    assert "camera=()" in reponse["Permissions-Policy"]
+
+
+def test_la_limite_globale_de_debit_repond_429(api, monkeypatch):
+    """Au-delà du plafond, un compte valide reçoit 429 plutôt que de saturer l'API."""
+    from rest_framework.throttling import SimpleRateThrottle
+
+    jeton = _token(api)
+    monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "utilisateur", "4/min")
+    codes = [api.get("/api/v1/agents/349812K/etats/", HTTP_AUTHORIZATION=f"Token {jeton}").status_code for _ in range(8)]
+    assert codes[0] != 429 and 429 in codes

@@ -83,6 +83,9 @@ if not DEBUG and (SECRET_KEY in _CLES_REFUSEES or len(SECRET_KEY) < 50):
         "Générer : python -c \"import secrets; print(secrets.token_urlsafe(64))\""
     )
 
+# Politique de contenu (CSP) des pages HTML ; SIGRH_CSP=false la retire en cas d'urgence (voir config/securite.py).
+CSP_ACTIVE = _env("SIGRH_CSP", "true").lower() in {"1", "true", "yes"}
+
 # Administration Django (sigrh/admin/) : ouverte en développement seulement, sauf demande explicite.
 ADMIN_DJANGO = _env("SIGRH_ADMIN_DJANGO", "true" if DEBUG else "false").lower() in {"1", "true", "yes"}
 
@@ -132,6 +135,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "config.securite.EnTetesSecurite",
     "config.statiques.WhiteNoiseFront",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -305,5 +309,10 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "UNAUTHENTICATED_USER": None,
+    "DEFAULT_THROTTLE_CLASSES": ["personnel.limites.LimiteUtilisateur", "personnel.limites.LimiteAnonyme"],
+    "DEFAULT_THROTTLE_RATES": {
+        "utilisateur": _env("SIGRH_LIMITE_UTILISATEUR", "600/min"),
+        "anonyme": _env("SIGRH_LIMITE_ANONYME", "120/min"),
+    },
     "EXCEPTION_HANDLER": "personnel.antivirus.gestionnaire_erreurs",
 }
