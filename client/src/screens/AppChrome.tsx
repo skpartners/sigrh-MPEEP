@@ -342,8 +342,28 @@ const LIBELLE_COURT: Record<string, string> = { "Service courrier": "Courrier", 
 
 /** Téléphone : les modules en barre du bas (icône et libellé court), à la place du pied de page. La pastille glisse d'un module à l'autre. */
 function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | null; acces: SessionUser["acces"]; pathname: string }) {
-  const modules = NAV.flatMap((section) => section.liens).filter((lien) => !lien.horsAccueil && !lien.bientot && moduleAutorise(acces, lien));
+  const permis = NAV.flatMap((section) => section.liens).filter((lien) => !lien.horsAccueil && !lien.bientot && moduleAutorise(acces, lien));
+  // Seuls les modules auxquels l'utilisateur a droit figurent dans la barre. Au-delà de cinq entrées (Accueil compris), les
+  // derniers passent derrière « Plus », qui ouvre une feuille au-dessus de la barre.
+  const ENTREES_MAX = 5;
+  const trop = permis.length + 1 > ENTREES_MAX;
+  const modules = trop ? permis.slice(0, ENTREES_MAX - 2) : permis;
+  const autres = trop ? permis.slice(ENTREES_MAX - 2) : [];
+  const dansAutres = pathname !== "/app" && autres.some((lien) => lien.to === courant?.to);
+  const [plusOuvert, setPlusOuvert] = useState(false);
+  useEffect(() => setPlusOuvert(false), [pathname]);
   const barre = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!plusOuvert) return;
+    const echap = (event: KeyboardEvent) => { if (event.key === "Escape") setPlusOuvert(false); };
+    const dehors = (event: PointerEvent) => { if (!barre.current?.contains(event.target as Node)) setPlusOuvert(false); };
+    document.addEventListener("keydown", echap);
+    document.addEventListener("pointerdown", dehors);
+    return () => {
+      document.removeEventListener("keydown", echap);
+      document.removeEventListener("pointerdown", dehors);
+    };
+  }, [plusOuvert]);
   // Chaque écran remonte sa propre coquille : la position précédente est gardée hors du composant, pour que la pastille parte de
   // là où elle était et glisse jusqu'au nouveau module au lieu d'apparaître.
   const [centre, setCentre] = useState<PositionBarre | null>(dernierePositionBarre);
@@ -367,7 +387,7 @@ function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | n
       cancelAnimationFrame(image);
       window.removeEventListener("resize", surRedimension);
     };
-  }, [actifCle, modules.length]);
+  }, [actifCle, modules.length, dansAutres]);
 
   const entree = "barre-entree relative z-10 flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-full px-1 py-1.5 font-label-sm text-[0.6875rem] leading-tight transition-colors duration-300";
   const icone = (actif: boolean) => `barre-icone flex h-7 w-10 items-center justify-center ${actif ? "barre-icone-active text-on-surface" : "text-on-surface-variant"}`;
@@ -393,6 +413,34 @@ function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | n
           </Link>
         );
       })}
+      {autres.length > 0 ? (
+        <>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={plusOuvert}
+            aria-current={dansAutres ? "page" : undefined}
+            onClick={() => setPlusOuvert((ouvert) => !ouvert)}
+            className={`${entree} ${dansAutres || plusOuvert ? "font-bold text-on-surface" : "text-on-surface-variant"}`}
+          >
+            <span className={icone(dansAutres)}><Icone nom="more_horiz" className="text-[1.375rem]" /></span>
+            Plus
+          </button>
+          {plusOuvert ? (
+            <div role="menu" aria-label="Autres modules" className="barre-plus flex flex-col absolute bottom-full right-0 z-20 mb-2 min-w-[13rem] rounded-3xl border border-hairline/60 bg-white/90 p-1.5 shadow-xl backdrop-blur-2xl">
+              {autres.map((lien) => {
+                const actif = courant?.to === lien.to;
+                return (
+                  <Link key={lien.to} role="menuitem" to={destinationModule(acces, lien)} aria-current={actif ? "page" : undefined} className={`flex items-center gap-3 rounded-full px-4 py-2.5 font-label-lg text-label-lg ${actif ? "bg-primary/20 font-bold text-on-surface" : "text-on-surface"}`}>
+                    <Icone nom={lien.icone} className="text-[1.375rem]" />
+                    {lien.libelle}
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </nav>
   );
 }
