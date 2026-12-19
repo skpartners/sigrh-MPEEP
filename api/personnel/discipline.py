@@ -15,6 +15,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .outils import prochaine_reference
 from .models import Agent, BlocEcran, Notification, PieceJointe, PositionAdministrative, ProcedureDisciplinaire, SanctionDisciplinaire, SessionParitaire, libelle_sanction
 from .roles import ROLES_SIMPLES
 from .rapports.convocation import Signataire, rendre_convocation
@@ -323,11 +324,7 @@ def _saisir(request):
     regles = _regles(blocs)
     delai = int(regles["delai_jours"])
     with transaction.atomic():
-        numero = ProcedureDisciplinaire.objects.filter(reference__startswith=f"DISC-{aujourd_hui.year}-").count() + 1
-        reference = f"DISC-{aujourd_hui.year}-{numero:03d}"
-        while ProcedureDisciplinaire.objects.filter(reference=reference).exists():
-            numero += 1
-            reference = f"DISC-{aujourd_hui.year}-{numero:03d}"
+        reference = prochaine_reference(ProcedureDisciplinaire, "reference", f"DISC-{aujourd_hui.year}-", 3)
         item = ProcedureDisciplinaire.objects.create(
             reference=reference, agent=agent, saisine=aujourd_hui, grief=grief[:160], description=description,
             degre=degre, rapporteur=rapporteur.nom_complet[:120] if rapporteur else "",
@@ -519,11 +516,7 @@ def fixer_session(request):
     description = (donnees.get("description") or "").strip()
     annee = timezone.localtime(quand).year
     with transaction.atomic():
-        numero = SessionParitaire.objects.filter(code__startswith=f"{str(annee)[2:]}-S").count() + 1
-        code = f"{str(annee)[2:]}-S{numero}"
-        while SessionParitaire.objects.filter(code=code).exists():
-            numero += 1
-            code = f"{str(annee)[2:]}-S{numero}"
+        code = prochaine_reference(SessionParitaire, "code", f"{str(annee)[2:]}-S", 1)
         item = SessionParitaire.objects.create(
             code=code, intitule=intitule[:120], date=quand, etat=etat, ordre_du_jour=ordre[:240],
             description=description, composition=composition, lieu=lieu,

@@ -22,11 +22,13 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .outils import prochaine_reference
 from .communication import EXTENSIONS, TAILLE_MAX, _est_drh
 from .dossiers_perimetre import (
     INSTRUCTIONS,
@@ -307,13 +309,7 @@ def _journaliser(dossier: DossierEnCours, auteur, nature: str, texte: str = "") 
 
 
 def _reference() -> str:
-    annee = timezone.localdate().year
-    nombre = DossierEnCours.objects.filter(reference__startswith=f"DOS-{annee}-").count() + 1
-    reference = f"DOS-{annee}-{nombre:04d}"
-    while DossierEnCours.objects.filter(reference=reference).exists():
-        nombre += 1
-        reference = f"DOS-{annee}-{nombre:04d}"
-    return reference
+    return prochaine_reference(DossierEnCours, "reference", f"DOS-{timezone.localdate().year}-", 4)
 
 
 def _compte(identifiant) -> User | None:
@@ -434,16 +430,17 @@ def dossiers(request):
         instruction = instruction or traitement
     if tache and not cibles:
         return Response({"detail": "Choisissez à qui confier la tâche : un collaborateur ou un service."}, status=400)
-    dossier = DossierEnCours.objects.create(
-        reference=_reference(), nature=nature, objet=objet, provenance="" if tache else _texte(donnees.get("provenance"), 200), recu_le=recu,
-        traitement=traitement, delai=delai,
-        reference_courrier="" if tache else _texte(donnees.get("reference_courrier"), 80), date_courrier=date_courrier,
-        responsable_suivi=suivi, responsable_execution=execution, enregistre_par=request.user, piece=fichier or "", prochaine_relance=relance,
-        cloture_auto=_booleen(donnees.get("cloture_auto")) if "cloture_auto" in donnees else True,
-        confidentiel=_booleen(donnees.get("confidentiel")),
-        # Une date de relance déjà échue à l'enregistrement n'appelle pas de rappel : l'imputation vient de partir.
-        rappel_pour=relance if relance is not None and relance <= timezone.localdate() else None,
-    )
+    with transaction.atomic():
+        dossier = DossierEnCours.objects.create(
+            reference=_reference(), nature=nature, objet=objet, provenance="" if tache else _texte(donnees.get("provenance"), 200), recu_le=recu,
+            traitement=traitement, delai=delai,
+            reference_courrier="" if tache else _texte(donnees.get("reference_courrier"), 80), date_courrier=date_courrier,
+            responsable_suivi=suivi, responsable_execution=execution, enregistre_par=request.user, piece=fichier or "", prochaine_relance=relance,
+            cloture_auto=_booleen(donnees.get("cloture_auto")) if "cloture_auto" in donnees else True,
+            confidentiel=_booleen(donnees.get("confidentiel")),
+            # Une date de relance déjà échue à l'enregistrement n'appelle pas de rappel : l'imputation vient de partir.
+            rappel_pour=relance if relance is not None and relance <= timezone.localdate() else None,
+        )
     _journaliser(
         dossier, request.user, JournalDossier.Nature.ENREGISTREMENT,
         "Tâche confiée." if tache else f"Dossier enregistré. Provenance : {dossier.provenance or 'non précisée'}.",

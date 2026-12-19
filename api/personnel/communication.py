@@ -6,12 +6,14 @@ from pathlib import Path
 from django.contrib.auth.models import User
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import relais
+from .outils import prochaine_reference
 from .limites import plafond_lourd
 from .taches import en_arriere_plan
 from .communications import _interdit
@@ -532,9 +534,7 @@ def _tableau() -> dict:
 
 
 def _reference() -> str:
-    annee = timezone.localdate().year
-    nombre = Publication.objects.filter(reference__contains=f"{annee}-COM-").count() + 1
-    return f"REF/MPEEP/DRH/{annee}-COM-{nombre:03d}"
+    return prochaine_reference(Publication, "reference", f"REF/MPEEP/DRH/{timezone.localdate().year}-COM-", 3)
 
 
 def _lire(corps: dict) -> dict:
@@ -617,15 +617,16 @@ def tableau(request):
             return Response({"detail": "Choisissez au moins un responsable qui relaiera la communication."}, status=400)
         saisie["perimetre_detail"] = relais.libelle_choix(choisis)
     diffuser = _oui(request.data.get("diffuser"), False)
-    publication = Publication.objects.create(
-        reference=_reference(),
-        statut=Publication.Statut.VISA if diffuser else Publication.Statut.BROUILLON,
-        etape_visa=ETAPE_DRH if diffuser else "",
-        signataire=request.user.get_full_name() or request.user.username,
-        auteur=request.user,
-        piece=piece or "",
-        **saisie,
-    )
+    with transaction.atomic():
+        publication = Publication.objects.create(
+            reference=_reference(),
+            statut=Publication.Statut.VISA if diffuser else Publication.Statut.BROUILLON,
+            etape_visa=ETAPE_DRH if diffuser else "",
+            signataire=request.user.get_full_name() or request.user.username,
+            auteur=request.user,
+            piece=piece or "",
+            **saisie,
+        )
     if choisis:
         relais.confier(publication, request.user, choisis, str(request.data.get("message_relais") or "").strip())
     return Response(_ligne(publication), status=201)

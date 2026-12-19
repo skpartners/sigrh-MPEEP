@@ -11,6 +11,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .outils import prochaine_reference
 from .taches import en_arriere_plan
 from .classeur import habiller
 from .nomenclature import FAMILLES, SOURCE
@@ -105,10 +106,7 @@ def _journal(user, titre: str) -> None:
 
 
 def _reference(prefixe: str, modele, annee: int) -> str:
-    racine = f"{prefixe}-{annee}-"
-    dernier = modele.objects.filter(reference__startswith=racine).order_by("-reference").first()
-    numero = int(dernier.reference.rsplit("-", 1)[-1]) + 1 if dernier else 1
-    return f"{racine}{numero:03d}"
+    return prochaine_reference(modele, "reference", f"{prefixe}-{annee}-", 3)
 
 
 def _choix(data, cle: str, choices, libelle: str):

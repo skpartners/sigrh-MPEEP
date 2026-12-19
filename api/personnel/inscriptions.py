@@ -6,6 +6,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 
+from .outils import prochaine_reference
 from .models import Demande, InscriptionFormation, Notification, SessionFormation, VisaDemande
 from .signatures import copie_signature
 
@@ -174,15 +175,7 @@ def _creer(destinataire, titre: str, message: str, lien: str) -> None:
 
 
 def _reference(annee: int) -> str:
-    prefixe = f"DM-{annee}-"
-    dernier = Demande.objects.filter(reference__startswith=prefixe).order_by("-reference").first()
-    numero = 1
-    if dernier is not None:
-        try:
-            numero = int(dernier.reference.rsplit("-", 1)[-1]) + 1
-        except ValueError:
-            numero = Demande.objects.filter(reference__startswith=prefixe).count() + 1
-    return f"{prefixe}{numero:04d}"
+    return prochaine_reference(Demande, "reference", f"DM-{annee}-", 4)
 
 
 def _visas_initiaux(demande: Demande, aujourd_hui) -> None:

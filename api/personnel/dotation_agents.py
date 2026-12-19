@@ -20,6 +20,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .outils import prochaine_reference
 from .besoins import _est_pilote
 from .models import (
     Agent,
@@ -133,12 +134,7 @@ def _date(valeur):
 
 
 def _reference(prefixe: str, modele, annee: int) -> str:
-    dernier = modele.objects.filter(reference__startswith=f"{prefixe}-{annee}-").count()
-    while True:
-        dernier += 1
-        reference = f"{prefixe}-{annee}-{dernier:03d}"
-        if not modele.objects.filter(reference=reference).exists():
-            return reference
+    return prochaine_reference(modele, "reference", f"{prefixe}-{annee}-", 3)
 
 
 # --- Lignes -------------------------------------------------------------------------------------

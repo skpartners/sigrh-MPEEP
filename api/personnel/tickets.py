@@ -14,6 +14,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 
+from .outils import prochaine_reference
 from .models import Notification, Profil, TicketDsi
 from .utilisateurs import est_administrateur
 
@@ -42,13 +43,7 @@ def _texte(valeur, maximum: int) -> str:
 
 
 def _reference() -> str:
-    annee = timezone.localdate().year
-    nombre = TicketDsi.objects.filter(reference__startswith=f"TKT-{annee}-").count() + 1
-    reference = f"TKT-{annee}-{nombre:04d}"
-    while TicketDsi.objects.filter(reference=reference).exists():
-        nombre += 1
-        reference = f"TKT-{annee}-{nombre:04d}"
-    return reference
+    return prochaine_reference(TicketDsi, "reference", f"TKT-{timezone.localdate().year}-", 4)
 
 
 def _ligne(ticket: TicketDsi) -> dict:
