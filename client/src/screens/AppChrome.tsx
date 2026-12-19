@@ -305,9 +305,9 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
           </PageMotion>
         </main>
       </div>
-      <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 bg-white/80 backdrop-blur-2xl border-t border-hairline/60 shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] max-sm:p-0 sm:py-4 court:py-2 sm:px-8">
+      <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 sm:bg-white/80 sm:backdrop-blur-2xl sm:border-t sm:border-hairline/60 sm:shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] max-sm:px-3 max-sm:pt-1 sm:py-4 court:py-2 sm:px-8">
         {/* Filet du drapeau, fixe (pied de page). */}
-        <div className="bande-drapeau absolute top-0 left-0 right-0 [--epaisseur-drapeau:3px]" aria-hidden="true" />
+        <div className="bande-drapeau absolute top-0 left-0 right-0 [--epaisseur-drapeau:3px] max-sm:hidden" aria-hidden="true" />
         <BarreModulesMobile courant={courant} acces={me.data?.acces} pathname={pathname} />
         <div className="mx-auto hidden max-w-[120rem] flex-col items-center justify-between gap-1 sm:flex sm:flex-row sm:gap-4">
           <p className="font-label-sm text-label-sm text-on-surface-variant text-center sm:text-left">
@@ -336,7 +336,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   );
 }
 
-let dernierCentreBarre: number | null = null;
+type PositionBarre = { gauche: number; largeur: number };
+let dernierePositionBarre: PositionBarre | null = null;
 const LIBELLE_COURT: Record<string, string> = { "Service courrier": "Courrier", "Mon espace": "Mon espace" };
 
 /** Téléphone : les modules en barre du bas (icône et libellé court), à la place du pied de page. La pastille glisse d'un module à l'autre. */
@@ -345,7 +346,7 @@ function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | n
   const barre = useRef<HTMLElement>(null);
   // Chaque écran remonte sa propre coquille : la position précédente est gardée hors du composant, pour que la pastille parte de
   // là où elle était et glisse jusqu'au nouveau module au lieu d'apparaître.
-  const [centre, setCentre] = useState<number | null>(dernierCentreBarre);
+  const [centre, setCentre] = useState<PositionBarre | null>(dernierePositionBarre);
   const actifCle = pathname === "/app" ? "/app" : courant?.to ?? "";
 
   // Le centre de l'entrée active est mesuré sur la barre : juste à toute largeur, et après une rotation de l'écran.
@@ -353,8 +354,8 @@ function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | n
     let image = 0;
     const mesurer = (animer: boolean) => {
       const actif = barre.current?.querySelector<HTMLElement>('[aria-current="page"]');
-      const suivant = actif ? actif.offsetLeft + actif.offsetWidth / 2 : null;
-      dernierCentreBarre = suivant;
+      const suivant = actif ? { gauche: actif.offsetLeft, largeur: actif.offsetWidth } : null;
+      dernierePositionBarre = suivant;
       // Une image d'attente : la position d'avant est peinte, puis la nouvelle déclenche la transition.
       if (animer) image = requestAnimationFrame(() => setCentre(suivant));
       else setCentre(suivant);
@@ -368,15 +369,15 @@ function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | n
     };
   }, [actifCle, modules.length]);
 
-  const entree = "barre-entree relative z-10 flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 font-label-sm text-[0.6875rem] leading-tight transition-colors duration-300";
-  const icone = (actif: boolean) => `barre-icone flex h-7 w-12 items-center justify-center ${actif ? "barre-icone-active text-on-surface" : "text-on-surface-variant"}`;
+  const entree = "barre-entree relative z-10 flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-full px-1 py-1.5 font-label-sm text-[0.6875rem] leading-tight transition-colors duration-300";
+  const icone = (actif: boolean) => `barre-icone flex h-7 w-10 items-center justify-center ${actif ? "barre-icone-active text-on-surface" : "text-on-surface-variant"}`;
   return (
-    <nav ref={barre} aria-label="Modules" className="relative flex sm:hidden">
+    <nav ref={barre} aria-label="Modules" className="barre-flottante relative flex sm:hidden">
       {centre !== null ? (
         <span
           aria-hidden="true"
-          className="barre-pastille pointer-events-none absolute left-0 top-1.5 h-7 w-12 rounded-full bg-primary/25"
-          style={{ transform: `translateX(${centre - 24}px)` }}
+          className="barre-pastille pointer-events-none absolute left-0 inset-y-1 rounded-full bg-primary/20"
+          style={{ width: centre.largeur, transform: `translateX(${centre.gauche}px)` }}
         />
       ) : null}
       <Link to="/app" aria-current={pathname === "/app" ? "page" : undefined} className={`${entree} ${pathname === "/app" ? "font-bold text-on-surface" : "text-on-surface-variant"}`}>

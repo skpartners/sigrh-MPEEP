@@ -1404,8 +1404,21 @@ a[class*="rounded"]:not(.lien-etendu):active {
   }
   @media (max-width: 39.99em) {
     .app-pied {
-      padding-bottom: env(safe-area-inset-bottom);
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
+  }
+}
+
+/* Téléphone : barre de modules flottante en pilule (verre dépoli, bordure fine, ombre douce). */
+@media (max-width: 39.99em) {
+  .barre-flottante {
+    padding: 0.25rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in oklab, var(--color-on-surface) 12%, transparent);
+    background: color-mix(in oklab, #ffffff 82%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+    box-shadow: 0 8px 28px color-mix(in oklab, var(--color-on-surface) 18%, transparent), 0 1px 3px color-mix(in oklab, var(--color-on-surface) 10%, transparent);
   }
 }
 

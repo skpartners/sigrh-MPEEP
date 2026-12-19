@@ -53,7 +53,7 @@ function ouvrirAuClavier(event: KeyboardEvent) {
  * Seuls sont retenus les boutons faits d'une icône et d'un texte court, hors tableaux, fenêtres, menus, onglets et validations de
  * formulaire, où le libellé reste affiché. `data-garder-libelle` ou `w-full` laissent le libellé en place.
  */
-const ACTIONS_EXCLUES = "table, dialog, [role=dialog], [role=tablist], [role=menu], [role=listbox], nav, aside";
+const ACTIONS_EXCLUES = "table, dialog, [role=dialog], [role=tablist], [role=menu], [role=listbox], nav, aside, li, [role=listitem]";
 
 function reduireActionsEnIcones() {
   document.querySelectorAll<HTMLElement>("main :is(button, a):not([data-action-icone]):not([data-garder-libelle]):not([type=submit]):not(.w-full)").forEach((bouton) => {
