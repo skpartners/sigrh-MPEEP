@@ -6,6 +6,7 @@ import type { SessionUser } from "../api/types";
 import { EditeurConnexion } from "../ui/EditeurConnexion";
 import { EditeurMotDePasse } from "../ui/EditeurMotDePasse";
 import { EditeurSignature } from "../ui/EditeurSignature";
+import { OuvrirSurMobile } from "../ui/OuvrirSurMobile";
 import { Portrait } from "../ui/PhotoProfil";
 import { useFeedback } from "../ui/Feedback";
 import { useHauteurFixe } from "../ui/HauteurFixe";
@@ -444,6 +445,7 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [signatureOuverte, setSignatureOuverte] = useState(false);
+  const [mobileOuvert, setMobileOuvert] = useState(false);
   const [connexionOuverte, setConnexionOuverte] = useState(false);
   const [motDePasseOuvert, setMotDePasseOuvert] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -636,6 +638,18 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
           <button
             role="menuitem"
             type="button"
+            className="hidden sm:flex w-full items-center gap-2 px-3 py-2 rounded text-left font-label-lg text-label-lg text-on-surface hover:bg-surface-container-high"
+            onClick={() => {
+              setOpen(false);
+              setMobileOuvert(true);
+            }}
+          >
+            <Icone nom="qr_code_2" className="text-lg" />
+            Ouvrir sur mobile
+          </button>
+          <button
+            role="menuitem"
+            type="button"
             className="w-full flex items-center gap-2 px-3 py-2 rounded text-left font-label-lg text-label-lg text-error hover:bg-error-container/50"
             onClick={onLogout}
           >
@@ -644,6 +658,7 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
           </button>
         </div>
       ) : null}
+      {mobileOuvert ? <OuvrirSurMobile onClose={() => setMobileOuvert(false)} /> : null}
       {signatureOuverte ? <EditeurSignature user={user} onClose={() => setSignatureOuverte(false)} /> : null}
       {connexionOuverte ? <EditeurConnexion user={user} onClose={() => setConnexionOuverte(false)} /> : null}
       {motDePasseOuvert ? <EditeurMotDePasse user={user} onClose={() => setMotDePasseOuvert(false)} /> : null}
