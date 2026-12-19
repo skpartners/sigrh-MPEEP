@@ -63,7 +63,9 @@ ADMIN_PRENOMS = _env("SIGRH_ADMIN_PRENOMS")
 ADMIN_FONCTION = _env("SIGRH_ADMIN_FONCTION", "Administrateur")
 # Réservé aux tests : ouvre la connexion sans les variables d'environnement.
 CONNEXION_OUVERTE = False
-DEBUG = _env("DJANGO_DEBUG", "true").lower() in {"1", "true", "yes"}
+# Debug par défaut en développement seulement : dès que le service charge un fichier d'environnement
+# (SIGRH_ENV_FILE, donc la production), un DJANGO_DEBUG oublié vaut « faux ».
+DEBUG = _env("DJANGO_DEBUG", "false" if os.environ.get("SIGRH_ENV_FILE") else "true").lower() in {"1", "true", "yes"}
 ALLOWED_HOSTS = _publics([
     h.strip()
     for h in _env("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
@@ -71,6 +73,15 @@ ALLOWED_HOSTS = _publics([
 ])
 if not DEBUG and not ALLOWED_HOSTS:
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS ne contient aucun hôte public.")
+
+# Hors développement, la clé secrète signe les sessions, les jetons et les QR codes : une clé publique, un modèle
+# non remplacé ou une clé courte la rendent forgeable. Le démarrage est refusé plutôt que de tourner sans protection.
+_CLES_REFUSEES = {"sigrh-dev-only-not-for-production", "change-me", "changeme", ""}
+if not DEBUG and (SECRET_KEY in _CLES_REFUSEES or len(SECRET_KEY) < 50):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY est absente, publique ou trop courte (50 caractères minimum). "
+        "Générer : python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+    )
 
 # Transport : en production tout passe par HTTPS (tunnel Cloudflare). Les données qui voyagent, y compris les actions
 # rejouées après une coupure, ne sont donc lisibles par aucun intermédiaire. HSTS interdit ensuite au navigateur de
