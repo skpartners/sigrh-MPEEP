@@ -80,13 +80,14 @@ foreach ($nom in $services) {
 }
 
 $attendue = (Select-String -Path (Join-Path $api "pyproject.toml") -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+# Le service n'accepte que les noms d'hôte de DJANGO_ALLOWED_HOSTS (api\.env) : on se présente sous le premier.
+$hote = ((Select-String -Path (Join-Path $api ".env") -Pattern '^DJANGO_ALLOWED_HOSTS=(.*)$').Matches[0].Groups[1].Value -split ",")[0].Trim().TrimStart(".")
+if (-not $hote) { $hote = "127.0.0.1" }
 $etat = $null
-foreach ($essai in 1..6) {
-    try { $etat = Invoke-RestMethod -Uri "http://127.0.0.1:8081/sigrh/api/v1/health/detail/" -TimeoutSec 10; break }
-    catch {
-        if ($_.Exception.Response -and $_.ErrorDetails.Message) { $etat = $_.ErrorDetails.Message | ConvertFrom-Json; break }
-        Start-Sleep -Seconds 5
-    }
+foreach ($essai in 1..8) {
+    $corps = curl.exe -s -m 15 -H "Host: $hote" "http://127.0.0.1:8081/sigrh/api/v1/health/detail/"
+    try { $etat = $corps | ConvertFrom-Json; if ($etat.status) { break } else { $etat = $null } } catch { $etat = $null }
+    Start-Sleep -Seconds 5
 }
 if (-not $etat) { $echecs.Add("l'API ne répond pas sur 127.0.0.1:8081") }
 else {

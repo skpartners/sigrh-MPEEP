@@ -20,13 +20,13 @@ foreach ($nom in "SIGRH", "SIGRH-Celery", "SIGRH-Celery-Beat", "SIGRH-Redis") {
     $s = Get-Service -Name $nom -ErrorAction SilentlyContinue
     if (-not $s -or $s.Status -ne "Running") { $anomalies += "service $nom arrêté ou absent" }
 }
+$hote = ((Select-String -Path "__APP__\.env" -Pattern '^DJANGO_ALLOWED_HOSTS=(.*)$').Matches[0].Groups[1].Value -split ",")[0].Trim().TrimStart(".")
+if (-not $hote) { $hote = "127.0.0.1" }
+$corps = curl.exe -s -m 15 -H "Host: $hote" "http://127.0.0.1:8081/sigrh/api/v1/health/detail/"
 try {
-    $etat = Invoke-RestMethod -Uri "http://127.0.0.1:8081/sigrh/api/v1/health/detail/" -TimeoutSec 15
-    if ($etat.status -ne "ok") { $anomalies += "santé $($etat.status)" }
-} catch {
-    if ($_.ErrorDetails.Message) { try { $etat = $_.ErrorDetails.Message | ConvertFrom-Json; $anomalies += "santé $($etat.status) : " + (($etat.composants.PSObject.Properties | Where-Object { $_.Value -eq 'ko' }).Name -join ', ') } catch { $anomalies += "API en erreur" } }
-    else { $anomalies += "API injoignable sur 127.0.0.1:8081" }
-}
+    $etat = $corps | ConvertFrom-Json
+    if ($etat.status -ne "ok") { $anomalies += "santé $($etat.status) : " + (($etat.composants.PSObject.Properties | Where-Object { $_.Value -eq 'ko' }).Name -join ', ') }
+} catch { $anomalies += "API injoignable ou illisible sur 127.0.0.1:8081" }
 $disque = Get-PSDrive -Name (Split-Path -Qualifier "__APP__").TrimEnd(":")
 if ($disque.Free -lt 2GB) { $anomalies += ("disque presque plein : {0:N1} Go libres" -f ($disque.Free / 1GB)) }
 if ($anomalies.Count -gt 0) {
