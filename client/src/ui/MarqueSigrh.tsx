@@ -9,7 +9,7 @@ export function MarqueSigrh({ compact = false }: { compact?: boolean }) {
     return (
       <span className="flex items-center min-w-0">
         <span className="hidden md:flex items-center gap-3 min-w-0">
-          <LogoMinistere className="h-9 lg:h-10" />
+          <LogoMinistere className="h-10 lg:h-11" />
           <span aria-hidden="true" className="h-7 w-px bg-hairline" />
           <span className="font-label-lg text-label-lg uppercase tracking-tight text-primary">SIGRH</span>
         </span>

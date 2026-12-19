@@ -68,6 +68,7 @@ function BandeauSondage() {
 export function AppChrome({ children, sansSidebar = false, actions }: { children: ReactNode; sansSidebar?: boolean; actions?: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [pointe, setPointe] = useState(false);
+  const [epingle, setEpingle] = useState(false); // déplié au toucher : sans souris, il n'y a pas de survol pour révéler les libellés
   const [focusDedans, setFocusDedans] = useState(false);
   const [large, setLarge] = useState(ecranLarge);
   /** Sous-rubriques du menu en accordéon : celle de la page ouverte l'est par défaut ; un clic bascule les autres. */
@@ -98,8 +99,18 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   const sousGroupeOuvert = (nom: string) => bascules[nom] ?? nom === sousGroupeCourant;
   const repli = repliHabilitation(pathname, hash, me.data?.acces);
   const avecSidebar = enfants.length > 0 && !sansSidebar && !(aGroupes && !groupeCourant);
-  const deplie = pointe || focusDedans;
+  const deplie = pointe || focusDedans || epingle;
   const reduit = avecSidebar && large && !deplie;
+
+  useEffect(() => setEpingle(false), [pathname, hash]);
+  useEffect(() => {
+    if (!epingle) return;
+    const dehors = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest("#app-sidebar")) setEpingle(false);
+    };
+    document.addEventListener("pointerdown", dehors);
+    return () => document.removeEventListener("pointerdown", dehors);
+  }, [epingle]);
 
   useEffect(() => {
     const media = window.matchMedia(ECRAN_LARGE);
@@ -204,6 +215,20 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
           className={`nav-cacao fixed left-0 top-0 h-full z-40 flex flex-col pt-[calc(var(--haut-entete)+1rem)] pb-[calc(var(--haut-pied)+1rem)] border-r overflow-x-hidden overflow-y-auto transition-[width,transform] duration-300 ease-out w-72 ${menuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"} lg:translate-x-0 ${deplie ? "lg:w-72 lg:shadow-xl" : "lg:w-16 lg:shadow-none"}`}
         >
           <nav className={`flex-1 space-y-1 font-body-sm text-body-sm ${reduit ? "px-2" : "px-3"}`} aria-label={courant.libelle}>
+            {large ? (
+              <button
+                type="button"
+                aria-expanded={epingle}
+                aria-controls="app-sidebar"
+                aria-label={epingle ? "Replier le menu" : "Déplier le menu"}
+                title={epingle ? "Replier le menu" : "Déplier le menu"}
+                onClick={() => setEpingle((ouvert) => !ouvert)}
+                className={`mb-1 flex items-center rounded text-on-primary hover:bg-white/15 [@media(hover:hover)]:hidden ${reduit ? "w-full justify-center px-2 py-2" : "w-full gap-3 px-3 py-2"}`}
+              >
+                <Icone nom={epingle ? "menu_open" : "menu"} className="text-lg shrink-0" />
+                <span className={reduit ? "sr-only" : "font-label-md text-label-md font-semibold"}>{epingle ? "Replier" : "Déplier"}</span>
+              </button>
+            ) : null}
             <Link
               to="/app"
               title={reduit ? "Accueil" : undefined}
@@ -305,27 +330,31 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
           </PageMotion>
         </main>
       </div>
-      <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 sm:bg-white/80 sm:backdrop-blur-2xl sm:border-t sm:border-hairline/60 sm:shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] max-sm:px-3 max-sm:pt-1 sm:py-4 court:py-2 sm:px-8">
+      <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 sm:bg-white/80 sm:backdrop-blur-2xl sm:border-t sm:border-hairline/60 sm:shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] max-sm:px-3 max-sm:pt-1 sm:py-2.5 xl:py-4 court:py-2 sm:px-8">
         {/* Filet du drapeau, fixe (pied de page). */}
         <div className="bande-drapeau absolute top-0 left-0 right-0 [--epaisseur-drapeau:3px] max-sm:hidden" aria-hidden="true" />
         <BarreModulesMobile courant={courant} acces={me.data?.acces} pathname={pathname} />
         <div className="mx-auto hidden max-w-[120rem] flex-col items-center justify-between gap-1 sm:flex sm:flex-row sm:gap-4">
-          <p className="font-label-sm text-label-sm text-on-surface-variant text-center sm:text-left">
+          <p className="font-label-sm text-label-sm text-on-surface-variant text-center sm:text-left sm:whitespace-nowrap">
             © {new Date().getFullYear()} République de Côte d'Ivoire
             <span className="mx-2 opacity-40" aria-hidden="true">·</span>
             <span className="tabular-nums">Version {__VERSION_APPLICATION__}</span>
           </p>
-          <nav className="flex flex-wrap items-center justify-center sm:justify-end" aria-label="Informations légales et assistance">
-            <ul className="flex flex-wrap items-center justify-center gap-x-1 sm:justify-end">
+          <nav className="flex items-center justify-center sm:justify-end" aria-label="Informations légales et assistance">
+            <ul className="flex items-center justify-center gap-x-1 sm:justify-end sm:whitespace-nowrap">
               {[
-                ["/app/aide", "Aide"],
-                ["/conditions-generales", "Conditions d'utilisation"],
-                ["/confidentialite", "Confidentialité"],
-                ["/protection-des-donnees", "Protection des données"],
-              ].map(([vers, libelle], rang) => (
+                ["/app/aide", "Aide", "Aide"],
+                ["/conditions-generales", "Conditions d'utilisation", "Conditions"],
+                ["/confidentialite", "Confidentialité", "Confidentialité"],
+                ["/protection-des-donnees", "Protection des données", "Données"],
+              ].map(([vers, libelle, court], rang) => (
                 <li key={vers} className="flex items-center">
                   {rang > 0 ? <span className="text-hairline" aria-hidden="true">|</span> : null}
-                  <Link to={vers} className={LIEN_PIED}>{libelle}</Link>
+                  <Link to={vers} className={LIEN_PIED} aria-label={libelle}>
+                    {/* Tablette : libellés courts, le pied tient sur une ligne ; le nom complet reste le nom accessible. */}
+                    <span className="xl:hidden" aria-hidden="true">{court}</span>
+                    <span className="max-xl:hidden" aria-hidden="true">{libelle}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -465,7 +494,7 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
     return () => window.removeEventListener("resize", mesurer);
   }, [cle, modules.length]);
 
-  const onglet = "relative z-10 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 font-label-md text-label-md transition-colors duration-300";
+  const onglet = "relative z-10 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 max-lg:min-h-11 font-label-md text-label-md transition-colors duration-300";
   return (
     <nav aria-label="Modules" className="sticky top-[calc(var(--haut-entete)+0.5rem)] z-30 hidden px-4 sm:block sm:px-6 lg:px-8 mt-4">
       <div className="rounded-2xl border border-hairline bg-white p-1.5">

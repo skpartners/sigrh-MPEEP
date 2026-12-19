@@ -9,6 +9,7 @@ l'API le déclare sur `/api/v1/health/` et le pied de page l'affiche. Chaque liv
 ### Modifié
 - Premier chargement du front : 156 Ko compressés au lieu de 717 Ko (écrans chargés à la demande, graphiques à part).
 - Téléphone : barre de modules en bas, pied de page retiré (mentions légales dans le menu du compte), titre compact, filtres sur une rangée.
+- Tablette : pied de page sur une seule ligne (libellés courts), filtres sur une rangée qui défile et recherche pleine largeur, bouton rond de messagerie masqué sous 1280 px (il recouvrait les champs), onglets de modules de 44 px, bouton pour déplier la barre latérale au toucher (sans survol, ses libellés restaient invisibles).
 - Téléphone : la barre ne montre que les modules auxquels le compte a droit ; au-delà de cinq entrées, les derniers passent derrière « Plus » (feuille au-dessus de la barre).
 - Téléphone : les boutons d'action (icône + libellé court) ne montrent que l'icône ; le libellé reste leur nom accessible. Tableaux, fenêtres, onglets et validations de formulaire gardent leur texte.
 - Icônes : 33 icônes manquaient dans la table (un cercle s'affichait à la place : calendrier, liste, micro, QR code, organigramme, etc.). Un test du front et un test du serveur échouent désormais si un nom d'icône est inconnu ; en développement, un avertissement s'affiche dans la console.

@@ -59,29 +59,29 @@ export function SecretariatScreen() {
     <AppChrome>
       <div className={PAGE}>
         <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="État des demandes">
-          {FILTRES.map((item) => (
-            <button
-              key={item.cle}
-              type="button"
-              role="tab"
-              aria-selected={filtre === item.cle}
-              onClick={() => setFiltre(item.cle)}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 font-label-md text-label-md transition-colors ${filtre === item.cle ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface hover:bg-surface-container-high"}`}
-            >
-              <Icone nom={item.icone} className="text-lg" />
-              {item.libelle}
-              <span className="rounded-full bg-black/10 px-2 font-code-num text-code-num">{compte(item.cle)}</span>
-            </button>
-          ))}
-        </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2" role="tablist" aria-label="État des demandes">
+            {FILTRES.map((item) => (
+              <button
+                key={item.cle}
+                type="button"
+                role="tab"
+                aria-selected={filtre === item.cle}
+                onClick={() => setFiltre(item.cle)}
+                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 font-label-md text-label-md transition-colors ${filtre === item.cle ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface hover:bg-surface-container-high"}`}
+              >
+                <Icone nom={item.icone} className="text-lg" />
+                {item.libelle}
+                <span className="rounded-full bg-black/10 px-2 font-code-num text-code-num">{compte(item.cle)}</span>
+              </button>
+            ))}
+          </div>
           <input
-            type="search"
-            value={recherche}
-            onChange={(event) => setRecherche(event.target.value)}
-            placeholder="Agent, matricule, référence…"
-            aria-label="Rechercher une demande"
-            className="ml-auto h-10 w-full rounded border border-outline-variant bg-surface-container-lowest px-3 font-body-md text-body-md text-on-surface sm:w-72"
+              type="search"
+              value={recherche}
+              onChange={(event) => setRecherche(event.target.value)}
+              placeholder="Agent, matricule, référence…"
+              aria-label="Rechercher une demande"
+            className="h-10 w-full rounded border border-outline-variant bg-surface-container-lowest px-3 font-body-md text-body-md text-on-surface lg:ml-auto lg:w-72"
           />
         </div>
 

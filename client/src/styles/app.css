@@ -1485,6 +1485,23 @@ a[class*="rounded"]:not(.lien-etendu):active {
   }
 }
 
+/* Tablette : une rangée d'onglets ou de filtres trop large défile au lieu de se casser en deux lignes. */
+@media (min-width: 40em) and (max-width: 63.49em) {
+  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid)::-webkit-scrollbar {
+    display: none;
+  }
+  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
 /* Téléphone : filtres et onglets de page sur une seule rangée qui défile, au lieu de plusieurs lignes inégales. */
 @media (max-width: 39.99em) {
   main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {
