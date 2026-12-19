@@ -1525,6 +1525,20 @@ a[class*="rounded"]:not(.lien-etendu):active {
   }
 }
 
+/* Téléphone : la barre de modules flotte, la zone de défilement (et son flou) va jusqu'au bas de l'écran ; le contenu garde la
+   marge qui le dégage de la barre. */
+@media not all and (max-height: 37.5em) {
+  @media (max-width: 39.99em) {
+    .zone-defilement {
+      --haut-zone: calc(100dvh - var(--haut-entete));
+      bottom: 0;
+    }
+    .zone-defilement > main {
+      --haut-pied: calc(5rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+}
+
 /*
  * Boutons d'action : forme en pilule, relief et animations propres, pour ne pas les confondre avec les onglets
  * (pastilles plates sur un rail). Trois niveaux : principal (plein), secondaire (contour), discret (sans fond).
