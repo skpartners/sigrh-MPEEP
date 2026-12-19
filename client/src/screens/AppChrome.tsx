@@ -305,10 +305,11 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
           </PageMotion>
         </main>
       </div>
-      <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 bg-white/80 backdrop-blur-2xl border-t border-hairline/60 shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] py-1.5 sm:py-4 court:py-2 px-4 sm:px-8">
+      <footer ref={piedRef} className="app-pied fixed tres-court:static bottom-0 inset-x-0 z-50 bg-white/80 backdrop-blur-2xl border-t border-hairline/60 shadow-[0_-1px_16px_color-mix(in_oklab,var(--color-primary)_8%,transparent)] max-sm:p-0 sm:py-4 court:py-2 sm:px-8">
         {/* Filet du drapeau, fixe (pied de page). */}
         <div className="bande-drapeau absolute top-0 left-0 right-0 [--epaisseur-drapeau:3px]" aria-hidden="true" />
-        <div className="mx-auto flex max-w-[120rem] flex-col items-center justify-between gap-1 sm:flex-row sm:gap-4">
+        <BarreModulesMobile courant={courant} acces={me.data?.acces} pathname={pathname} />
+        <div className="mx-auto hidden max-w-[120rem] flex-col items-center justify-between gap-1 sm:flex sm:flex-row sm:gap-4">
           <p className="font-label-sm text-label-sm text-on-surface-variant text-center sm:text-left">
             © {new Date().getFullYear()} République de Côte d'Ivoire
             <span className="mx-2 opacity-40" aria-hidden="true">·</span>
@@ -335,6 +336,32 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   );
 }
 
+const LIBELLE_COURT: Record<string, string> = { "Service courrier": "Courrier", "Mon espace": "Mon espace" };
+
+/** Téléphone : les modules en barre du bas (icône et libellé court), à la place du pied de page. */
+function BarreModulesMobile({ courant, acces, pathname }: { courant: LienNav | null; acces: SessionUser["acces"]; pathname: string }) {
+  const modules = NAV.flatMap((section) => section.liens).filter((lien) => !lien.horsAccueil && !lien.bientot && moduleAutorise(acces, lien));
+  const entree = "flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 font-label-sm text-[0.6875rem] leading-tight";
+  const pastille = (actif: boolean) => `flex h-7 w-12 items-center justify-center rounded-full transition-colors ${actif ? "bg-primary/20 text-on-surface" : "text-on-surface-variant"}`;
+  return (
+    <nav aria-label="Modules" className="flex sm:hidden">
+      <Link to="/app" aria-current={pathname === "/app" ? "page" : undefined} className={`${entree} ${pathname === "/app" ? "font-bold text-on-surface" : "text-on-surface-variant"}`}>
+        <span className={pastille(pathname === "/app")}><Icone nom="home" className="text-[1.375rem]" /></span>
+        Accueil
+      </Link>
+      {modules.map((lien) => {
+        const actif = pathname !== "/app" && courant?.to === lien.to;
+        return (
+          <Link key={lien.to} to={destinationModule(acces, lien)} aria-current={actif ? "page" : undefined} className={`${entree} ${actif ? "font-bold text-on-surface" : "text-on-surface-variant"}`}>
+            <span className={pastille(actif)}><Icone nom={lien.icone} className="text-[1.375rem]" /></span>
+            <span className="max-w-full truncate">{LIBELLE_COURT[lien.libelle] ?? lien.libelle}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 /** Barre d'onglets au-dessus de l'entête de page : passer d'un module à l'autre sans repasser par l'accueil. */
 function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: SessionUser["acces"] }) {
   const modules = NAV.flatMap((section) => section.liens).filter((lien) => !lien.horsAccueil && !lien.bientot && moduleAutorise(acces, lien));
@@ -357,7 +384,7 @@ function OngletsModules({ courant, acces }: { courant: LienNav | null; acces: Se
 
   const onglet = "relative z-10 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 font-label-md text-label-md transition-colors duration-300";
   return (
-    <nav aria-label="Modules" className="sticky top-[calc(var(--haut-entete)+0.5rem)] z-30 px-4 sm:px-6 lg:px-8 mt-4">
+    <nav aria-label="Modules" className="sticky top-[calc(var(--haut-entete)+0.5rem)] z-30 hidden px-4 sm:block sm:px-6 lg:px-8 mt-4">
       <div className="rounded-2xl border border-hairline bg-white p-1.5">
         <div ref={piste} className="relative flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {repere ? (
@@ -417,18 +444,18 @@ function HeroBanniere({ courant, user, pathname, hash, actions }: { courant: Lie
   const icone = rubrique?.icone ?? courant?.icone ?? fixe?.icone ?? "apps";
   if (!libelle) return null;
   return (
-    <div className="entete-page relative mx-4 sm:mx-6 lg:mx-8 mb-2 overflow-hidden rounded-b-2xl border border-t-0 border-hairline bg-white shadow-sm">
-      <div className="px-5 sm:px-6 py-4 court:py-2.5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <span className="w-11 h-11 court:w-9 court:h-9 rounded-xl flex items-center justify-center text-2xl court:text-xl bg-primary/15 text-primary shrink-0" aria-hidden="true">
+    <div className="entete-page relative mx-3 sm:mx-6 lg:mx-8 mb-2 max-sm:mt-2 overflow-hidden rounded-b-2xl max-sm:rounded-2xl border border-t-0 max-sm:border-t border-hairline bg-white shadow-sm">
+      <div className="px-3 sm:px-6 py-2.5 sm:py-4 court:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <span className="w-9 h-9 sm:w-11 sm:h-11 court:w-9 court:h-9 rounded-xl flex items-center justify-center text-2xl court:text-xl bg-primary/15 text-primary shrink-0" aria-hidden="true">
             <Icone nom={icone} />
           </span>
           <div className="min-w-0">
             {/* La direction de l'utilisateur, seule, au-dessus du titre ; rien quand il n'en a pas (administrateur…). */}
             {user?.direction ? (
-              <p className="font-label-sm text-label-sm text-on-surface-variant truncate">{user.direction}</p>
+              <p className="max-sm:hidden font-label-sm text-label-sm text-on-surface-variant truncate">{user.direction}</p>
             ) : null}
-            <h1 className="titre-entete font-headline-md text-headline-md sm:font-headline-lg sm:text-headline-lg text-on-surface font-bold tracking-tight leading-tight">
+            <h1 className="titre-entete font-headline-md text-headline-md max-sm:text-[1.125rem] sm:font-headline-lg sm:text-headline-lg text-on-surface font-bold tracking-tight leading-tight">
               {libelle}
             </h1>
           </div>
@@ -633,6 +660,14 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
             <Icone nom="help" className="text-lg" />
             Aide
           </Link>
+          <div className="sm:hidden mt-1 border-t border-hairline px-3 pt-2 pb-1 font-label-sm text-label-sm text-on-surface-variant">
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              <Link to="/conditions-generales" className="underline underline-offset-2" onClick={() => setOpen(false)}>Conditions</Link>
+              <Link to="/confidentialite" className="underline underline-offset-2" onClick={() => setOpen(false)}>Confidentialité</Link>
+              <Link to="/protection-des-donnees" className="underline underline-offset-2" onClick={() => setOpen(false)}>Données</Link>
+            </div>
+            <p className="mt-1 tabular-nums">© {new Date().getFullYear()} République de Côte d'Ivoire · Version {__VERSION_APPLICATION__}</p>
+          </div>
           <button
             role="menuitem"
             type="button"

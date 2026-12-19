@@ -58,6 +58,7 @@ export function SecretariatScreen() {
   return (
     <AppChrome>
       <div className={PAGE}>
+        <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="État des demandes">
           {FILTRES.map((item) => (
             <button
@@ -73,6 +74,7 @@ export function SecretariatScreen() {
               <span className="rounded-full bg-black/10 px-2 font-code-num text-code-num">{compte(item.cle)}</span>
             </button>
           ))}
+        </div>
           <input
             type="search"
             value={recherche}

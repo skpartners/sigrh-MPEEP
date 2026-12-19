@@ -1402,6 +1402,32 @@ a[class*="rounded"]:not(.lien-etendu):active {
   .app-pied {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
+  @media (max-width: 39.99em) {
+    .app-pied {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+  }
+}
+
+/* Téléphone : filtres et onglets de page sur une seule rangée qui défile, au lieu de plusieurs lignes inégales. */
+@media (max-width: 39.99em) {
+  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    /* Fondu à droite : la rangée se prolonge, on le voit. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+  }
+  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid)::-webkit-scrollbar {
+    display: none;
+  }
+  main .flex[role="tablist"]:not(.flex-col):not([aria-orientation="vertical"]):not(.grid) > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
 }
 /*
  * Le contenu de l'application défile entre la barre du haut et le pied de page, qui restent en place : le curseur de
