@@ -8,6 +8,7 @@ import { PublicHeaderNav } from "./PublicHeaderNav";
 import { TicketDsiModale } from "./TicketDsiModale";
 import { useHauteurFixe } from "../ui/HauteurFixe";
 import { Icone } from "../ui/Icone";
+import { QrApplication } from "../ui/QrApplication";
 import { srcArmoiries } from "../ui/Logo";
 import { MarqueSigrh } from "../ui/MarqueSigrh";
 
@@ -145,6 +146,18 @@ export function HomeScreen() {
         <div className={"bande-drapeau [--epaisseur-drapeau:10px]"} aria-hidden="true"></div>
         {/* MODALITÉS D'ACCÈS SÉCURISÉ & PROTOCOLE RÉGALIEN */}
         <section className={"w-full mx-auto px-margin-desktop py-space-xl"}>
+          {/* QR code d'accès à l'application, pour l'ouvrir sur un téléphone ou une tablette */}
+          <div className={"hidden md:flex bg-surface-container rounded-xl p-space-md items-center gap-space-md"}>
+            <QrApplication />
+            <div>
+              <h4 className={"font-label-lg text-label-lg text-on-surface"}>
+                Ouvrir le SIGRH sur mobile ou tablette
+              </h4>
+              <p className={"font-body-sm text-body-sm text-on-surface-variant"}>
+                Scannez ce code avec l'appareil photo de votre téléphone ou de votre tablette : l'application s'ouvre dans le navigateur de l'appareil.
+              </p>
+            </div>
+          </div>
           {/* Bannière support technique de la DSI */}
           <div className={"mt-space-lg bg-surface-container rounded-xl p-space-md flex flex-col sm:flex-row items-center justify-between gap-space-md"}>
             <div className={"flex items-center gap-space-md"}>

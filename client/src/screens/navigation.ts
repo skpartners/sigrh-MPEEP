@@ -82,7 +82,7 @@ export const NAV: SectionNav[] = [
       },
       {
         to: "/app/courrier",
-        icone: "local_post_office",
+        icone: "mark_email_read",
         libelle: "Service courrier",
         resume: "Le service courrier reçoit l'acte de congé signé, le date, le scanne pour l'archivage et le remet à l'agent.",
         accroche: "Recevoir l'acte de congé signé, le dater, le scanner et le remettre à l'agent.",
