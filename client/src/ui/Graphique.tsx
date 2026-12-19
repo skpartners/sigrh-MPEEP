@@ -7,6 +7,7 @@ import { telechargerClasseurGraphique } from "./classeurGraphique";
 import { paletteGraphique, useCouleurs } from "./Couleurs";
 import { nomCourt } from "./sigle";
 
+// eslint-disable-next-line react-hooks/rules-of-hooks -- `use` est l'enregistrement des composants ECharts, pas un hook React
 use([
   BarChart,
   LineChart,

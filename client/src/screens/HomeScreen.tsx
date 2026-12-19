@@ -80,16 +80,6 @@ export function HomeScreen() {
             <div className={"grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center"}>
               {/* Contenu textuel solennel */}
               <div className={"lg:col-span-8 min-w-0 space-y-space-md"}>
-                {/* Badge souverain */}
-                <div
-                  className={"motion-hero inline-flex max-w-full flex-wrap items-center gap-space-sm bg-white px-space-md py-space-xs rounded-full"}
-                  style={{ "--delay": "0ms" } as React.CSSProperties}
-                >
-                  <Icone nom="verified_user" className="text-[1rem] text-secondary shrink-0" />
-                  <span className={"min-w-0 font-label-sm text-label-sm tracking-wider uppercase text-on-surface"}>
-                    Accès réservé aux agents habilités du ministère · Connexion par matricule
-                  </span>
-                </div>
                 <h1
                   className={"motion-hero font-headline-xl text-headline-xl tracking-tight text-on-primary max-w-4xl"}
                   style={{ "--delay": "80ms" } as React.CSSProperties}

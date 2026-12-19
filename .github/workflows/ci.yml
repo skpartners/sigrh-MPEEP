@@ -39,7 +39,7 @@ jobs:
           uv run pip-audit -r requirements-audit.txt --no-deps --disable-pip
 
   client:
-    name: Front (tsc, build, audit)
+    name: Front (tsc, eslint, tests, build, audit)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -54,6 +54,10 @@ jobs:
       - run: npm ci
       - name: Types (tsc)
         run: npx tsc --noEmit
+      - name: Lint (eslint)
+        run: npm run lint
+      - name: Tests
+        run: npm test
       - name: Construction
         run: npm run build
       - name: Failles des dépendances (npm audit)

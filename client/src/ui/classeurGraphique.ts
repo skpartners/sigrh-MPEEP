@@ -619,6 +619,7 @@ export function colonne(indice: number): string {
 
 export function echapper(valeur: string): string {
   return valeur
+    // eslint-disable-next-line no-control-regex -- retire volontairement les caractères de contrôle interdits en XML
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

@@ -42,7 +42,7 @@ const MOTS_VIDES_SIGLE = new Set(["de", "des", "du", "d", "et", "la", "le", "les
 
 function sigle(texte: string): string {
   const mots = texte
-    .split(/[\s'’\-]+/)
+    .split(/[\s'’-]+/)
     .map((mot) => mot.trim())
     .filter((mot) => mot && !MOTS_VIDES_SIGLE.has(mot.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")));
   if (mots.length <= 1) return texte.trim();
