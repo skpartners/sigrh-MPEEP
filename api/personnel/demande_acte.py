@@ -173,6 +173,21 @@ def adresser_au_superieur(demande: Demande, superieur: User) -> None:
     demande.save(update_fields=["etape", "responsable"])
 
 
+def realigner_n1() -> None:
+    """Le N+1 d'un agent peut changer après le dépôt : le visa « supérieur hiérarchique » encore en attente suit le supérieur actuel.
+    Sans supérieur actuel, le visa reste tel quel (le dépôt, lui, est refusé dans ce cas)."""
+    visas = VisaDemande.objects.filter(avis="En attente", reference__startswith=MARQUE_N1).select_related("demande__agent")
+    for visa in visas:
+        demande = visa.demande
+        if etape_courante(demande) is None or etape_courante(demande).pk != visa.pk:
+            continue
+        superieur = superieur_de(demande.agent)
+        if superieur is None or superieur.username == matricule_n1(visa):
+            continue
+        adresser_au_superieur(demande, superieur)
+        _prevenir_suivants(demande)
+
+
 def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str | None:
     """Ouvre le circuit. Retourne un message d'erreur, ou None."""
     acte = ActeDemandable.objects.filter(code=str(payload.get("type") or "").strip()).first()

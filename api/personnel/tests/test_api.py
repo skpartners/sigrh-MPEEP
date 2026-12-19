@@ -3308,7 +3308,7 @@ def test_calendrier_annuel_des_conges_reste_ouvert_chez_l_agent(api):
     assert avec_motif.status_code == 200
     assert Notification.objects.filter(destinataire__username=agent_nom, titre="Vos congés ont été modifiés").exists()
     plan.refresh_from_db()
-    assert plan.palier == "rh"
+    assert plan.palier == "publie"  # le N+1 valide seul : le calendrier est validé
     # Validé par le N+1 : l'agent ne le modifie plus directement.
     assert api.post(f"{url}deposer/", {"exercice": 2026, "debut": "2026-08-03", "fin": "2026-09-01"}, format="json", **agent).status_code == 409
 
@@ -3327,7 +3327,7 @@ def test_calendrier_annuel_des_conges_reste_ouvert_chez_l_agent(api):
     assert etat.content.startswith(b"%PDF")
 
 
-def test_le_n_plus_un_harmonise_valide_l_equipe_puis_la_validation_finale_arrete(api):
+def test_le_n_plus_un_harmonise_et_valide_seul_l_equipe_les_conges_sont_arretes(api):
     from django.contrib.auth.models import User
 
     from personnel.models import Agent, Notification, PlanConge, Profil
@@ -3358,25 +3358,19 @@ def test_le_n_plus_un_harmonise_valide_l_equipe_puis_la_validation_finale_arrete
     assert api.post(f"{url}valider-equipe/", {"exercice": 2026}, format="json", **marie).status_code == 409
     valide = api.post(f"{url}valider-equipe/", {"exercice": 2026, "chevauchements_acceptes": True}, format="json", **chef)
     assert valide.status_code == 200
-    assert set(PlanConge.objects.filter(agent__username__in=equipe).values_list("palier", flat=True)) == {"rh"}
-
-    # Équipe RH, puis validation finale : seuls ceux qui ont ce niveau peuvent agir.
+    # Le N+1 valide seul : le calendrier est validé, sans visa de l'équipe RH ni du DRH.
+    assert set(PlanConge.objects.filter(agent__username__in=equipe).values_list("palier", flat=True)) == {"publie"}
+    assert Notification.objects.filter(destinataire__username=equipe[0], titre="Calendrier validé").exists()
     assert api.post(f"{url}soumettre/", {"exercice": 2026}, format="json", **chef).status_code == 403
-    assert api.post(f"{url}soumettre/", {"exercice": 2026}, format="json", **rh).status_code == 200
-    assert Notification.objects.filter(destinataire__username="DRH-2018-044", titre="Calendriers de congés à valider").exists()
-    assert set(PlanConge.objects.filter(agent__username__in=equipe).values_list("palier", flat=True)) == {"drh"}
-    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **rh).status_code == 403
+    assert api.post(f"{url}soumettre/", {"exercice": 2026}, format="json", **rh).status_code == 409  # rien n'attend l'équipe RH
+    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **drh).status_code == 409  # rien n'attend le DRH
 
-    # La validation finale a la situation centralisée des congés.
+    # Le DRH ne donne aucun visa : il a la situation centralisée des congés.
     central = api.get(f"{url}?exercice=2026", **drh).json()
     assert central["role"] == "final" and central["valideur_final"] == "DRH"
     assert central["centralise"]["deposes"] >= 2 and central["centralise"]["structures"]
-    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **drh).status_code == 200
-    assert set(PlanConge.objects.filter(agent__username__in=equipe).values_list("palier", flat=True)) == {"publie"}
-    assert Notification.objects.filter(destinataire__username=equipe[0], titre="Congés arrêtés").exists()
 
-
-def test_sans_drh_nomme_le_sous_directeur_valide_avant_le_daaf_qui_assume_l_interim(api):
+def test_sans_n_plus_un_l_equipe_rh_arrete_les_conges_sans_visa_du_drh(api):
     from django.contrib.auth.models import User
 
     from personnel.models import EntiteTutelle, Notification, PlanConge, PoleMinisteriel, Profil
@@ -3394,34 +3388,19 @@ def test_sans_drh_nomme_le_sous_directeur_valide_avant_le_daaf_qui_assume_l_inte
     rh, drh = _connexion(api, "411904C"), _connexion(api, "DRH-2018-044")
     sous_directeur, interimaire = _connexion(api, "SD-PERSONNEL"), _connexion(api, "DAAF-INTERIM")
 
-    # DRH nommé : il englobe les fonctions du sous-directeur, qui disparaît du circuit ; l'intérimaire n'agit pas.
+    # Un agent sans N+1 : l'équipe RH valide à sa place, sans autre visa. Le DRH et le DAAF n'ont aucun visa à donner.
     vue = api.get(f"{url}?exercice=2026", **drh).json()
-    assert vue["role"] == "final" and vue["valideur_final"] == "DRH" and vue["etape_sd"] is False
-    assert api.get(f"{url}?exercice=2026", **sous_directeur).json()["role"] != "sd"
+    assert vue["role"] == "final" and vue["valideur_final"] == "DRH"
     assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **interimaire).status_code == 403
     assert api.post(f"{url}soumettre/", {"exercice": 2026}, format="json", **rh).status_code == 200
-    assert PlanConge.objects.get(agent=marie).palier == "drh"
-    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **drh).status_code == 200
+    assert PlanConge.objects.get(agent=marie).palier == "publie"
+    assert Notification.objects.filter(destinataire=marie, titre="Calendrier validé").exists()
 
-    # Poste de DRH vacant : le sous-directeur valide, puis le DAAF intérimaire arrête en dernier.
+    # Poste de DRH vacant : rien ne change, le sous-directeur et le DAAF intérimaire ne visent pas la planification.
     Profil.objects.filter(user__username="DRH-2018-044").update(role="Agent")
     PlanConge.objects.create(exercice=2026, agent=paul, debut="2026-08-03", fin="2026-09-01", palier="rh")
-    assert api.get(f"{url}?exercice=2026", **sous_directeur).json()["role"] == "sd"
-    vue = api.get(f"{url}?exercice=2026", **interimaire).json()
-    assert vue["role"] == "final" and vue["valideur_final"] == "DAAF (intérim du DRH)" and vue["etape_sd"] is True and vue["apres_rh"] == "Sous-directeur du personnel"
     assert api.post(f"{url}soumettre/", {"exercice": 2026}, format="json", **rh).status_code == 200
-    assert PlanConge.objects.get(agent=paul).palier == "sd"
-    assert Notification.objects.filter(destinataire=sd, titre="Calendriers de congés à valider").exists()
-    # Le DAAF n'arrête rien tant que le sous-directeur n'a pas transmis ; personne d'autre ne transmet à sa place.
-    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **interimaire).status_code == 409
-    assert api.post(f"{url}transmettre-final/", {"exercice": 2026}, format="json", **interimaire).status_code == 403
-    assert api.post(f"{url}transmettre-final/", {"exercice": 2026}, format="json", **sous_directeur).status_code == 200
-    assert PlanConge.objects.get(agent=paul).palier == "drh"
-    assert Notification.objects.filter(destinataire=daaf, titre="Calendriers de congés à valider").exists()
-    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **sous_directeur).status_code == 403
-    assert api.post(f"{url}publier/", {"exercice": 2026}, format="json", **interimaire).status_code == 200
     assert PlanConge.objects.get(agent=paul).palier == "publie"
-
 
 def test_veille_du_retour_previent_l_agent_et_son_superieur(api):
     from datetime import date, timedelta
@@ -4650,7 +4629,7 @@ def test_conge_annuel_suit_les_dates_arretees_du_calendrier(api):
     auth = _auth(api)
     url = "/api/v1/agents/340188P/conges/demande/"
 
-    # Sans calendrier arrêté, pas de demande de congé annuel.
+    # Sans calendrier validé, pas de demande de congé annuel.
     bloque = api.post(url, {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-09"}, format="json", **auth)
     assert bloque.status_code == 400 and "calendrier" in bloque.json()["detail"]
     # Force majeure : le motif est obligatoire, puis la demande part au N+1 avec la mention.
@@ -4666,7 +4645,7 @@ def test_conge_annuel_suit_les_dates_arretees_du_calendrier(api):
         exercice=2026, agent=User.objects.get(username="340188P"), debut=date(2026, 7, 6), fin=date(2026, 7, 10),
         debut2=date(2026, 12, 14), fin2=date(2026, 12, 18), palier=PlanConge.Palier.PUBLIE,
     )
-    # D'autres dates que celles du calendrier arrêté sont refusées.
+    # D'autres dates que celles du calendrier validé sont refusées.
     assert api.post(url, {"type": "conge-annuel", "debut": "2026-05-04", "fin": "2026-05-09"}, format="json", **auth).status_code == 400
     # Chaque période du calendrier s'active une fois : le jour de reprise est le lendemain du dernier jour.
     premiere = api.post(url, {"type": "conge-annuel", "debut": "2026-07-06", "fin": "2026-07-11"}, format="json", **auth)
@@ -5473,3 +5452,40 @@ def test_cote_direction_la_grh_revient_au_drh_ou_au_daaf_selon_le_cas(api):
     Profil.objects.filter(user__username="DRH-2018-044").update(role="Directeur", structure=drh_poste)
     nomme = profil("DRH-X", drh_poste)
     assert conges(nomme) != "refus" and conges(daaf) == "refus" and conges(directeur) == "refus"
+
+def test_apres_validation_l_agent_modifie_son_calendrier_ou_demande_hors_planification(api):
+    """Calendrier validé : une modification motivée est jugée par le N+1 seul ; un congé hors planification passe par le circuit, le N+1 en premier."""
+    from django.contrib.auth.models import User
+
+    from personnel.models import Agent, Notification, PlanConge, Profil, RepriseConge
+
+    url = "/api/v1/conges/planification/"
+    chef_nom, agent_nom = "349812K", "394812H"
+    Profil.objects.filter(user__username=agent_nom).update(superieur=User.objects.get(username=chef_nom))
+    Agent.objects.filter(matricule=agent_nom).update(conges_acquis=30, conges_consommes=0)
+    agent, chef = _connexion(api, agent_nom), _connexion(api, chef_nom)
+    api.post(f"{url}deposer/", {"exercice": 2026, "debut": "2026-07-06", "fin": "2026-08-04"}, format="json", **agent)
+    assert api.post(f"{url}valider-equipe/", {"exercice": 2026, "chevauchements_acceptes": True}, format="json", **chef).status_code == 200
+    plan = PlanConge.objects.get(agent__username=agent_nom, exercice=2026)
+    assert plan.palier == "publie"
+
+    # 1. Modification motivée : elle arrive chez le N+1, qui l'accepte ; les dates changent.
+    demande = api.post(f"{url}{plan.id}/reprise/", {"debut": "2026-09-07", "fin": "2026-10-06", "motif": "Raison familiale (jeu de test)"}, format="json", **agent)
+    assert demande.status_code == 201, demande.content
+    reprise = RepriseConge.objects.get(plan=plan)
+    assert reprise.palier == "hierarchie" and reprise.chez.username == chef_nom
+    assert api.post(f"{url}reprises/{reprise.id}/", {"sens": "accepter"}, format="json", **agent).status_code == 403
+    assert api.post(f"{url}reprises/{reprise.id}/", {"sens": "refuser"}, format="json", **chef).status_code == 400  # motif exigé
+    assert api.post(f"{url}reprises/{reprise.id}/", {"sens": "accepter"}, format="json", **chef).status_code == 200
+    plan.refresh_from_db(); reprise.refresh_from_db()
+    assert reprise.palier == "acceptee" and str(plan.debut) == "2026-09-07" and plan.palier == "publie"
+    assert Notification.objects.filter(destinataire__username=agent_nom, titre="Modification de congés acceptée").exists()
+
+    # 2. Congé hors planification : motif obligatoire, puis le N+1 est le premier à viser.
+    base = {"type": "conge-annuel", "hors_planification": True, "debut": "2026-12-14", "fin": "2026-12-18"}
+    court = api.post(f"/api/v1/agents/{agent_nom}/conges/demande/", {**base, "motif_hors_planification": "Urgent"}, format="json", **agent)
+    assert court.status_code == 400
+    depot = api.post(f"/api/v1/agents/{agent_nom}/conges/demande/", {**base, "motif_hors_planification": "Force majeure (jeu de test)"}, format="json", **agent)
+    assert depot.status_code in (200, 201), depot.content
+    visas = api.get("/api/v1/demandes-actes/", **chef).json()["a_traiter"]
+    assert any("hors planification" in ligne["nature"] for ligne in visas)

@@ -87,3 +87,42 @@ def test_un_seul_compte_tient_la_delegation(client):
     donnees = {**compte, "delegue_drh": True}
     refus = api.patch("/api/v1/utilisateurs/318490K/", donnees, format="json", **entete)
     assert refus.status_code == 400 and "tient déjà le rôle" in refus.json()["detail"]
+
+@pytest.mark.django_db
+def test_le_calendrier_suit_le_nouveau_n_plus_un_de_l_agent():
+    """Si le supérieur de l'agent change après le dépôt, le calendrier attend le nouveau N+1, pas l'ancien."""
+    from rest_framework.test import APIClient
+
+    from personnel.models import Notification, PlanConge, Profil
+
+    call_command("seed_demo")
+    api = APIClient()
+    url = "/api/v1/conges/planification/"
+    ancien, nouveau, agent = User.objects.get(username="349812K"), User.objects.get(username="318490K"), User.objects.get(username="394812H")
+    Profil.objects.filter(user=agent).update(superieur=ancien)
+    plan = PlanConge.objects.create(exercice=2026, agent=agent, debut="2026-07-06", fin="2026-08-04", palier="hierarchie", chez=ancien)
+
+    Profil.objects.filter(user=agent).update(superieur=nouveau)
+    connexion = api.post("/api/v1/auth/login/", {"matricule": "318490K", "password": "Sigrh-Dev-2026"}, format="json").json()["token"]
+    vue = api.get(f"{url}?exercice=2026", HTTP_AUTHORIZATION=f"Token {connexion}")
+    assert vue.status_code == 200
+    plan.refresh_from_db()
+    assert plan.chez == nouveau and plan.palier == "hierarchie"
+    assert Notification.objects.filter(destinataire=nouveau, titre="Calendrier de congés à valider").exists()
+
+@pytest.mark.django_db
+def test_la_demande_de_conge_en_cours_suit_le_nouveau_n_plus_un():
+    """Le visa N+1 encore en attente passe au supérieur actuel de l'agent."""
+    from personnel.demande_acte import etape_courante, matricule_n1, realigner_n1
+    from personnel.models import Demande, VisaDemande
+
+    call_command("seed_demo")
+    ancien, nouveau, agent = User.objects.get(username="349812K"), User.objects.get(username="318490K"), User.objects.get(username="394812H")
+    demande = Demande.objects.filter(agent__matricule=agent.username).first()
+    if demande is None:
+        pytest.skip("pas de demande type dans le jeu de démonstration")
+    demande.visas.all().delete()
+    VisaDemande.objects.create(demande=demande, ordre=2, instance="Supérieur hiérarchique", titulaire="Ancien", reference=f"n1:{ancien.username}", avis="En attente")
+    Profil.objects.filter(user=agent).update(superieur=nouveau)
+    realigner_n1()
+    assert matricule_n1(etape_courante(demande)) == nouveau.username

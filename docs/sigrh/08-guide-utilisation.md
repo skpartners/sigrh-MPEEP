@@ -88,13 +88,454 @@ Chaque compte porte aussi un réglage **Données du personnel** : *Sa structure 
 
 ![Figure 1 — La page de connexion : matricule, mot de passe, session maintenue sur ce poste, liens légaux.](captures/01-connexion.jpg)
 
-**Ce que l'écran montre.** Les armoiries, le nom du ministère, le formulaire (« Votre matricule », « Mot de passe », bouton œil pour afficher ou masquer), la case **Maintenir ma session sur ce poste**, le bouton **Accéder à mon espace SIGRH**, le lien « Mot de passe oublié » et les liens vers les conditions générales, la confidentialité et la protection des données.
+**Ce que l'écran montre.** Les armoiries, le nom du ministère, le formulaire (« Votre matricule », « Mot de passe », bouton œil pour afficher ou masquer), la case **Se souvenir de moi pendant 3 jours**, le bouton **Accéder à mon espace SIGRH**, le lien « Mot de passe oublié » et les liens vers les conditions générales, la confidentialité et la protection des données.
 
 **Comment faire.**
 1. Saisir le matricule et le mot de passe.
 2. Valider avec le bouton ou la touche Entrée.
 3. Messages d'attente : « Vérification des habilitations… » puis « Connexion sécurisée au SIGRH en cours. »
 
+**Refus et cas particuliers.**
+- « Connexion impossible. » : le matricule ou le mot de passe est faux (le message ne dit pas lequel).
+- Après un import du personnel, le premier mot de passe est construit sur le matricule : **le changer sans attendre**.
+- « Mot de passe oublié » : la réinitialisation en ligne n'est pas disponible ; le message invite à contacter l'administrateur.
+- Il n'y a pas de blocage après des essais ratés (décision D-02).
+- Une session inactive se ferme après le délai réglé dans Paramètres (15 minutes par défaut).
+
+### 1.2 Première connexion : lire et accepter les trois documents
+
+**À quoi ça sert.** Recueillir l'accord de chaque utilisateur sur les conditions d'usage.
+
+**Qui y accède.** Tout compte, la première fois, puis chaque fois qu'un document change.
+
+![Figure 2 — Première connexion : trois documents, chacun à lire jusqu'à la fin.](captures/02-premiere-connexion.jpg)
+
+**Ce que l'écran montre.** Trois étapes : **Conditions générales d'utilisation**, **Politique de confidentialité**, **Protection des données personnelles**. Chaque document a son sommaire.
+
+**Comment faire.**
+1. Faire défiler le document **jusqu'à la fin** : tant que ce n'est pas fait, le message « Faites défiler le document jusqu'à la fin pour pouvoir l'accepter. » reste affiché et la case est grisée.
+2. Cocher « J'ai lu et j'accepte : … ».
+3. Cliquer **Accepter et continuer** ; recommencer pour les deux autres ; le dernier bouton est **Accepter et accéder à mon espace**.
+
+**Refus et cas particuliers.**
+- **Refuser et me déconnecter** ferme la session : sans accord, pas d'accès.
+- L'accord est enregistré avec sa date ; il est redemandé si un document change.
+
+### 1.3 Menu principal
+
+**À quoi ça sert.** Point d'entrée vers tous les modules.
+
+**Où.** `Accueil`, juste après la connexion.
+
+![Figure 3 — Le menu principal : deux grandes entrées, GRH et Mon espace.](captures/03-menu-principal.jpg)
+
+**Ce que l'écran montre.**
+- Deux cartes : **GRH** (20 sous-menus) et **Mon espace** (6 sous-menus). Chaque carte affiche les premiers raccourcis et un « +n » pour les autres ; **Ouvrir** entre dans la carte.
+- Un champ **Rechercher un module…** (raccourci **Ctrl+K**) pour aller directement à un écran.
+- Un agent simple ne voit que Mon espace.
+
+**Comment faire.** Ouvrir une carte, ou taper quelques lettres dans la recherche puis choisir l'écran.
+
+### 1.4 Les pages GRH et Mon espace
+
+![Figure 4 — La page GRH : huit rubriques.](captures/04-menu-grh.jpg)
+
+La page **GRH** regroupe :
+
+| Rubrique | Ce qu'elle ouvre |
+| --- | --- |
+| Tableau de bord | Effectifs, absences, formation, visas en attente et états de tout le personnel |
+| I. GPEC | Cartographie des postes de travail, situation optimale, mobilité interne, formation (élaboration du plan, mise en œuvre, bilan) et recrutement (besoins en personnel exprimés par les structures, Conférence interne, Catalogue des mesures nouvelles, dotation, bilan de satisfaction) |
+| II. Gestion administrative | Situation administrative, procédures disciplinaires, suivi des congés, suivi des absences, gestion des fins de carrière, bilan de la gestion de carrière |
+| III. Gestion de l'Action Sociale | Pas encore de contenu : carte grisée, « Bientôt disponible » |
+| IV. Politiques de motivation du personnel | Distinctions |
+| V. Documents publics et communication | Notes, circulaires, annonces |
+| VI. Projets et études RH | Projets et études menés en ressources humaines |
+| VII. Statistiques | Tableaux croisés dynamiques, graphiques, classeurs Excel |
+
+Le **tableau de bord du personnel** n'a plus de carte sur cette page : il reste dans la barre latérale du menu GRH. Dans la barre latérale, la carte **GPEC** range ses entrées sous des titres dépliables : Cartographie, Situation optimale, Mobilité interne, Formation, Recrutement ; la rubrique de la page ouverte est dépliée, les autres repliées.
+
+![Figure 5 — La page Mon espace : profil, dossiers en cours, équipe.](captures/05-menu-mon-espace.jpg)
+
+La page **Mon espace** regroupe : **Profil agent**, **Dossiers en cours** (avec un résumé, par exemple « 1 dossier en cours, dont 0 à traiter par vous ») et **Mon équipe** (Tableau de bord, Demandes en attente de validation, Ma team).
+
+### 1.5 La barre du haut : réseau, messagerie, notifications, profil
+
+La barre du haut reste affichée sur tous les écrans :
+- l'indicateur **En ligne** / hors ligne ;
+- l'icône de **messagerie** avec la pastille des messages non lus ;
+- la **cloche** des notifications ;
+- l'icône **i** (aide) ;
+- le menu du **compte** (nom, fonction), pour atteindre Secrétariat, Paramètres et se déconnecter.
+
+#### 1.5.1 Notifications
+
+![Figure 6 — Le panneau des notifications.](captures/06-notifications.jpg)
+
+La cloche ouvre le panneau : filtres **Toutes** et **Non lues**, bouton **Tout marquer comme lu**. Une notification annonce par exemple une demande à viser, un complément requis, une nomination signée ou l'ouverture d'une campagne. Cliquer une notification mène au dossier concerné. Les notifications arrivent en temps réel.
+
+#### 1.5.2 Messagerie
+
+![Figure 7 — La messagerie : conversations, recherche et nouveau message.](captures/07-messagerie.jpg)
+
+L'icône de messagerie ouvre un panneau latéral : liste des conversations (individuelles ou de groupe), champ **Filtrer les conversations…**, bouton **Nouveau**, **Fermer la messagerie**. On y envoie du texte et des médias ; les médias sont conservés **48 heures**. Un bouton rond flottant, en bas à droite, ouvre aussi la messagerie.
+
+### 1.6 Aide et documentation
+
+![Figure 8 — L'écran d'aide.](captures/08-aide.jpg)
+
+**Où.** Icône **i**, ou lien **Aide** en bas de page.
+
+L'écran « Aide & documentation » répond à « Comment utiliser le SIGRH » : règles communes, périmètre du compte, habilitations, signature et PDF, rôle de la barre du haut, des notifications et de la messagerie, du profil et du tableau de bord, avec pour chaque écran la rubrique « Fait quoi ? ».
+
+### 1.7 Sondage de satisfaction
+
+![Figure 9 — Le sondage.](captures/09-sondage.jpg)
+
+**Où.** `/app/sondage` (proposé aux agents concernés).
+
+Le sondage évalue les sessions de formation continue et la digitalisation des demandes de congés. Répondre aux questions puis valider. Les résultats se lisent dans Communication (module 7, « Sondage »).
+
+### 1.8 Tickets DSI : signaler un problème
+
+![Figure 10 — Les tickets DSI.](captures/10-tickets-dsi.jpg)
+
+**À quoi ça sert.** Faire remonter une panne ou une question à la direction des systèmes d'information.
+
+**Où.** Depuis la page de connexion (sans compte, avec limitation par adresse et par heure) ou depuis l'application (**Tickets DSI**).
+
+**Comment faire.** Décrire le problème, joindre une capture si besoin, valider. La DSI suit le ticket dans le même écran. Le numéro d'astreinte DSI, s'il est configuré, s'affiche sur la page de connexion.
+
+---
+
+## Module 2 — Mon espace
+
+Mon espace est le poste de travail quotidien : son propre dossier, les demandes, le courrier à traiter, l'équipe.
+
+### 2.1 Profil agent
+
+**À quoi ça sert.** Consulter et tenir à jour son dossier, déposer ses demandes (congé, permission, acte, mutation), suivre sa formation, lire ses événements.
+
+**Qui y accède.** Tout agent, pour son propre dossier. Un responsable ou la DRH consulte le dossier d'un agent par l'écran « Dossier de l'agent » (module 3, §3.6).
+
+**Où.** `Mon espace` → `Profil agent`.
+
+L'écran comporte un bandeau (photo, nom, matricule, emploi, fonction, position) et **huit onglets**. Le chiffre rouge sur un onglet compte les éléments à lire ou à compléter.
+
+#### 2.1.1 Onglet « Mon profil »
+
+![Figure 11 — Mon profil : état civil, pièce d'identité, coordonnées, personne à prévenir.](captures/11-profil-identite.jpg)
+
+**Ce que l'écran montre.** Les rubriques **État civil** (identification, naissance), **Situation matrimoniale**, **Pièce d'identité**, **Coordonnées**, **Personne à contacter en cas d'urgence**, puis la **Situation administrative** (identification administrative, affectation, emploi, fonction et grade, prises de service). Les champs obligatoires portent une étoile ; ceux qui ne sont pas renseignés s'affichent « Non renseigné » en rouge.
+
+**Comment faire.**
+1. **Imprimer l'état (PDF)** produit l'état de l'agent.
+2. **Mettre à jour mes informations** ouvre la modification.
+
+![Figure 12 — La mise à jour : champs modifiables, pièces et ajout d'enfants ou de diplômes.](captures/12-profil-mise-a-jour.jpg)
+
+3. Corriger les champs : nom, prénoms, sexe, date et lieu de naissance, statut matrimonial (non renseigné, célibataire, marié(e), veuf/veuve, divorcé(e)) et date du mariage, type et numéro de la pièce d'identité (CNI, passeport, attestation d'identité, permis de conduire, carte consulaire), adresse de résidence, ville ou commune, téléphones, adresse e-mail, personne à prévenir.
+4. Joindre les pièces : **Enregistrer la pièce** (document PDF, PNG, JPG ou WEBP, **5 Mo maximum**) ; **Verser l'acte de mariage** ; **Ajouter l'enfant** (garçon ou fille) ; **Ajouter le diplôme** (CEPE, BEPC, BAC, Licence, Master…).
+5. **Soumettre à validation** : la mise à jour est examinée par la DRH avant d'entrer au dossier. **Annuler** abandonne.
+
+**Refus et cas particuliers.**
+- Une pièce obligatoire manquante est signalée en rouge (par exemple « Pièce d'identité obligatoire : non versée. »).
+- Le fichier est analysé par l'antivirus ; une menace est refusée.
+
+#### 2.1.2 Onglet « Mes documents »
+
+![Figure 13 — Dossier personnel numérique.](captures/13-profil-documents.jpg)
+
+Le **dossier personnel numérique** classe les pièces en trois familles : **Actes d'état civil**, **Diplômes & Certifications**, **Actes administratifs**. L'agent y retrouve les actes qui lui ont été délivrés (par exemple une attestation signée) et peut les télécharger.
+
+#### 2.1.3 Onglet « Demande de congé »
+
+![Figure 14 — Le formulaire de demande de congé.](captures/14-conge-formulaire.jpg)
+
+**Ce que l'écran montre.** En tête, les droits de l'exercice (**Droits annuels acquis**, **Jours consommés**, **Reliquat** des exercices antérieurs) ; puis **Demandes en cours** et **Demandes traitées**. Le bouton **Nouvelle demande** ouvre le formulaire.
+
+**Comment faire.**
+1. **Nature de la demande** : taper pour filtrer (Congé annuel, maternité, paternité, parental, maladie courte ou longue durée, autorisations d'absence pour événement familial ou convenance personnelle, absence pour mission, pour formation…).
+2. **Date de début (incluse)** et **Date de reprise effective**.
+3. **Observations ou adresse de séjour** durant le congé.
+4. Choisir un **remplaçant** (facultatif).
+5. **Enregistrer en brouillon** (reprise possible) ou **Transmettre pour visa**.
+
+![Figure 15 — Une demande de congé transmise et son circuit.](captures/15-conge-suivi.jpg)
+
+**Ce qui se passe.** La demande suit le circuit du congé : supérieur hiérarchique, visa de la sous-direction, visa DRH ; puis le secrétariat édite le **certificat de cessation de service** (module 10).
+
+**Refus et cas particuliers.**
+- Pendant une campagne de planification, les dates se déposent au titre de la campagne (« Campagne de congés en cours : dates à déposer ») : voir §3.3.
+- Un nombre de jours supérieur au solde est refusé.
+
+#### 2.1.4 Onglet « Demande de permission »
+
+![Figure 16 — La demande de permission : le type, les dates, le motif.](captures/16-permission-formulaire.jpg)
+
+**Comment faire.**
+1. **Nouvelle demande**.
+2. **Permission demandée** : Autorisation spéciale d'absence, Permission spéciale d'absence, Permission (général), Autorisation d'horaire pour allaitement…
+3. **Date de début** et **Date de fin**.
+4. **Motif / précisions**. **Justificatif** (facultatif ou obligatoire selon la permission ; 5 Mo maximum).
+5. Relire le document qui s'affiche en dessous, puis **Transmettre la demande**.
+
+**Refus et cas particuliers.**
+- Si le modèle de document de l'acte n'existe pas encore, un message rouge l'indique : « Le modèle de document de cet acte n'est pas encore disponible… » ; la demande suit tout de même son circuit.
+- « Aucun supérieur hiérarchique (N+1) n'est rattaché… » : le compte n'a pas de supérieur ; l'administrateur doit le renseigner (module 11).
+
+![Figure 17 — La permission transmise : les quatre étapes (Requête déposée, Supérieur hiérarchique, Visa DRH, Acte délivré).](captures/17-permission-suivi.jpg)
+
+**Le suivi.** Chaque demande affiche une barre d'avancement et ses étapes : **Requête déposée**, **Supérieur hiérarchique** (« À valider »), **Visa DRH**, **Acte délivré**. Une notification confirme la transmission. À la fin, l'étape devient « En cours de signature », puis « Clôturée : acte délivré ».
+
+#### 2.1.5 Onglet « Demande d'actes »
+
+![Figure 18 — La demande d'acte : l'aperçu du document s'affiche avant l'envoi.](captures/18-acte-formulaire.jpg)
+
+**Comment faire.**
+1. **Nouvelle demande**, puis **Acte demandé** : Attestation de travail, Attestation de présence au poste, Autre (à préciser).
+2. **Motif / précisions** : obligatoire (« Précisez le motif de votre demande. » tant qu'il est vide, le bouton reste grisé).
+3. Joindre le justificatif si l'acte l'exige.
+4. L'**aperçu** du document (en-tête du ministère, numéro, date) s'affiche ; relire, puis **Transmettre la demande**.
+
+![Figure 19 — La demande d'acte suivie jusqu'à la signature.](captures/19-acte-suivi.jpg)
+
+**Le suivi.** « DM-2026-0916 · déposée le … », barre d'avancement, étapes ; **En cours de signature** quand tous les visas sont obtenus. Le document signé, versé par le secrétariat, se télécharge depuis la demande.
+
+#### 2.1.6 Onglet « Formation »
+
+![Figure 20 — La formation de l'agent : candidatures, modules ouverts, parcours.](captures/20-profil-formation.jpg)
+
+**Ce que l'écran montre.** **Mes candidatures** (avec leur circuit de validation), **Modules ouverts aux inscriptions**, **Parcours de formation** (modules suivis).
+
+**Comment faire.** **S'inscrire à un module** ou **Postuler** ouvre le « Dépôt de candidature à un module agréé » : **Agent bénéficiaire**, **Module** (liste des cycles de préparation aux concours professionnels, cycles de perfectionnement…). **Transmettre ma candidature**. Le suivi est repris dans le module 5.
+
+#### 2.1.7 Onglet « Demande de mutation »
+
+![Figure 21 — La demande de mutation.](captures/21-profil-mutation.jpg)
+
+**Comment faire.** **Demander ma mutation** : **Structure demandée** (obligatoire), **Date souhaitée**, **Motif** (obligatoire, par exemple « rapprochement familial, besoin du service, adéquation du poste avec mon profil »). **Enregistrer**. La demande remonte la hiérarchie ; elle apparaît chez le responsable dans « Mutations à viser ».
+
+#### 2.1.8 Onglet « Événements »
+
+![Figure 22 — Événements, communiqués et notifications.](captures/22-profil-evenements.jpg)
+
+Trois sous-rubriques : **Événements**, **Communiqués** (les publications officielles du module 7 qui concernent l'agent) et **Notifications**. Les accusés de lecture se donnent ici.
+
+---
+
+### 2.2 Dossiers en cours (le courrier et les tâches)
+
+**À quoi ça sert.** Enregistrer un courrier, l'imputer (le confier) à des collaborateurs ou à des services, suivre son traitement jusqu'au bout. Une **tâche** suit le même chemin sans courrier.
+
+**Qui y accède.** Tout responsable et toute secrétaire. Un agent y voit ce qui lui est confié.
+
+**Où.** `Mon espace` → `Dossiers en cours`.
+
+![Figure 23 — Dossiers en cours : cinq compteurs et la liste.](captures/23-dossiers-liste.jpg)
+
+**Ce que l'écran montre.**
+- Dans l'en-tête de page : les boutons **Imputer un courrier** et **Confier une tâche**.
+- Cinq compteurs cliquables : **À traiter par vous**, **En retard**, **À relancer**, **Suivis**, **Traités**.
+- Une zone de recherche (**Rechercher un dossier** : objet, référence, agent) et un tableau : **Référence**, **Objet**, **Imputé à**, **Statut**, **Délai**, **Ouvert depuis**, bouton **Ouvrir**.
+- Les badges **Urgent** (rouge) et **Confidentiel** (rouge avec coche).
+- Un tri automatique : **d'abord l'urgence signalée, puis les dossiers en cours, puis le délai le plus proche.**
+
+#### 2.2.1 Imputer un courrier
+
+**Comment faire.**
+
+![Figure 24 — Le bordereau d'imputation : case Confidentiel, expéditeur, références et dates.](captures/24-bordereau-haut.jpg)
+
+1. Cliquer **Imputer un courrier**. Le **bordereau d'imputation du courrier** (en-tête de la DRH) s'ouvre : « la fiche, comme sur le papier ».
+2. **Confidentiel** : cocher la case rouge si le dossier ne doit être vu que des personnes concernées.
+3. **Expéditeur** (qui a adressé le courrier), **Référence : N°** (modèle « 2026/0456/DGBF »), **Date d'arrivée** (par défaut aujourd'hui), **Date du courrier**, **Objet**, **Délai de traitement** ; le numéro d'**enregistrement** est « attribué à l'enregistrement » (DOS-2026-0001, etc.).
+4. **Imputation décidée par** (facultatif) : par défaut la personne qui saisit ; la secrétaire peut désigner le responsable **au nom duquel** elle impute.
+
+![Figure 25 — Imputation : services et collaborateurs, puis les instructions à cocher.](captures/25-bordereau-imputation.jpg)
+
+5. **I. Imputation du courrier / DRH** : cocher les **services** (sous-directions, services : « Reçu par … ») et les **collaborateurs**. Un champ **Chercher un collaborateur** aide. **La liste ne propose que les personnes et les services placés sous votre supervision, jamais votre hiérarchie.** Elle montre le nom et le matricule, sans la fonction.
+6. **II. Instructions** : cocher **Urgence signalée**, puis les instructions : Attribution, Classement, Information, Étude, Examen et projet de réponse, Vérification, Nécessaire à faire, Réponse, M'en parler / Me voir, Affichage, Suivi ; compléter **Observations**.
+
+![Figure 26 — Suivi du dossier : traitement à faire, relance, responsables, pièce jointe, clôture automatique.](captures/26-bordereau-suivi.jpg)
+
+7. **Suivi du dossier** (ces réglages ne figurent pas sur le bordereau : ils servent au rappel automatique, à la clôture et au suivi) : **Traitement à faire**, **Prochaine relance** (facultatif), **Responsable du suivi** et **Responsable de l'exécution** (par défaut, la même personne ; « Sans imputation sur le bordereau, il reçoit le dossier »), **Pièce jointe** (le courrier numérisé), **Clôture automatique** (« le dossier est traité définitivement dès que chacun a rendu sa part »).
+8. **Enregistrer**. Le message « Dossier imputé » confirme.
+
+**Refus et cas particuliers.**
+- « Cochez au moins un collaborateur ou un service. »
+- « Aucun collaborateur ni service à qui imputer… » : personne n'est sous votre supervision.
+- « Ce champ est obligatoire. »
+- Qui voit le dossier : un dossier ordinaire est vu de l'imputeur, des personnes imputées, et **des agents de la DRH et de la sous-direction du personnel de la DAAF** (suivi général). Un dossier **confidentiel** n'est vu **que des personnes concernées** ; la fiche PDF porte l'encadré **CONFIDENTIEL**.
+
+#### 2.2.2 Confier une tâche
+
+**Comment faire.** **Confier une tâche** ouvre la fiche « I. Tâche confiée à » : **Décrivez la tâche attendue**, **Confiée à** (au moins un collaborateur ou un service : « Choisissez à qui confier la tâche : cochez au moins un collaborateur ou un service. »), **Demandé par** (facultatif), délai, urgence, confidentiel, relance. **Confier la tâche** enregistre.
+
+#### 2.2.3 Traiter un dossier
+
+![Figure 27 — Un dossier imputé : parcours Enregistré, Imputé, En cours, Traité.](captures/27-dossier-detail.jpg)
+
+**Ce que l'écran montre.** Le parcours à quatre jalons (**Enregistré → Imputé → En cours → Traité**), les badges (Courrier, Urgent, statut, jours restants), le traitement à faire, la provenance, les dates, les responsables, la clôture automatique.
+
+![Figure 28 — Les actions du destinataire, les imputations et l'historique.](captures/28-dossier-actions.jpg)
+
+**Comment faire.**
+1. **Prendre en charge** : le dossier passe « En cours de traitement » ; l'historique le note.
+2. **Imputer** : confier à son tour le dossier à ses propres collaborateurs.
+3. **Noter l'avancement** (« Où en est le dossier ? ») : texte libre pour tous ceux qui suivent.
+
+![Figure 29 — Noter l'avancement.](captures/29-dossier-avancement.jpg)
+
+4. **J'ai terminé ma part** : chaque destinataire clôt sa part ; avec la clôture automatique, le dossier est **traité** quand tous ont terminé.
+5. **Traité, suite attendue** : clôt sans attendre les autres (« Sans effet s'il est traité, suite attendue »). **Clore le dossier** clôt le dossier avec une conclusion (facultative).
+6. **Ouvrir le PDF** du bordereau.
+7. La colonne **Historique** garde chaque geste : enregistrement, imputation (avec les cases cochées), prise en charge, avancement, clôture.
+
+![Figure 30 — Après « J'ai terminé ma part ».](captures/30-dossier-part-terminee.jpg)
+
+**Refus et cas particuliers.**
+- « Action impossible » : vous n'êtes pas concerné par le dossier ou il est déjà clos.
+- Les relances automatiques et les dossiers en retard se retrouvent dans les compteurs **À relancer** et **En retard**.
+
+---
+
+### 2.3 Demandes en attente de validation
+
+**À quoi ça sert.** Viser ou refuser les demandes des agents de son équipe arrivées à son niveau.
+
+**Qui y accède.** Tout responsable (chef de service, sous-directeur, directeur…).
+
+**Où.** `Mon espace` → `Mon équipe` → `Demandes en attente de validation`.
+
+![Figure 31 — Les demandes à viser : permissions, actes, congés, mutations.](captures/31-validations.jpg)
+
+**Ce que l'écran montre.** Un compteur et des listes par nature : **Permissions à viser**, **Actes à viser**, **Congés à viser**, **Mutations à viser**. Chaque ligne donne l'agent, la référence (DM-2026-0915), l'**étape** du circuit (« Étape 2 : Supérieur hiérarchique ») et le motif.
+
+**Comment faire.**
+- **Viser** : la demande passe au niveau suivant du circuit ; le visa est horodaté.
+- **Refuser** : saisir le **motif du refus** (obligatoire) puis **Refuser la demande** ; « L'agent en est informé avec ce motif. »
+
+**Refus et cas particuliers.**
+- « La décision n'a pas pu être enregistrée. » : réessayer.
+- Un refus sans motif est impossible.
+- Un responsable ne voit que les demandes qui l'attendent : la liste se vide à mesure qu'il vise.
+
+---
+
+### 2.4 Ma team
+
+**À quoi ça sert.** Voir et composer son équipe, régler le taux de présence de sa structure, demander la mutation d'un agent.
+
+**Qui y accède.** Les responsables.
+
+**Où.** `Mon espace` → `Mon équipe` → `Ma team`.
+
+![Figure 32 — Ma team : composition, taux de présence, liste des collaborateurs.](captures/32-ma-team.jpg)
+
+**Ce que l'écran montre.**
+- **Composition de l'équipe** : « Vous pouvez ajouter un collaborateur à votre équipe ; l'ajout prend effet quand votre supérieur l'a confirmé. »
+- **Configuration du taux de présence de votre structure** : la part minimale d'agents présents pour assurer la continuité du service ; « sans taux défini, la structure reprend celui de la structure qui la contient, puis celui du ministère (65 %) ». Le taux s'affiche « hérité » tant qu'on ne l'a pas fixé.
+- **Ma team** : la liste des collaborateurs, filtrable **Tous**, **Rattaché à vous**, **Même service**, avec recherche (nom, matricule, fonction).
+- **Mutations de mon équipe**.
+
+**Comment faire.**
+
+![Figure 33 — Ajouter un collaborateur.](captures/33-ma-team-ajout.jpg)
+
+1. **Ajouter un collaborateur** : chercher l'agent (nom, prénoms ou matricule), **Ajouter**. L'ajout est confirmé par le supérieur.
+2. **Taux de présence** : saisir le pourcentage, **Enregistrer**. Un congé qui ferait passer la présence sous ce taux est signalé à la planification (§3.3).
+
+![Figure 34 — Demander la mutation d'un agent de son équipe.](captures/34-ma-team-mutation.jpg)
+
+3. **Demander la mutation d'un agent** : choisir l'**agent**, la **structure demandée** (obligatoire), la **date souhaitée**, le **motif** (obligatoire).
+
+---
+
+### 2.5 Tableau de bord de l'équipe
+
+**À quoi ça sert.** Piloter son équipe au quotidien.
+
+**Où.** `Mon espace` → `Mon équipe` → `Tableau de bord`.
+
+![Figure 35 — Le tableau de bord d'un chef de service.](captures/35-tableau-de-bord-chef.jpg)
+
+**Ce que l'écran montre.** Un message d'accueil, puis quatre ensembles :
+- **I. L'équipe au quotidien** : « Qui est là aujourd'hui » (agents absents, retour prévu, nature), bouton **Absents (n)** / **Toute l'équipe**, congés et permissions des 30 prochains jours.
+- **II. Congés** : soldes de congés (jours restants, dont reliquats, par exercice), plan de congés.
+- **III. Carrière** : échéances de position des 90 prochains jours ; **départs à la retraite dans les 3 ans** (limite d'âge, date de départ, dossier de retraite).
+- **IV. Formation** : suivi de la formation de l'équipe.
+
+Le tableau de bord ne montre que les agents du périmètre du compte.
+
+![Figure 36 — Le même tableau de bord vu par le DRH : toute la direction.](captures/36-tableau-de-bord-drh.jpg)
+
+---
+
+## Module 3 — Gestion administrative
+
+Ce module (carte **II. Gestion administrative**) regroupe, sous la sous-direction de la gestion des carrières, six écrans : situation administrative, procédures disciplinaires, suivi des congés, suivi des absences, gestion des fins de carrière (§4.1), bilan de la gestion de carrière. S'y ajoute le **dossier de l'agent** (vue des responsables).
+
+**Qui y accède.** La DRH et les gestionnaires RH habilités, avec leur périmètre (« Données du personnel »).
+
+### 3.1 Situation administrative
+
+**À quoi ça sert.** Tenir le registre des positions des agents (activité, détachement, disponibilité…) et leur parcours dans la fonction publique.
+
+**Où.** `GRH` → `II. Gestion administrative` → `Situation administrative`.
+
+![Figure 40 — Le registre des positions.](captures/40-situation.jpg)
+
+**Ce que l'écran montre.**
+- Trois compteurs : **Effectif du personnel**, **En activité**, **En détachement**, **En disponibilité**, chacun avec sa part du registre et les échéances proches.
+- Le **registre des positions** : une ligne par agent (Agent, Position, Actions), recherche (**Rechercher un agent**), pagination, bouton **Exporter (Excel)**.
+
+**Comment faire.** Sur une ligne : **Positions administratives de …** (historique des positions), **Parcours fonction publique de …**, **Modifier la situation de …** (nouvelle position, dates, référence de l'acte).
+
+### 3.2 Suivi des absences
+
+**À quoi ça sert.** Suivre les permissions et les absences que les agents demandent depuis leur profil.
+
+**Où.** `GRH` → `II. Gestion administrative` → `Suivi des absences`.
+
+![Figure 41 — Suivi des absences : indicateurs et demandes de permission.](captures/41-absences.jpg)
+
+**Ce que l'écran montre.** Quatre indicateurs (**Demandes accordées** : actes délivrés ; **Demandes en traitement** : dans le circuit ; **Demandes validées** : en signature ; **Taux de présence** avec le quorum minimal), le bouton **Rapport d'assiduité mensuel (PDF)**, puis la liste « Demandes de permission » avec l'avancement de chaque circuit, les filtres (agent, structure, type de permission, état : En traitement, Validée, Accordée, Refusée) et la pagination.
+
+**Comment faire.** **Détail** ouvre le circuit d'une demande ; **Valider** ou **Invalider** enregistre la décision quand c'est à la DRH de la rendre.
+
+### 3.3 Suivi des congés et planification annuelle
+
+**À quoi ça sert.** Planifier les congés de l'année pour tout le ministère en respectant la continuité du service, et suivre les demandes.
+
+**Où.** `GRH` → `II. Gestion administrative` → `Suivi des congés`.
+
+![Figure 42 — Supervision et planification des congés annuels.](captures/42-conges.jpg)
+
+**Ce que l'écran montre.** Le titre « Supervision & planification des congés annuels » (exercice actif), puis :
+- **Exporter l'état des congés** ;
+- **Campagnes de planification des congés** : **Ouvrir une campagne** ;
+- le bandeau de la campagne (« Aucune campagne de planification ouverte ») et le **quorum global** ;
+- quatre indicateurs : volume global acquis, jours consommés, **reliquats N-1 à apurer**, taux de présence de service ;
+- **Quorum mensuel de présence** (présence minimale en %) ;
+- **Radar annuel des congés et périodes critiques** ;
+- le **registre des demandes de congé**, avec recherche et filtres **Nature du dépôt** (Demandes de congé, Dates de la campagne, Arbitrages RH) et **Avancement** (En cours, Accordés, Refusés).
+
+**Comment faire : ouvrir la campagne.**
+
+![Figure 43 — Ouvrir une campagne de planification.](captures/43-campagne.jpg)
+
+1. **Ouvrir une campagne**. Renseigner : **Exercice**, **Choix des agents jusqu'au**, **Responsables jusqu'au**, **Équipe RH jusqu'au**, **DRH jusqu'au**, **Délai de la campagne**, et le **Communiqué aux agents**. Chaque champ a une icône « Explication ».
+2. **Ouvrir la campagne** : le communiqué est publié, les agents voient « Campagne de congés en cours : dates à déposer ».
+
+**Le déroulé de la planification** (le N+1 valide seul : agent → N+1 → calendrier validé) :
+1. **Les agents choisissent leurs dates** depuis leur profil (premier jour puis dernier jour ; deux temps possibles), puis **Valider mes congés** : « Dates transmises à votre supérieur ».
+2. **Le N+1** voit les calendriers de son équipe et leurs chevauchements, **fixe** les dates qui manquent (« Agents sans dates », **Fixer ces congés**), modifie avec un motif, puis **valide** : le calendrier est **validé** et l'agent est notifié (« Calendrier validé »).
+3. **L'équipe RH** ne valide que les calendriers des agents qui n'ont pas de N+1. **Le DRH** n'a aucun visa à donner : il voit la **situation centralisée** des congés.
+4. **Demander une modification** après validation : le N+1 accepte ou refuse seul ; l'équipe RH la voit.
+5. **La demande de congé annuel exige un calendrier validé** : l'agent choisit l'une de ses périodes. En cas de force majeure, il coche **Hors planification**, indique ses dates et un motif ; son N+1 juge la demande et l'équipe RH la voit.
+
+Le mot « arrêté » ne désigne plus que l'acte de congé signé.
 **Refus et cas particuliers.**
 - « Connexion impossible. » : le matricule ou le mot de passe est faux (le message ne dit pas lequel).
 - Après un import du personnel, le premier mot de passe est construit sur le matricule : **le changer sans attendre**.

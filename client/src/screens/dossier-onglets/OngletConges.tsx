@@ -7,7 +7,7 @@ import { useFeedback } from "../../ui/Feedback";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../../ui/Modale";
 import { Pagination, usePagination } from "../../ui/Pagination";
 import { CalendrierAnnuel, PERIODES_VIDES, type Collegue } from "../../ui/CalendrierAnnuel";
-import { ApercuCertificat } from "./CertificatCessation";
+import { ChoixExercice } from "./CertificatCessation";
 import { CircuitDemande, absenceEnCours, demandeClose, jour, periode, pluriel, useDocumentAgent, type Absence } from "./commun";
 import { Icone } from "../../ui/Icone";
 import { Select } from "../../ui/Select";
@@ -73,7 +73,7 @@ function DroitsParExercice({ agent }: { agent: Dossier }) {
     <section className="bg-surface-container-lowest rounded-xl p-5 shadow-sm space-y-3" aria-labelledby="droits-exercice">
       <h2 id="droits-exercice" className="font-headline-sm text-headline-sm text-on-surface">Droits par exercice</h2>
       <p className="font-body-sm text-body-sm text-on-surface-variant">
-        Les congés (N-1) se prennent aux dates arrêtées de votre calendrier annuel. Le reliquat (N-2 et plus ancien) se prend aux dates choisies par l'agent, en année courante ; le DRH peut l'annuler.
+        Les congés (N-1) se prennent aux dates validées de votre calendrier annuel. Le reliquat (N-2 et plus ancien) se prend aux dates choisies par l'agent, en année courante ; le DRH peut l'annuler.
       </p>
       <ul className="divide-y divide-hairline">
         {droits.map((droit) => (
@@ -564,7 +564,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
     return { ...brouillon, interim: collegues.some((item) => item.nom === brouillon.interim) ? brouillon.interim : "" };
   });
   const [enCours, setEnCours] = useState(false);
-  // Seuls les exercices qui donnent droit à un congé sont proposés. En principe N-1, aux dates du calendrier arrêté ;
+  // Seuls les exercices qui donnent droit à un congé sont proposés. En principe N-1, aux dates du calendrier validé ;
   // un exercice plus ancien est un reliquat, dont l'agent choisit lui-même le départ en année N.
   const droitsOuverts = agent.conges.droits.filter((droit) => droit.restant > 0);
   const anneeCourante = new Date().getFullYear();
@@ -574,7 +574,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
   const exercicesProposes = [exerciceNormal, ...droitsOuverts.map((droit) => droit.annee).filter((annee) => annee < exerciceNormal)].sort((a, b) => b - a);
   const exerciceChoisi = exerciceDemande !== null && exercicesProposes.includes(exerciceDemande) ? exerciceDemande : exerciceNormal;
   const droitChoisi = agent.conges.droits.find((droit) => droit.annee === exerciceChoisi);
-  // Les dates du congé annuel sont celles que le calendrier annuel a arrêtées : l'agent active une période.
+  // Les dates du congé annuel sont celles que le calendrier annuel a validées : l'agent active une période.
   const planification = useQuery({ queryKey: ["planification-conges"], queryFn: () => api<{ plans: PlanArrete[]; collegues?: Collegue[] }>("/api/v1/conges/planification/") });
   const collegues_conges = planification.data?.collegues ?? [];
   const annuel = saisie.type === "conge-annuel" || agent.types_conges.some((type) => type.enfants.some((enfant) => enfant.code === saisie.type && /annuel/i.test(enfant.libelle)));
@@ -585,7 +585,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
   const dejaDemandee = (periodeChoisie: PeriodeArretee) =>
     agent.demandes.some((demande) => demande.categorie === "conge" && demande.debut === periodeChoisie.debut && demande.fin === periodeChoisie.fin && !/refus/i.test(demande.etape));
   const reliquat = annuel && Boolean(droitChoisi?.reliquat);
-  // Le congé annuel suit le calendrier arrêté. Sans calendrier arrêté, pas de demande, sauf cas de force majeure que le N+1 juge.
+  // Le congé annuel suit le calendrier validé. Sans calendrier validé, pas de demande, sauf cas de force majeure que le N+1 juge.
   const horsPlan = annuel && !reliquat && Boolean(saisie.horsPlan);
   const sansCalendrier = annuel && !reliquat && !horsPlan && planification.isSuccess && arretees.length === 0;
   const verrouille = annuel && !reliquat && !horsPlan && arretees.length > 0;
@@ -598,7 +598,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
     const valide = disponibles.some((item) => item.debut === saisie.debut && item.fin === saisie.fin);
     if (!valide) setSaisie((actuelle) => ({ ...actuelle, debut: disponibles[0]?.debut ?? "", fin: disponibles[0]?.fin ?? "" }));
   }, [verrouille, saisie.debut, saisie.fin, disponibles.map((item) => item.debut).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Passage au reliquat : les dates du calendrier arrêté ne s'appliquent plus, l'agent choisit les siennes.
+  // Passage au reliquat : les dates du calendrier validé ne s'appliquent plus, l'agent choisit les siennes.
   useEffect(() => {
     if (reliquat && arretees.some((item) => item.debut === saisie.debut && item.fin === saisie.fin)) setSaisie((actuelle) => ({ ...actuelle, debut: "", fin: "" }));
   }, [reliquat]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -627,7 +627,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
       return;
     }
     if (sansCalendrier) {
-      feedback.toast("Calendrier non arrêté", "Votre calendrier de congés n'est pas encore arrêté : vous ne pouvez pas demander votre congé annuel. En cas de force majeure, cochez « Hors planification ».", "info");
+      feedback.toast("Calendrier non validé", "Votre calendrier de congés n'est pas encore validé : vous ne pouvez pas demander votre congé annuel. En cas de force majeure, cochez « Hors planification ».", "info");
       return;
     }
     if (horsPlan && (saisie.motif ?? "").trim().length < 10) {
@@ -740,9 +740,9 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
         </label>
         {verrouille ? (
           <fieldset className="space-y-2">
-            <legend className={LIBELLE}>Période de congé arrêtée dans votre calendrier</legend>
+            <legend className={LIBELLE}>Période de congé validée dans votre calendrier</legend>
             <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Vos dates sont déjà arrêtées dans votre calendrier{exerciceChoisi ? ` (congé de ${exerciceChoisi})` : ""} et ne peuvent pas être modifiées.
+              Vos dates sont déjà validées dans votre calendrier{exerciceChoisi ? ` (congé de ${exerciceChoisi})` : ""} et ne peuvent pas être modifiées.
               {arretees.length > 1 ? " La tranche la plus ancienne se demande d'abord." : ""}
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Période de congé">
@@ -790,7 +790,7 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
             ) : null}
         {sansCalendrier ? (
           <p className="rounded-lg bg-error-container px-4 py-3 font-body-sm text-body-sm text-on-error-container" role="alert">
-            Votre calendrier de congés n'est pas encore arrêté : tant qu'il ne l'est pas, vous ne pouvez pas demander votre congé annuel. Planifiez vos congés, ou cochez « Hors planification » ci-dessous en cas de force majeure.
+            Votre calendrier de congés n'est pas encore validé : tant qu'il ne l'est pas, vous ne pouvez pas demander votre congé annuel. Planifiez vos congés, ou cochez « Hors planification » ci-dessous en cas de force majeure.
           </p>
         ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -870,22 +870,12 @@ export function FormulaireConge({ agent, onClose }: { agent: Dossier; onClose: (
             onChange={champ("observations")}
           />
         </label>
-        <ApercuCertificat
-          entree={{
-            agent,
-            type: saisie.type,
-            libelle: [...agent.types_conges.flatMap((item) => (item.enfants.length ? item.enfants : [item])), ...agent.types_absences].find((item) => item.code === saisie.type)?.libelle,
-            debut: saisie.debut,
-            fin: saisie.fin,
-            jours,
-            annuel,
-            exercice: annuel ? exerciceChoisi : agent.conges.exercice,
-            exercices: exercicesProposes,
-            rang: Math.max(arretees.findIndex((item) => item.debut === saisie.debut), 0),
-            periodes: arretees.length,
-          }}
-          onExercice={setExerciceDemande}
-        />
+        {annuel && exercicesProposes.length > 0 ? (
+          <ChoixExercice debut={saisie.debut} auto={null} exercices={exercicesProposes} valeur={exerciceChoisi} onChange={setExerciceDemande} classe="h-9 rounded border border-outline-variant bg-surface-container-lowest px-2" />
+        ) : null}
+        <p className="rounded-lg bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
+          Vous n'avez qu'à indiquer ces informations : le certificat de cessation de service est rédigé par le secrétariat, puis visé selon le circuit.
+        </p>
       </div>
     </Modale>
   );

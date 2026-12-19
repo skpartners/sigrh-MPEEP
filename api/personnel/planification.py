@@ -3,8 +3,8 @@
 Plus de campagne lancée : chaque agent garde son calendrier ouvert et le dépose quand il le souhaite. Le plan remonte alors
 la hiérarchie : le N+1 voit les calendriers de tous ses collaborateurs, repère les chevauchements, harmonise puis valide
 l'équipe pour l'année. Il passe ensuite à l'équipe RH, puis à la validation finale : le DRH, qui englobe les fonctions du sous-directeur du
-personnel et arrête le calendrier. Tant qu'il n'est pas nommé, le sous-directeur du personnel valide avant le DAAF, qui
-assume son intérim et arrête en dernier.
+personnel et valide le calendrier. Tant qu'il n'est pas nommé, le sous-directeur du personnel valide avant le DAAF, qui
+assume son intérim et valide en dernier.
 """
 
 import re
@@ -27,7 +27,7 @@ from .taches import en_arriere_plan
 from .models import Absence, Agent, Demande, MouvementPlanConge, Notification, PlanConge, Profil, RepriseConge
 
 LIEN = "/app/carrieres/conges"
-# Structure du DRH : il arrête les calendriers ; le DAAF qui assume son intérim le fait tant qu'il n'est pas nommé.
+# Structure du DRH : il valide les calendriers ; le DAAF qui assume son intérim le fait tant qu'il n'est pas nommé.
 STRUCTURE_DRH = "drh"
 # Le sous-directeur du personnel (DAAF) joue son rôle d'étape avant le DAAF intérimaire ; il disparaît du circuit à la nomination du DRH.
 STRUCTURE_SD_PERSONNEL = "sous-direction-du-personnel"
@@ -50,7 +50,7 @@ def _est_drh(user) -> bool:
     profil = _profil(user)
     if profil is None:
         return False
-    # Le compte administrateur tient tous les droits : il valide et arrête les calendriers comme le DRH.
+    # Le compte administrateur tient tous les droits : il valide les calendriers comme le DRH.
     if profil.administrateur or profil.role == "DRH":
         return True
     return profil.role == "Directeur" and getattr(profil.structure, "code", "") == "drh"
@@ -102,8 +102,8 @@ def _sd_en_poste() -> list:
 class _Acteurs:
     """Qui valide à la fin du circuit, lu une seule fois pour toute une réponse.
 
-    Le DRH nommé arrête les calendriers et englobe les fonctions du sous-directeur du personnel, qui disparaît du circuit.
-    Tant qu'il n'est pas nommé, le DAAF qui assume son intérim arrête en dernier, et le sous-directeur du personnel valide avant lui.
+    Le DRH nommé valide les calendriers et englobe les fonctions du sous-directeur du personnel, qui disparaît du circuit.
+    Tant qu'il n'est pas nommé, le DAAF qui assume son intérim valide en dernier, et le sous-directeur du personnel valide avant lui.
     """
 
     def __init__(self) -> None:
@@ -330,15 +330,24 @@ def _texte_chevauchements(trouves: list[dict]) -> str:
 
 def _etapes(plan: PlanConge, acteurs=None) -> list[dict]:
     """Le parcours de validation du calendrier, étape par étape, tel que l'agent le suit."""
-    avec_sd = plan.palier == PlanConge.Palier.SD or bool(acteurs is not None and acteurs.sd)
-    etapes = [
-        (PlanConge.Palier.AGENT, "Planification déposée par l'agent"),
-        (PlanConge.Palier.HIERARCHIE, "Validation du supérieur"),
-        (PlanConge.Palier.RH, "Équipe RH"),
-        *([(PlanConge.Palier.SD, "Sous-directeur du personnel")] if avec_sd else []),
-        (PlanConge.Palier.DRH, f"Validation finale ({acteurs.libelle_final if acteurs is not None else 'DRH ou DAAF intérimaire'})"),
-        (PlanConge.Palier.PUBLIE, "Congés arrêtés"),
-    ]
+    if plan.palier in {PlanConge.Palier.SD, PlanConge.Palier.DRH}:
+        # Calendriers validés avant la règle du N+1 seul : ils finissent leur ancien parcours.
+        etapes = [
+            (PlanConge.Palier.AGENT, "Planification déposée par l'agent"),
+            (PlanConge.Palier.HIERARCHIE, "Validation du supérieur"),
+            (PlanConge.Palier.RH, "Équipe RH"),
+            (PlanConge.Palier.SD, "Sous-directeur du personnel"),
+            (PlanConge.Palier.DRH, f"Validation finale ({acteurs.libelle_final if acteurs is not None else 'DRH ou DAAF intérimaire'})"),
+            (PlanConge.Palier.PUBLIE, "Calendrier validé"),
+        ]
+    else:
+        # Le N+1 valide seul ; sans N+1, c'est l'équipe RH. Le DRH ne voit que la centralisation.
+        sans_n1 = plan.palier == PlanConge.Palier.RH or (plan.palier == PlanConge.Palier.PUBLIE and plan.chez_id is None and _prochain(plan.agent)[0] == PlanConge.Palier.RH)
+        etapes = [
+            (PlanConge.Palier.AGENT, "Planification déposée par l'agent"),
+            (PlanConge.Palier.RH if sans_n1 else PlanConge.Palier.HIERARCHIE, "Validation de l'équipe RH" if sans_n1 else "Validation du supérieur"),
+            (PlanConge.Palier.PUBLIE, "Calendrier validé"),
+        ]
     ordre = [code for code, _libelle in etapes]
     courant = ordre.index(plan.palier) if plan.palier in ordre else 0
     return [
@@ -434,7 +443,7 @@ def _sans_dates(user, exercice: int) -> list[dict]:
 def _collegues(user, exercice: int) -> list[dict]:
     """Les plages déjà prises par les collègues de la même structure, pour ne pas se placer dessus.
 
-    Ce sont les calendriers de l'exercice (arrêtés ou non), puis les congés demandés ou accordés depuis, hors refus.
+    Ce sont les calendriers de l'exercice (validés ou non), puis les congés demandés ou accordés depuis, hors refus.
     """
     from datetime import timedelta
 
@@ -527,7 +536,32 @@ def _role(user, acteurs=None) -> str:
     return "chef" if Profil.objects.filter(superieur=user).exists() else "agent"
 
 
+def _realigner_n1() -> None:
+    """Le N+1 d'un agent peut changer après le dépôt : les calendriers et les demandes de modification qui attendent encore son supérieur le suivent."""
+    from .demande_acte import realigner_n1
+
+    realigner_n1()
+    for plan in PlanConge.objects.filter(palier=PlanConge.Palier.HIERARCHIE).select_related("agent", "agent__profil", "chez"):
+        palier, chez = _prochain(plan.agent)
+        if palier == PlanConge.Palier.HIERARCHIE and chez is not None and chez.id == plan.chez_id:
+            continue
+        plan.palier, plan.chez = palier, chez
+        plan.save(update_fields=["palier", "chez"])
+        if chez is not None:
+            _notifier(chez, "Calendrier de congés à valider", f"Le calendrier de {_nom(plan.agent)} vous attend : vous êtes maintenant son supérieur.")
+        else:
+            _prevenir_rh("Calendrier de congés à valider", f"{_nom(plan.agent)} n'a plus de N+1 : son calendrier attend l'équipe RH.")
+    for reprise in RepriseConge.objects.filter(palier=RepriseConge.Palier.HIERARCHIE).select_related("plan__agent", "plan__agent__profil", "chez"):
+        palier, chez = _prochain(reprise.plan.agent)
+        if palier == PlanConge.Palier.HIERARCHIE and chez is not None and chez.id == reprise.chez_id:
+            continue
+        reprise.palier = RepriseConge.Palier.HIERARCHIE if palier == PlanConge.Palier.HIERARCHIE else RepriseConge.Palier.RH
+        reprise.chez = chez
+        reprise.save(update_fields=["palier", "chez"])
+
+
 def _tableau(user, exercice: int | None = None) -> dict:
+    _realigner_n1()
     exercice = exercice or timezone.localdate().year
     acteurs = _Acteurs()
     role = _role(user, acteurs)
@@ -619,7 +653,7 @@ def deposer(request):
     La saisie peut venir de la file hors ligne : rejouée, elle ne se fait qu'une fois, et elle est refusée si le N+1 a validé entre-temps.
     """
     if _est_drh_en_titre(request.user):
-        return Response({"detail": "Le DRH ne dépose pas son propre calendrier : il arrête celui des autres."}, status=403)
+        return Response({"detail": "Le DRH ne dépose pas son propre calendrier : il valide celui des autres."}, status=403)
     exercice = _exercice(request.data)
     existant = PlanConge.objects.filter(exercice=exercice, agent=request.user).first()
     if existant is not None and existant.palier not in {PlanConge.Palier.AGENT, PlanConge.Palier.HIERARCHIE}:
@@ -688,13 +722,17 @@ def _modifier(plan: PlanConge, user, periode: tuple, motif: str) -> Response | N
     return None
 
 
-def _faire_suivre(plan: PlanConge, user, motif: str = "") -> None:
-    """Le plan quitte `user` vers son supérieur, ou vers l'équipe RH si la chaîne s'arrête."""
-    palier, chez = _prochain(user)
-    plan.palier = palier
-    plan.chez = chez
+def _arreter(plan: PlanConge, user, motif: str = "") -> None:
+    """Le N+1 (ou l'équipe RH, quand l'agent n'a pas de N+1) valide : le calendrier est validé. Le DRH n'a pas de visa à donner, il voit la centralisation."""
+    plan.palier = PlanConge.Palier.PUBLIE
+    plan.chez = None
     plan.save(update_fields=["debut", "fin", "debut2", "fin2", "palier", "chez"])
-    _tracer(plan, user, "transmis", motif)
+    _tracer(plan, user, "publie", motif)
+    _notifier(
+        plan.agent, "Calendrier validé",
+        f"Votre calendrier de congés {plan.exercice} est validé {_texte_periodes(plan.debut, plan.fin, plan.debut2, plan.fin2)}.",
+        urgente=True,
+    )
 
 
 @api_view(["POST"])
@@ -715,14 +753,10 @@ def transmettre(request, pk: int):
     refus = _modifier(plan, request.user, periode, motif)
     if refus:
         return refus
-    if plan.palier in {PlanConge.Palier.RH, PlanConge.Palier.SD, PlanConge.Palier.DRH}:
+    if plan.palier in {PlanConge.Palier.SD, PlanConge.Palier.DRH}:
         plan.save(update_fields=["debut", "fin", "debut2", "fin2"])
         return Response(_tableau(request.user, plan.exercice))
-    _faire_suivre(plan, request.user, motif)
-    if plan.chez:
-        _notifier(plan.chez, "Plan de congés à revoir", f"Les dates de {_nom(plan.agent)} vous sont transmises.")
-    else:
-        _prevenir_rh("Plan de congés à transmettre", f"Les dates de {_nom(plan.agent)} sont validées par son responsable.")
+    _arreter(plan, request.user, motif)
     return Response(_tableau(request.user, plan.exercice))
 
 
@@ -761,40 +795,26 @@ def valider_equipe(request):
     motif = str(request.data.get("motif") or "").strip()
     with transaction.atomic():
         for plan in plans:
-            _faire_suivre(plan, request.user, motif)
-    prevenus = {plan.chez.id: plan.chez for plan in plans if plan.chez}
-    for chez in prevenus.values():
-        _notifier(chez, "Plans de congés à revoir", f"{_nom(request.user)} vous transmet les calendriers {exercice} de son équipe.")
-    if any(plan.chez_id is None for plan in plans):
-        _prevenir_rh("Calendriers de congés à transmettre", f"{_nom(request.user)} a validé les calendriers {exercice} de son équipe.")
+            _arreter(plan, request.user, motif)
     return Response(_tableau(request.user, exercice))
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def soumettre(request):
-    """L'équipe RH transmet les calendriers validés au sous-directeur du personnel, ou directement à la validation finale s'il disparaît."""
+    """L'équipe RH valide les calendriers des agents qui n'ont pas de N+1 : elle valide à sa place, sans autre visa."""
     if not _est_rh(request.user):
         return Response({"detail": "L'équipe RH transmet les calendriers à l'étape suivante."}, status=403)
     exercice = _exercice(request.data)
     perime = _change_depuis_la_saisie(request, exercice)
     if perime:
         return perime
-    acteurs = _Acteurs()
     plans = list(_choisir(request.data, PlanConge.objects.filter(exercice=exercice, palier=PlanConge.Palier.RH).select_related("agent")))
     if not plans:
         return Response({"detail": "Aucun calendrier n'attend l'équipe RH."}, status=409)
     with transaction.atomic():
         for plan in plans:
-            plan.palier = acteurs.apres_rh
-            plan.chez = None
-            plan.save(update_fields=["palier", "chez"])
-            _tracer(plan, request.user, "transmis")
-    message = f"L'équipe RH vous transmet {len(plans)} calendrier(s) de congés {exercice}."
-    if acteurs.sd:
-        _prevenir_sd("Calendriers de congés à valider", message, acteurs)
-    else:
-        _prevenir_valideurs("Calendriers de congés à valider", message, acteurs)
+            _arreter(plan, request.user)
     return Response(_tableau(request.user, exercice))
 
 
@@ -854,7 +874,7 @@ def renvoyer(request, pk: int):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def publier(request):
-    """La validation finale arrête les calendriers qui lui sont parvenus."""
+    """La validation finale valide les calendriers qui lui sont parvenus."""
     exercice = _exercice(request.data)
     perime = _change_depuis_la_saisie(request, exercice)
     if perime:
@@ -864,7 +884,7 @@ def publier(request):
     plans = [plan for plan in attendus if _est_valideur_final(request.user, plan.agent, acteurs)]
     if not plans:
         if not _est_valideur_final(request.user, None, acteurs):
-            return Response({"detail": "Seul le DRH, ou le DAAF qui assume son intérim, arrête les congés."}, status=403)
+            return Response({"detail": "Seul le DRH, ou le DAAF qui assume son intérim, valide le calendrier."}, status=403)
         return Response({"detail": "Aucun calendrier n'attend la validation finale."}, status=409)
     with transaction.atomic():
         for plan in plans:
@@ -873,8 +893,8 @@ def publier(request):
             plan.save(update_fields=["palier", "chez"])
             _tracer(plan, request.user, "publie")
             _notifier(
-                plan.agent, "Congés arrêtés",
-                f"Vos congés {exercice} sont arrêtés {_texte_periodes(plan.debut, plan.fin, plan.debut2, plan.fin2)}.",
+                plan.agent, "Calendrier validé",
+                f"Votre calendrier de congés {exercice} est validé {_texte_periodes(plan.debut, plan.fin, plan.debut2, plan.fin2)}.",
                 urgente=True,
             )
     return Response(_tableau(request.user, exercice))
@@ -917,7 +937,8 @@ def suivre_reprise(request, pk: int):
         return Response({"detail": "Cette demande n'est pas à votre niveau."}, status=403)
     sens = str(request.data.get("sens") or "transmettre")
     motif = str(request.data.get("motif") or "").strip()
-    if reprise.palier == RepriseConge.Palier.DRH and sens == "accepter":
+    decide = reprise.palier in {RepriseConge.Palier.HIERARCHIE, RepriseConge.Palier.RH, RepriseConge.Palier.DRH}
+    if decide and (sens == "accepter" or (sens == "transmettre" and reprise.palier != RepriseConge.Palier.DRH)):
         plan = reprise.plan
         _appliquer_periodes(plan, (reprise.debut, reprise.fin, reprise.debut2, reprise.fin2))
         plan.save(update_fields=["debut", "fin", "debut2", "fin2"])
@@ -927,7 +948,7 @@ def suivre_reprise(request, pk: int):
         _tracer(plan, request.user, "reprise", reprise.motif)
         _notifier(plan.agent, "Modification de congés acceptée", f"{_nom(request.user)} a accepté {_texte_periodes(plan.debut, plan.fin, plan.debut2, plan.fin2)}. Motif initial : {reprise.motif}")
         return Response(_tableau(request.user, plan.exercice))
-    if reprise.palier == RepriseConge.Palier.DRH and sens == "refuser":
+    if decide and sens == "refuser":
         if not motif:
             return Response({"detail": "Indiquez le motif du refus."}, status=400)
         reprise.palier = RepriseConge.Palier.REFUSEE

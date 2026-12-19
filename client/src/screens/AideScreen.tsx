@@ -308,7 +308,7 @@ const MODULES: ModuleAide[] = [
       "Le reliquat couvre 21 jours, l'intérim est nommé, les visas sont là. Vous signez l'arrêté, puis le scan versé au dossier ouvre le droit.",
     ],
     circuit: [
-      "Le calendrier annuel reste ouvert chez l'agent. Son N+1 voit les calendriers de son équipe et leurs chevauchements, harmonise et valide l'année ; l'équipe RH les transmet au DRH, qui arrête le calendrier et englobe les fonctions du sous-directeur du personnel. Tant que le DRH n'est pas nommé, le sous-directeur du personnel valide d'abord, puis le DAAF, qui assume l'intérim, arrête en dernier.",
+      "Le calendrier annuel reste ouvert chez l'agent. Son N+1 voit les calendriers de son équipe et leurs chevauchements, harmonise et valide l'année : sa validation suffit. L'équipe RH ne valide que les calendriers des agents sans N+1, et le DRH voit la situation centralisée sans visa à donner.",
       "Une demande déposée suit le circuit attribué à son type de congé. Sans circuit attribué : chef de service, sous-direction des carrières, visa du DRH, puis scan du papier.",
       "Sur cet écran, une demande prête se signe, se rejette ou se décale. La signature exige la signature électronique. Un conflit de quorum empêche de signer.",
     ],

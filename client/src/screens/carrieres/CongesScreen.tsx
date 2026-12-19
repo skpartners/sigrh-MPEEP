@@ -114,7 +114,7 @@ export function CongesScreen() {
                 <span className={`w-2.5 h-2.5 rounded-full ${donnees?.calendriers.total ? "bg-primary" : "bg-outline-variant"}`} />
                 <span className="font-label-sm text-label-sm text-on-surface font-semibold uppercase tracking-wide">
                   {donnees?.calendriers.total
-                    ? `Calendriers ${donnees.calendriers.exercice} · ${donnees.calendriers.total} déposé${donnees.calendriers.total > 1 ? "s" : ""}, ${donnees.calendriers.par_palier.publie ?? 0} arrêté${(donnees.calendriers.par_palier.publie ?? 0) > 1 ? "s" : ""}`
+                    ? `Calendriers ${donnees.calendriers.exercice} · ${donnees.calendriers.total} déposé${donnees.calendriers.total > 1 ? "s" : ""}, ${donnees.calendriers.par_palier.publie ?? 0} validé${(donnees.calendriers.par_palier.publie ?? 0) > 1 ? "s" : ""}`
                     : "Aucun calendrier de congés déposé"}
                 </span>
               </div>
@@ -174,7 +174,7 @@ export function CongesScreen() {
           {/* Radar annuel des congés */}
           <RadarConges chargement={registre.isPending} trimestres={donnees?.trimestres} mensuel={donnees?.mensuel} seuil={seuil} />
 
-          {/* Calendriers annuels : transmission de l'équipe RH, validation du sous-directeur et arrêt final, selon le rôle */}
+          {/* Calendriers annuels : validation par le N+1 ou, sans N+1, par l'équipe RH ; le DRH voit la situation centralisée */}
           <PlanificationConges />
 
           <DelaisCircuit delais={donnees?.delais} />

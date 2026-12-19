@@ -1,4 +1,7 @@
 import re
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Q
@@ -294,6 +297,10 @@ def etat_connexion(_request):
     return Response({"active": connexion_active(), "detail": detail_ouverture()})
 
 
+# Durée d'une session ouverte avec « Se souvenir de moi ».
+JOURS_SE_SOUVENIR = 3
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login(request):
@@ -323,6 +330,9 @@ def login(request):
         if jeton_expire(ancien):
             ancien.delete()
     token, _created = Token.objects.get_or_create(user=user)
+    if request.data.get("remember") is True:
+        # « Se souvenir de moi » : la session dure 3 jours au lieu de la durée ordinaire (la date de création du jeton est avancée d'autant).
+        Token.objects.filter(pk=token.pk).update(created=timezone.now() + timedelta(days=JOURS_SE_SOUVENIR) - timedelta(hours=settings.JETON_HEURES))
     return Response({"token": token.key, "user": _me(user, request)})
 
 
@@ -365,8 +375,12 @@ def changer_mot_de_passe(request):
     user.set_password(nouveau)
     user.save(update_fields=["password"])
     Profil.objects.filter(user=user).update(mot_de_passe_a_changer=False)
+    creation = Token.objects.filter(user=user).values_list("created", flat=True).first()
     Token.objects.filter(user=user).delete()
     token = Token.objects.create(user=user)
+    if creation is not None:
+        # La session en cours garde sa durée (3 jours si l'agent a coché « Se souvenir de moi »).
+        Token.objects.filter(pk=token.pk).update(created=creation)
     Notification.objects.create(
         destinataire=user,
         categorie=Notification.Categorie.SYSTEME,
@@ -1559,8 +1573,9 @@ def _demande_acte_row(demande) -> dict:
 def demandes_actes(request):
     """Actes demandables et demandes qui attendent le visa de l'utilisateur : celles de son équipe arrivées à son
     niveau (Mon espace › Mon équipe › Demandes en attente de validation)."""
-    from .demande_acte import CATEGORIE, PorteeValideurs, peut_decider, types
+    from .demande_acte import CATEGORIE, PorteeValideurs, peut_decider, realigner_n1, types
 
+    realigner_n1()
     en_cours = Demande.objects.filter(categorie__in=[CATEGORIE, "conge", "mutation"]).select_related("agent").prefetch_related("pieces_jointes").order_by("depose_le", "id")
     portee = PorteeValideurs()  # le périmètre de l'utilisateur, calculé une fois pour toute la liste
     a_traiter = [_demande_acte_row(item) for item in en_cours if peut_decider(request.user, item, portee)]
@@ -1613,6 +1628,9 @@ def decider_demande_acte(request, reference: str):
     from .demande_acte import CATEGORIE, decider, peut_decider
 
     demande = get_object_or_404(Demande.objects.select_related("agent"), reference=reference, categorie__in=[CATEGORIE, "conge", "mutation"])
+    from .demande_acte import realigner_n1
+
+    realigner_n1()
     if not peut_decider(request.user, demande):
         return Response({"detail": "Cette demande n'attend pas votre visa."}, status=403)
     erreur = decider(demande, request.user, str(request.data.get("sens") or ""), str(request.data.get("motif") or ""))

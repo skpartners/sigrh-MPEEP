@@ -38,8 +38,8 @@ def deposer(agent, payload: dict) -> str | None:
     jours = _decompte(debut, fin, annuel=type_conge is not None and _annuel(type_conge))
     if jours <= 0:
         return "Cette période ne compte aucun jour ouvrable."
-    # Le congé annuel suit les dates arrêtées de son calendrier annuel : l'agent n'en donne pas d'autres,
-    # il active l'une de ses périodes. Sans calendrier arrêté, la saisie des dates reste libre.
+    # Le congé annuel suit les dates validées de son calendrier annuel : l'agent n'en donne pas d'autres,
+    # il active l'une de ses périodes. Sans calendrier validé, la saisie des dates reste libre.
     exercice = None
     hors_plan = False
     motif_hors_plan = ""
@@ -152,9 +152,9 @@ def _controler_plan_arrete(agent, debut: date, fin: date, hors_plan: bool = Fals
         return None  # force majeure : dates libres, le supérieur en juge et le responsable RH le voit
     arretees = periodes_arretees(agent)
     if not arretees:
-        return "Votre calendrier de congés n'est pas encore arrêté : tant qu'il ne l'est pas, vous ne pouvez pas demander votre congé annuel. En cas de force majeure, cochez « Hors planification » et indiquez le motif."
+        return "Votre calendrier de congés n'est pas encore validé : tant qu'il ne l'est pas, vous ne pouvez pas demander votre congé annuel. En cas de force majeure, cochez « Hors planification » et indiquez le motif."
     if (debut, fin) not in arretees:
-        return "Votre congé annuel suit les dates arrêtées de votre calendrier : choisissez l'une de vos périodes."
+        return "Votre congé annuel suit les dates validées de votre calendrier : choisissez l'une de vos périodes."
     if _periode_demandee(agent, debut, fin):
         return "Cette période a déjà été demandée."
     # Deux tranches : la plus ancienne se demande d'abord.
@@ -172,7 +172,7 @@ def _controler_exercice(agent, payload: dict, debut: date, fin: date, jours: int
     hors_plan = str(payload.get("hors_planification") or "").lower() in ("1", "true", "on", "oui")
     droits = list(DroitConge.objects.filter(agent=agent))
     if not droits:
-        # Droits non chargés pour cet agent : seule la règle du calendrier arrêté s'applique.
+        # Droits non chargés pour cet agent : seule la règle du calendrier validé s'applique.
         return _controler_plan_arrete(agent, debut, fin, hors_plan), None
     ouverts = {droit.annee: droit for droit in droits if droit.restant > 0}
     if not ouverts:

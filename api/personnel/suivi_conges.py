@@ -1,7 +1,7 @@
 """Registre de suivi des congés pour la GRH : tout ce que les agents ont déposé, avec le circuit de chaque dépôt.
 
 Deux sources : les demandes de congé de l'agent (circuit de visas) et les dates de son calendrier annuel
-(agent, hiérarchie, équipe RH, DRH, arrêté).
+(agent, hiérarchie, calendrier validé).
 """
 
 import re
@@ -19,7 +19,7 @@ ETAPES_PLAN = [
     (PlanConge.Palier.HIERARCHIE, "Avis du supérieur"),
     (PlanConge.Palier.RH, "Équipe RH"),
     (PlanConge.Palier.DRH, "Validation finale"),
-    (PlanConge.Palier.PUBLIE, "Arrêté publié"),
+    (PlanConge.Palier.PUBLIE, "Calendrier validé"),
 ]
 
 

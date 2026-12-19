@@ -274,7 +274,7 @@ class Demande(models.Model):
     signe_par = models.CharField(max_length=120, blank=True)
     # Congé annuel : exercice dont relèvent les jours accordés (le plus ancien exercice qui comptait encore des jours).
     exercice = models.PositiveSmallIntegerField(null=True, blank=True)
-    # Congé annuel : demandé hors du calendrier arrêté (cas de force majeure, motif obligatoire, validé par le N+1) ou rattaché à son plan.
+    # Congé annuel : demandé hors du calendrier validé (cas de force majeure, motif obligatoire, validé par le N+1) ou rattaché à son plan.
     hors_planification = models.BooleanField(default=False)
     motif_hors_planification = models.CharField(max_length=240, blank=True)
     plan = models.ForeignKey("PlanConge", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -2091,7 +2091,7 @@ class ConsultationFlash(models.Model):
 
 
 class PlanConge(models.Model):
-    """Calendrier de congés d'un agent pour un exercice : choisi par l'agent, harmonisé par son N+1, puis arrêté."""
+    """Calendrier de congés d'un agent pour un exercice : choisi par l'agent, harmonisé et validé par son N+1."""
 
     class Origine(models.TextChoices):
         SAISIE = "saisie", "Choix de l'agent"
@@ -2105,7 +2105,7 @@ class PlanConge(models.Model):
         SD = "sd", "Sous-directeur du personnel"
         # Le DRH, ou le DAAF qui assume son intérim tant qu'il n'est pas nommé.
         DRH = "drh", "Validation finale"
-        PUBLIE = "publie", "Arrêté publié"
+        PUBLIE = "publie", "Calendrier validé"
 
     exercice = models.PositiveSmallIntegerField()
     agent = models.ForeignKey(User, on_delete=models.CASCADE, related_name="plans_conges")

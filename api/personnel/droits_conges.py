@@ -1,6 +1,6 @@
 """Droits de congé annuel par exercice.
 
-En principe, un agent ne prend en année N que les congés de N-1, aux dates arrêtées de son calendrier. Un exercice plus ancien
+En principe, un agent ne prend en année N que les congés de N-1, aux dates validées de son calendrier. Un exercice plus ancien
 (N-2…) est un reliquat : l'agent en choisit lui-même les dates de départ, en N, et le DRH peut l'annuler.
 """
 
@@ -14,7 +14,7 @@ def annee_courante() -> int:
 
 
 def est_reliquat(annee: int) -> bool:
-    """Un exercice antérieur à N-1 est un reliquat : il sort de la règle du calendrier arrêté."""
+    """Un exercice antérieur à N-1 est un reliquat : il sort de la règle du calendrier validé."""
     return annee < annee_courante() - 1
 
 
@@ -45,7 +45,7 @@ def consommer(agent, jours: int, annee: int | None = None) -> None:
 def remettre_a_zero(agent, annee: int, par: str) -> tuple[int, str | None]:
     """Annule ce qui reste d'un reliquat. Retourne (jours retirés, message d'erreur)."""
     if not est_reliquat(annee):
-        return 0, f"Seuls les exercices antérieurs à {annee_courante() - 1} peuvent être annulés : {annee} suit le calendrier arrêté."
+        return 0, f"Seuls les exercices antérieurs à {annee_courante() - 1} peuvent être annulés : {annee} suit le calendrier validé."
     droit = DroitConge.objects.filter(agent=agent, annee=annee).first()
     if droit is None or droit.restant <= 0:
         return 0, f"Aucun jour ne reste à annuler au titre de {annee}."
