@@ -84,7 +84,7 @@ def _garder(vue, module: str, fonction: str | None):
     def enveloppe(request, *args, **kwargs):
         try:
             identifie = JetonSigrh().authenticate(request)
-        except Exception:  # jeton absent ou invalide : la vue répond elle-même 401
+        except Exception:  # noqa: BLE001 : jeton absent ou invalide : la vue répond elle-même 401
             identifie = None
         if identifie is not None and not autorise(identifie[0], module, fonction):
             return JsonResponse({"detail": REFUS}, status=403)

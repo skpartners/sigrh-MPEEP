@@ -1,6 +1,5 @@
 """Dotation en personnel et expression des besoins : lecture, décisions, exports."""
 
-from datetime import date
 
 from django.db import transaction
 from django.db.models import Count, Max, ProtectedError, Sum

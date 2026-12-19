@@ -128,7 +128,7 @@ def test_un_circuit_ne_se_supprime_qu_une_fois_desactive():
 def test_le_circuit_par_defaut_se_choisit_par_element():
     from datetime import date, timedelta
 
-    from personnel.models import ActeDemandable, Demande, Profil, TypeAbsence
+    from personnel.models import Demande, Profil, TypeAbsence
 
     call_command("seed_demo")
     api = APIClient()

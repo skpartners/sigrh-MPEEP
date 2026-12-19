@@ -1,6 +1,31 @@
-from pathlib import Path
 from datetime import date
+from pathlib import Path
 
+from .models import (
+    Absence,
+    Acte,
+    Agent,
+    AlerteReleve,
+    BesoinFormation,
+    CollecteBesoinFormation,
+    CollecteReponseFormation,
+    Demande,
+    DispositifSocial,
+    EnveloppeSociale,
+    LigneAvancement,
+    MouvementStrategique,
+    PrestationSociale,
+    libelle_sanction,
+    SituationSociale,
+    TypeAbsence,
+    TypeConge,
+    TypeActe,
+    SessionFormation,
+    TypeFormation,
+    VisaEnAttente,
+)
+from .normalisation import nom_complet_structure
+from .pieces import CATALOGUE_DOCUMENTS
 from .retraite import age_limite as age_du_grade, date_depart
 
 def _pieces_demande(demande) -> list[dict]:
@@ -36,31 +61,6 @@ def _chaine_demande(demande, portee=None) -> list[dict]:
         for visa, titulaire in chaine_affichee(demande, portee)
     ]
 
-from .normalisation import nom_complet_structure
-from .pieces import CATALOGUE_DOCUMENTS
-from .models import (
-    Absence,
-    Acte,
-    Agent,
-    AlerteReleve,
-    BesoinFormation,
-    CollecteBesoinFormation,
-    CollecteReponseFormation,
-    Demande,
-    DispositifSocial,
-    EnveloppeSociale,
-    LigneAvancement,
-    MouvementStrategique,
-    PrestationSociale,
-    libelle_sanction,
-    SituationSociale,
-    TypeAbsence,
-    TypeConge,
-    TypeActe,
-    SessionFormation,
-    TypeFormation,
-    VisaEnAttente,
-)
 
 # Règles de projection du prototype : un échelon tous les 2 ans. La limite d'âge et la date de départ
 # suivent la règle unique de retraite.py (65 ans à partir de A4, 60 ans en dessous, départ au 31 décembre).

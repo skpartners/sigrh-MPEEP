@@ -1,11 +1,8 @@
 """Carrières · Absences : autorisations instruites par le gestionnaire."""
 
 from datetime import date
-from pathlib import Path
 
-from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,12 +12,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .taches import en_arriere_plan
-from .demo_ecrans import jours_ouvres
-from .models import Absence, Agent, BlocEcran, Notification, PieceJointe
+from .models import Absence, Agent, BlocEcran
 from .present import agent_brief
 from .roles import ROLES_SIMPLES
 from .visibilite import agent_visible, agents_visibles, matricules_visibles, refus_hors_perimetre
-from .rattachement import normaliser as _normaliser, seuils_effectifs, structure_de, structures_par_nom, structures_reglables
+from .rattachement import seuils_effectifs, structure_de, structures_par_nom, structures_reglables
 
 TYPES = Absence.TypeAutorisation
 
@@ -404,7 +400,7 @@ def radar_presence(annee: int, seuil: int, aujourd_hui, visibles: set[str] | Non
     Un agent compte comme absent un jour ouvré s'il a une absence ou un congé non rejeté ce jour-là,
     ou si son calendrier de congés de l'exercice le couvre.
     """
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from .models import PlanConge, Profil
 

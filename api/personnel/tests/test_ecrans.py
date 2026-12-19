@@ -61,7 +61,7 @@ def test_decider_une_autorisation_exige_un_motif(api):
 
 
 def test_la_permission_demandee_par_l_agent_apparait_au_suivi_avec_son_circuit(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -112,7 +112,7 @@ def test_signer_un_conge_exige_la_signature_electronique(api, tmp_path, settings
     demandes = api.get("/api/v1/carrieres/conges/", **auth).json()["demandes"]
     pret = next(item for item in demandes if item["instruction"] == "pret_signature")
     # Un conflit de quorum se déduit de la présence : trois agents d'une même structure, deux absents en même temps.
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence, Agent
 

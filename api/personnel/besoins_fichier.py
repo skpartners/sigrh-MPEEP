@@ -98,7 +98,7 @@ def lire(contenu: bytes, structures: list[EntiteTutelle]) -> tuple[list[dict], l
     emplois.update({_norm(e.code): e for e in EmploiReferentiel.objects.select_related("grade")})
     valides, erreurs, vus = [], [], set()
     for numero, cellules in lignes[entete + 1:]:
-        def cellule(titre: str):
+        def cellule(titre: str, cellules=cellules):
             indice = position.get(_norm(titre))
             return cellules[indice] if indice is not None and indice < len(cellules) else None
 

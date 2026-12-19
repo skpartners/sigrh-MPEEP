@@ -50,7 +50,7 @@ def test_quorum_du_ministere_moyenne_des_structures_ou_valeur_fixee(api):
 def test_le_registre_grh_montre_les_conges_deposes_par_les_agents(api):
     from django.contrib.auth.models import User
 
-    from personnel.models import Agent, Demande, PlanConge
+    from personnel.models import Agent, PlanConge
 
     drh = _jeton(api, "DRH-2018-044")
     agent = Agent.objects.get(matricule="340188P")

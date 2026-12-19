@@ -33,7 +33,6 @@ from .models import (
     RoleMatrice,
 )
 from .nomenclature import FAMILLES
-from .rattachement import structures_par_nom
 
 TAILLE_MAX = 5 * 1024 * 1024
 LIGNES_MAX = 5000

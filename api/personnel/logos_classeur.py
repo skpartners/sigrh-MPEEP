@@ -55,7 +55,7 @@ def _entete() -> tuple[bytes, int, int] | None:
         if not Path(LOGO).exists():
             return None
         return _assembler([_sceau(LOGO)])
-    except Exception:
+    except Exception:  # noqa: BLE001 : un logo illisible ne doit jamais bloquer l'export
         return None
 
 

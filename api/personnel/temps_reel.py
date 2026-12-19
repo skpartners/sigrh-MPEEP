@@ -91,7 +91,7 @@ def diffuser(user_ids, evenement: dict) -> None:
         try:
             for user_id in destinataires:
                 async_to_sync(couche.group_send)(groupe(user_id), {"type": "evenement", "donnees": evenement})
-        except Exception:
+        except Exception:  # noqa: BLE001 : le temps réel ne doit jamais faire échouer l'action
             journal.exception("La diffusion temps réel n'a pas abouti.")
 
     transaction.on_commit(envoyer)
@@ -116,7 +116,7 @@ def _pousser_changement() -> None:
         return
     try:
         async_to_sync(couche.group_send)(GROUPE_SESSIONS, {"type": "evenement", "donnees": {"type": "registre.change"}})
-    except Exception:
+    except Exception:  # noqa: BLE001 : idem
         journal.exception("L'annonce de changement n'a pas abouti.")
 
 

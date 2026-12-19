@@ -3,7 +3,7 @@ from django.utils.timezone import localdate
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
-from personnel.models import FicheBesoin, SessionFormation, ValidationBesoin
+from personnel.models import SessionFormation, ValidationBesoin
 
 pytestmark = pytest.mark.django_db
 
@@ -166,7 +166,6 @@ def test_procedure_disciplinaire_suivie_par_l_agent(api):
     futur = api.patch(f"/api/v1/carrieres/discipline/{pk}/", {"phase": "decision", "decision": "Blâme", "date_decision": "2999-01-01"}, format="json")
     assert futur.status_code == 400
 
-    from datetime import date
 
     from personnel.models import SanctionDisciplinaire
 
@@ -253,7 +252,7 @@ def test_arrete_de_decision_se_joint_au_dossier(api):
 
 
 def test_positions_administratives_pilotent_la_situation(api, settings, tmp_path):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -382,7 +381,7 @@ def test_le_quorum_de_presence_est_un_parametre(api):
 
 
 def test_conflit_de_quorum_se_deduit_de_la_presence_reelle(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence, Agent
 
@@ -418,7 +417,7 @@ def test_conflit_de_quorum_se_deduit_de_la_presence_reelle(api):
 
 
 def test_un_quorum_sans_sens_pour_une_structure_trop_petite_ne_bloque_pas(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence, Agent
 
@@ -462,7 +461,7 @@ def _compte_responsable(identifiant, structure_code, role):
 
 
 def test_chaque_utilisateur_ne_voit_que_les_agents_de_sa_supervision(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence, Agent, ProcedureDisciplinaire
 
@@ -569,7 +568,7 @@ def test_chaque_structure_definit_son_quorum_et_les_services_heritent(api):
 
 
 def test_le_conflit_de_quorum_utilise_le_seuil_de_la_plus_petite_structure(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence, Agent, EntiteTutelle
 
@@ -613,7 +612,7 @@ def test_presence_du_service_dans_la_fiche_suit_la_structure_et_son_quorum(api):
 
 
 def test_modifier_le_quorum_depuis_le_tableau_des_quorums(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence, Agent, EntiteTutelle
 

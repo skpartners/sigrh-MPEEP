@@ -12,7 +12,6 @@ from reportlab.platypus import (
     BaseDocTemplate,
     Flowable,
     Frame,
-    HRFlowable,
     KeepTogether,
     PageTemplate,
     Paragraph,
@@ -33,7 +32,6 @@ from .papier import (
     armoiries,
     date_longue,
     fixer_colonne,
-    paragraphe,
     relacher_colonne,
     styles,
     xml,
@@ -80,7 +78,7 @@ class _Frise(Flowable):
         """Coupe la frise entre deux étapes quand elle ne tient pas dans la page."""
         self.wrap(largeur_dispo, hauteur_dispo)
         cumul, rang = 0.0, 0
-        for rang, (_t, _s, hauteur) in enumerate(self.blocs):
+        for rang, (_t, _s, hauteur) in enumerate(self.blocs):  # noqa: B007 : rang sert après la boucle
             if cumul + hauteur > hauteur_dispo:
                 break
             cumul += hauteur

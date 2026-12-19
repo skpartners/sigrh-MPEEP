@@ -6,7 +6,6 @@ from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from django.contrib.auth.models import User
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework.authtoken.models import Token
@@ -23,13 +22,11 @@ from .models import (
     Agent,
     AlerteReleve,
     DossierRetraite,
-    BranchePlafond,
     Demande,
     DemandeDotation,
     EntiteTutelle,
     FicheBesoin,
     FonctionHabilitation,
-    PoleMinisteriel,
     Profil,
     EtapeCircuit,
     Evaluation,
@@ -1134,7 +1131,7 @@ def _tableau_de_bord(request, complet: bool):
     from .tableau_de_bord import etats, kpis, visas_en_attente
     from .utilisateurs import perimetre_tableau_de_bord
 
-    snap = _snapshot()
+    _snapshot()  # crée l'instantané de l'exercice s'il manque
     matricules = perimetre_tableau_de_bord(request.user, complet)
     visas = visas_en_attente(matricules)
     etats_calcules = etats(request.user, EXERCICE, matricules, complet)

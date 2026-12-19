@@ -128,11 +128,16 @@ def _pg(nom: str, *arguments: str) -> str:
     return resultat.stdout
 
 
+def _sql_compte(table: str) -> str:
+    """Les tables viennent de la liste interne TEMOINS (jamais d'une saisie) ; un identifiant ne se passe pas en paramètre."""
+    return "SELECT COUNT(*) FROM \"" + table.replace('"', '""') + '"'  # noqa: S608 : identifiant quoté, issu de TEMOINS
+
+
 def _compter() -> dict:
     with connection.cursor() as curseur:
         comptes = {}
         for table in TEMOINS:
-            curseur.execute(f'SELECT COUNT(*) FROM "{table}"')
+            curseur.execute(_sql_compte(table))
             comptes[table] = curseur.fetchone()[0]
     return comptes
 
@@ -262,7 +267,7 @@ def _essai_sqlite(base: Path) -> dict:
     with closing(sqlite3.connect(base)) as copie:
         if copie.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ErreurSauvegarde("La base restaurée est abîmée.")
-        return {table: copie.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] for table in TEMOINS}
+        return {table: copie.execute(_sql_compte(table)).fetchone()[0] for table in TEMOINS}
 
 
 def _essai_postgres(dump: Path) -> dict:
@@ -277,6 +282,6 @@ def _essai_postgres(dump: Path) -> dict:
         ) from cause
     try:
         _pg("pg_restore", "--no-owner", "--exit-on-error", "-d", nom, str(dump))
-        return {table: int(_pg("psql", "-d", nom, "-tAc", f'SELECT COUNT(*) FROM "{table}"').strip()) for table in TEMOINS}
+        return {table: int(_pg("psql", "-d", nom, "-tAc", _sql_compte(table)).strip()) for table in TEMOINS}
     finally:
         _pg("dropdb", "--if-exists", nom)

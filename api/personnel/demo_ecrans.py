@@ -197,7 +197,7 @@ def charger_discipline(modele) -> None:
         agent = Agent.objects.filter(matricule=matricule).first()
         if agent is not None:
             Sanction.objects.create(agent=agent, nature=nature, degre=degre, prononcee_le=aujourd_hui - timedelta(days=anciennete))
-    for numero, (suffixe, intitule, decalage, heure, etat, procedures, description, composition) in enumerate(SESSIONS, start=1):
+    for _numero, (suffixe, intitule, decalage, heure, etat, procedures, description, composition) in enumerate(SESSIONS, start=1):
         heures, minutes = map(int, heure.split(":"))
         quand = timezone.make_aware(datetime.combine(aujourd_hui + timedelta(days=decalage), time(heures, minutes)))
         references = [f"DISC-{annee}-{item}" for item in procedures]

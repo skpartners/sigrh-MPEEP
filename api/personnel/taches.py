@@ -60,7 +60,7 @@ def worker_disponible() -> bool:
 
         reponse = app.control.inspect(timeout=1.0).ping()
         _sonde["ok"] = bool(reponse)
-    except Exception:
+    except Exception:  # noqa: BLE001 : broker injoignable = pas de worker
         logger.debug("Ping Celery indisponible", exc_info=True)
         _sonde["ok"] = False
     _sonde["quand"] = maintenant

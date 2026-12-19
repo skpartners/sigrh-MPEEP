@@ -84,7 +84,7 @@ def _ligne_plan(plan: PlanConge, agents: dict[str, Agent]) -> dict:
     courant = ordres.index(plan.palier) if plan.palier in ordres else 0
     publie = plan.palier == PlanConge.Palier.PUBLIE
     visas = []
-    for rang, (code, libelle) in enumerate(etapes):
+    for rang, (_code, libelle) in enumerate(etapes):
         fait = publie or rang < courant
         visas.append({
             "ordre": rang + 1, "instance": libelle, "titulaire": plan.chez.get_full_name() if rang == courant and not publie and plan.chez_id else "",

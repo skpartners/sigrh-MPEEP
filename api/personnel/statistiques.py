@@ -91,7 +91,6 @@ def calculer(structure: str = "", segment: str = "", exercice: str = "", visible
     femmes = sum(1 for item in dossiers if item["sexe"] == "F")
     hommes = sum(1 for item in dossiers if item["sexe"] == "H")
     departs = sum(1 for item in dossiers if _depart(item, annee_suivante))
-    plus55 = sum(1 for item in dossiers if (_age(item["date_naissance"], jour) or 0) > 55)
 
     actes_annee = Acte.objects.filter(agent_id__in=ids, date_enregistrement__year=annee) if ids else Acte.objects.none()
     actes_carriere = actes_annee.filter(domaine=Acte.Domaine.CARRIERE).count()
@@ -437,7 +436,7 @@ def classeur(corps: dict) -> bytes:
         },
         {
             "nom": "Comparaison",
-            "titre": f"SIGRH  ·  Comparaison pluriannuelle",
+            "titre": "SIGRH  ·  Comparaison pluriannuelle",
             "sous_titre": f"Écart calculé pour l'exercice {corps['exercice']}.",
             "notice": "Une cellule vide signifie que l'indicateur n'est pas disponible pour l'année.",
             "lignes": tableau,

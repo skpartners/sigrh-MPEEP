@@ -700,7 +700,7 @@ def calculer_cube(source_code, codes_champs, codes_croisements=None, periodes_br
     for indice, item in enumerate(numeriques):
         annotations[f"m{indice}"] = _expression_mesure(item, ref, periodes, detail)
     agregats = {"n": Count("pk")}
-    for indice, item in enumerate(numeriques):
+    for indice in range(len(numeriques)):
         alias = f"m{indice}"
         agregats[f"s{indice}"] = Sum(alias)
         agregats[f"c{indice}"] = Count(alias)

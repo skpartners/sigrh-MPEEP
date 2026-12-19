@@ -170,7 +170,6 @@ def construire(dossier: DossierEnCours, fiches) -> bytes:
     )
     colonne = doc.colonne
     imprime = _style("imprime", IMPRIME_GRAS, 7.6, textTransform="uppercase", alignment=TA_LEFT)
-    gras = _style("gras", IMPRIME_GRAS, 9)
     manuscrit = _style("manuscrit", stylo, 10.4, couleur=BLEU)
     petit_manuscrit = _style("petit", stylo, 8.4, couleur=BLEU)
     petit_gras = _style("petit_gras", IMPRIME_GRAS, 8, alignment=TA_CENTER)

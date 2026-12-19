@@ -36,7 +36,7 @@ def _rejouable(vue, route: str):
             return vue(request, *args, **kwargs)
         try:
             identifie = JetonSigrh().authenticate(request)
-        except Exception:  # jeton absent ou invalide : la vue répond elle-même 401
+        except Exception:  # noqa: BLE001 : jeton absent ou invalide : la vue répond elle-même 401
             identifie = None
         if identifie is None:
             return vue(request, *args, **kwargs)

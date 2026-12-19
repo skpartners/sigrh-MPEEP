@@ -166,7 +166,7 @@ def lire(contenu: bytes, structures) -> tuple[list[dict], list[dict]]:
     emplois = {_norm(e.libelle): e for e in EmploiReferentiel.objects.all()}
     valides, erreurs = [], []
     for numero, cellules in lignes[entete + 1:]:
-        def cellule(titre: str):
+        def cellule(titre: str, cellules=cellules):
             indice = position.get(_norm(titre))
             return cellules[indice] if indice is not None and indice < len(cellules) else None
 

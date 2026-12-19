@@ -3391,7 +3391,7 @@ def test_sans_n_plus_un_l_equipe_rh_arrete_les_conges_sans_visa_du_drh(api):
     marie, paul = User.objects.get(username="394812H"), User.objects.get(username="318490K")
     PlanConge.objects.create(exercice=2026, agent=marie, debut="2026-07-06", fin="2026-08-04", palier="rh")
     rh, drh = _connexion(api, "411904C"), _connexion(api, "DRH-2018-044")
-    sous_directeur, interimaire = _connexion(api, "SD-PERSONNEL"), _connexion(api, "DAAF-INTERIM")
+    interimaire = _connexion(api, "DAAF-INTERIM")
 
     # Un agent sans N+1 : l'équipe RH valide à sa place, sans autre visa. Le DRH et le DAAF n'ont aucun visa à donner.
     vue = api.get(f"{url}?exercice=2026", **drh).json()
@@ -3408,7 +3408,7 @@ def test_sans_n_plus_un_l_equipe_rh_arrete_les_conges_sans_visa_du_drh(api):
     assert PlanConge.objects.get(agent=paul).palier == "publie"
 
 def test_veille_du_retour_previent_l_agent_et_son_superieur(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from django.contrib.auth.models import User
 
@@ -4007,7 +4007,6 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
 def test_sous_rubriques_d_actes_et_heritage_du_circuit(api):
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
-    depot = "/api/v1/agents/394812H/actes-demandes/"
 
     # « Permission spéciale d'absence » est rangée sous « Permission », qui garde son propre sens.
     types = api.get("/api/v1/demandes-actes/", **agent).json()["types"]
@@ -4641,9 +4640,7 @@ def test_le_compte_administrateur_indique_ses_conges_comme_un_agent_mais_pas_le_
 
 
 def test_conges_pris_en_deux_temps(api):
-    from datetime import timedelta
 
-    from django.utils import timezone
 
     from personnel.models import PlanConge
 
@@ -4678,7 +4675,7 @@ def test_conges_pris_en_deux_temps(api):
 
 
 def test_conge_annuel_suit_les_dates_arretees_du_calendrier(api):
-    from datetime import date, timedelta
+    from datetime import date
 
     from django.contrib.auth.models import User
 
@@ -5554,7 +5551,8 @@ def test_apres_validation_l_agent_modifie_son_calendrier_ou_demande_hors_planifi
     assert api.post(f"{url}reprises/{reprise.id}/", {"sens": "accepter"}, format="json", **agent).status_code == 403
     assert api.post(f"{url}reprises/{reprise.id}/", {"sens": "refuser"}, format="json", **chef).status_code == 400  # motif exigé
     assert api.post(f"{url}reprises/{reprise.id}/", {"sens": "accepter"}, format="json", **chef).status_code == 200
-    plan.refresh_from_db(); reprise.refresh_from_db()
+    plan.refresh_from_db()
+    reprise.refresh_from_db()
     assert reprise.palier == "acceptee" and str(plan.debut) == "2026-09-07" and plan.palier == "publie"
     assert Notification.objects.filter(destinataire__username=agent_nom, titre="Modification de congés acceptée").exists()
 

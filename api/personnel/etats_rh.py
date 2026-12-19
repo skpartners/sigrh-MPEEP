@@ -120,7 +120,7 @@ def _socio_demographie(agents: list[Agent], structures: dict, presentees: dict, 
         programmes[programme_de(agent)].append(agent)
     par_programme = []
     for programme, membres in sorted(programmes.items(), key=lambda item: (-len(item[1]), item[0])):
-        total = _ventiler(membres, lambda a: programme, fiche)[0]
+        total = _ventiler(membres, lambda a, programme=programme: programme, fiche)[0]
         par_programme.append({
             "programme": programme, "hommes": total["hommes"], "femmes": total["femmes"], "total": total["total"],
             "agents": total["agents"],

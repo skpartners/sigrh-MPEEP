@@ -31,7 +31,6 @@ from .models import (
     MouvementAgent,
     Notification,
     PositionAdministrative,
-    Profil,
     Redeploiement,
 )
 from .positions import synchroniser_situation
