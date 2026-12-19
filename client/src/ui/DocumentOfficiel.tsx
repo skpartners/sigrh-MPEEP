@@ -245,6 +245,8 @@ export function PiedOfficiel() {
 
 export type Paragraphe = {
   morceaux: Morceau[];
+  /** Bloc de texte riche déjà assaini (modèle rédigé dans l'application) : il remplace les morceaux. */
+  html?: string;
   /** Blanc sous le paragraphe, en em (1 em = corps 12 pt). */
   apres?: number;
   /** Interligne propre au paragraphe, sinon celui de la feuille. */
@@ -298,7 +300,10 @@ export function FeuilleOfficielle({ titre, tailleTitre, avecNumero, paragraphes,
         {avecNumero ? (
           <div className="flex flex-wrap justify-between gap-2 leading-[1.4]" style={{ marginTop: `${mise.avantNumero}em` }}>
             <span>N° _________/{numeroCourrier(me.data)}</span>
-            <span>Abidjan, le {complete(iso(new Date()))}</span>
+            {/* La date est portée à la main par le service courrier : la feuille s'arrête à « Abidjan, le ». */}
+            <span className="whitespace-nowrap">
+              Abidjan, le<span className="inline-block w-[11em]" aria-hidden="true" />
+            </span>
           </div>
         ) : null}
         <h4
@@ -308,11 +313,20 @@ export function FeuilleOfficielle({ titre, tailleTitre, avecNumero, paragraphes,
           {titre}
         </h4>
         <div className="text-justify">
-          {paragraphes.map((paragraphe, rang) => (
-            <p key={rang} style={{ lineHeight: paragraphe.interligne ?? mise.interligne, marginBottom: `${paragraphe.apres ?? 0.83}em` }}>
-              {paragraphe.morceaux.map((morceau, position) => (typeof morceau === "string" ? morceau : <strong key={position}>{morceau.gras}</strong>))}
-            </p>
-          ))}
+          {paragraphes.map((paragraphe, rang) =>
+            paragraphe.html !== undefined ? (
+              <div
+                key={rang}
+                className="[&_ol]:list-decimal [&_ol]:pl-[2em] [&_ul]:list-disc [&_ul]:pl-[2em]"
+                style={{ lineHeight: paragraphe.interligne ?? mise.interligne, marginBottom: `${paragraphe.apres ?? 0.83}em` }}
+                dangerouslySetInnerHTML={{ __html: paragraphe.html }}
+              />
+            ) : (
+              <p key={rang} style={{ lineHeight: paragraphe.interligne ?? mise.interligne, marginBottom: `${paragraphe.apres ?? 0.83}em` }}>
+                {paragraphe.morceaux.map((morceau, position) => (typeof morceau === "string" ? morceau : <strong key={position}>{morceau.gras}</strong>))}
+              </p>
+            ),
+          )}
         </div>
         {/* Cadre de signature du modèle : à 273 pt de la marge, 214 pt de large, texte centré (nom 12 pt, emploi 9 pt). */}
         <div className="ml-[22.75em] w-[17.8em] text-center" style={{ marginTop: `${mise.avantSignature}em` }}>

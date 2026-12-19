@@ -69,6 +69,8 @@ export function demandeClose(demande: Demande): boolean {
   // jusqu'à la remise à l'agent : tant qu'une étape de l'acte attend, il reste en cours.
   const refuse = etape.includes("refus") || demande.visas.some((visa) => /refus|sans suite/i.test(visa.avis));
   if (demande.categorie === "conge" && !refuse && demande.visas.some((visa) => /attente/i.test(visa.avis))) return false;
+  // Un acte RH suit le même parcours papier : il reste en cours tant qu'une étape de l'acte (rédaction, signature, courrier, remise) attend.
+  if (demande.categorie === "acte" && !refuse && demande.visas.some((visa) => /attente/i.test(visa.avis) && /^Acte (rédigé|déposé|reçu|signé|remis|daté)/i.test(visa.instance))) return false;
   return etape.includes("etape 5") || etape.includes("notifie") || etape.includes("clotur");
 }
 

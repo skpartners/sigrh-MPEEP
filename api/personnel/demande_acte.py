@@ -22,7 +22,7 @@ from .demo_ecrans import jours_ouvres
 from .hors_ligne import aujourdhui
 from .inscriptions import _reference
 from .models import Absence, ActeDemandable, Agent, Demande, Notification, VisaDemande
-from .acte_conge import INSTANCES as INSTANCES_ACTE, a_un_parcours, demarrer
+from .acte_conge import ETAPES as ETAPES_PAPIER, INSTANCES as INSTANCES_ACTE, LIBELLE_ACTEUR, a_un_parcours, demarrer
 from .signatures import copie_signature
 
 CATEGORIE = "acte"
@@ -34,10 +34,6 @@ ROLES_CHEF = {"Chef de service", "Sous directeur", "Directeur", "Directeur gén�
 ROLES_DRH = {"Directeur", "Directeur général"}
 
 # Circuit par défaut, quand l'acte n'est attribué à aucun circuit configuré.
-ETAPES_DEFAUT = [
-    ("Visa du chef de service", "Supérieur hiérarchique"),
-    ("Visa DRH", "Directeur des Ressources Humaines"),
-]
 ROLES_SOUS_DIRECTION = {"Sous directeur", "Directeur", "Directeur général"}
 ROLES_DEFAUT = {"Visa du chef de service": ROLES_CHEF, "Visa de la sous-direction": ROLES_SOUS_DIRECTION, "Visa DRH": ROLES_DRH}
 LIVRAISON = ("Acte délivré", "Délivrance de l'acte à l'agent")
@@ -50,6 +46,11 @@ PAPIER_CONGE = "Scan versé"
 # Visa du congé qui revient à l'équipe RH ou, tant que le DRH n'est pas nommé, au sous-directeur du personnel.
 # Le DRH ne vise pas un congé : il signe l'acte, une fois l'accord de la hiérarchie obtenu.
 INSTANCE_RH = "Visa RH ou sous-direction du personnel"
+# Circuit par défaut des actes RH sans période (attestations, autre acte) : pas de N+1, seul le visa RH, qui délivre l'acte.
+# Les actes pour une période (permissions, autorisations d'absence) suivent, comme les congés, le circuit avec N+1 (ETAPES_DEFAUT).
+ETAPES_SANS_N1 = [(INSTANCE_RH, "Responsable RH ou sous-directeur du personnel")]
+# Circuit par défaut avec N+1, celui des congés : le N+1, puis le visa RH ; ensuite le parcours papier de l'acte.
+ETAPES_DEFAUT = [("Visa du chef de service", "Supérieur hiérarchique"), *ETAPES_SANS_N1]
 SANS_VISA = {LIVRAISON[0], PAPIER_CONGE} | set(INSTANCES_ACTE)
 # Étape que personne ne peut viser dans la hiérarchie de l'agent : elle est passée et disparaît de la chaîne affichée.
 SANS_OBJET = "Sans objet"
@@ -69,7 +70,7 @@ TAILLE_MAX_JUSTIFICATIF = 5 * 1024 * 1024
 
 def types() -> list[dict]:
     """Actes que l'agent peut demander, tels que configurés."""
-    actes = list(ActeDemandable.objects.select_related("parent"))
+    actes = list(ActeDemandable.objects.filter(actif=True).select_related("parent"))
     racines = [acte for acte in actes if acte.parent_id is None]
     ordonnes = [
         element
@@ -93,9 +94,26 @@ def types() -> list[dict]:
     ]
 
 
+def sans_n1_par_defaut(element) -> bool:
+    """Le circuit par défaut de l'élément (congé, absence, acte) est-il sans N+1 ? Le choix de l'administrateur prime ; à défaut,
+    seul un acte sans période (attestation…) se passe du N+1."""
+    if element.defaut_n1:
+        return element.defaut_n1 == "sans"
+    return isinstance(element, ActeDemandable) and not element.periode
+
+
+def sans_n1(acte: ActeDemandable) -> bool:
+    """Vrai pour un acte qui suit le circuit par défaut sans N+1 : le visa RH, sans passer par le N+1."""
+    return sans_n1_par_defaut(acte) and not etapes_pour_acte(acte.code)
+
+
 def etapes_circuit(code: str) -> list[tuple[str, str]]:
-    """Visas du circuit de l'acte : le circuit attribué, sinon le circuit par défaut."""
-    return etapes_pour_acte(code) or ETAPES_DEFAUT
+    """Visas du circuit de l'acte : le circuit attribué, sinon le circuit par défaut (sans N+1 pour un acte RH sans période)."""
+    configurees = etapes_pour_acte(code)
+    if configurees:
+        return configurees
+    acte = ActeDemandable.objects.filter(code=code).first()
+    return ETAPES_SANS_N1 if acte is not None and sans_n1(acte) else ETAPES_DEFAUT
 
 
 def roles_pour(instance: str) -> set[str]:
@@ -112,6 +130,17 @@ def comptes_visa_rh() -> list[User]:
     if acteurs.drh_nomme:
         return list(acteurs.finaux_comptes)
     return list(acteurs.sd_comptes) or list(acteurs.finaux_comptes)
+
+
+def comptes_visa_rh_pour(matricule: str) -> list[User]:
+    """Qui donne le visa RH de la demande de cet agent. Celui qui tient le rôle ne vise pas sa propre demande : elle passe au niveau
+    supérieur, le DAAF qui a délégué le rôle (ou, s'il est lui-même demandeur, personne n'est déduit)."""
+    from .planification import _Acteurs
+
+    titulaires = [compte for compte in comptes_visa_rh() if compte.username != matricule]
+    if titulaires or matricule not in {compte.username for compte in comptes_visa_rh()}:
+        return titulaires
+    return [compte for compte in _Acteurs().finaux_comptes if compte.username != matricule]
 
 
 def superieur_de(agent: Agent) -> User | None:
@@ -193,6 +222,8 @@ def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str 
     acte = ActeDemandable.objects.filter(code=str(payload.get("type") or "").strip()).first()
     if acte is None:
         return "Choisissez l'acte demandé."
+    if not acte.actif:
+        return "Cet acte n'est plus proposé."
     fichiers = [fichier for fichier in (pieces or []) if fichier is not None]
     if justificatif is not None and justificatif not in fichiers:
         fichiers.insert(0, justificatif)
@@ -236,7 +267,8 @@ def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str 
             return f"Il vous reste {max(0, restants)} jour(s) d'autorisation spéciale cette année : cette demande les dépasse."
     destinataire = " ".join(str(payload.get("destinataire") or "").split())[:160] if acte.destinataire else ""
     superieur = superieur_de(agent)
-    if superieur is None:
+    sans_superieur = sans_n1(acte)
+    if superieur is None and not sans_superieur:
         return signaler_absence_superieur(agent)
     etapes = etapes_circuit(acte.code)
     aujourd_hui = aujourdhui()
@@ -266,16 +298,20 @@ def deposer(agent: Agent, payload: dict, justificatif=None, pieces=None) -> str 
             PieceDemande.objects.create(demande=demande, fichier=fichier)
         VisaDemande.objects.create(
             demande=demande, ordre=1, instance="Requête déposée", titulaire=agent.nom_complet,
-            fonction=agent.fonction or "Agent demandeur", avis="Déposée", commentaire=motif, date=aujourd_hui,
+            fonction=agent.fonction or "Agent demandeur", avis="Déposée", commentaire=motif, date=aujourd_hui, fait_le=timezone.now(),
         )
-        suite = [*etapes, LIVRAISON]
+        # Circuit par défaut sans N+1 : après le visa RH, l'acte suit le même parcours papier qu'un congé (rédaction, signature, courrier, remise).
+        # Il en va de même, après le N+1 et le visa RH, pour un acte pour une période : tout circuit par défaut finit par le parcours papier.
+        fin_de_circuit = [(libelle, LIBELLE_ACTEUR[acteur]) for _code, libelle, acteur in ETAPES_PAPIER] if not etapes_pour_acte(acte.code) else [LIVRAISON]
+        suite = [*etapes, *fin_de_circuit]
         VisaDemande.objects.bulk_create(
             [
                 VisaDemande(demande=demande, ordre=ordre, instance=instance, fonction=fonction or "Validation", avis="En attente")
                 for ordre, (instance, fonction) in enumerate(suite, start=2)
             ]
         )
-        adresser_au_superieur(demande, superieur)
+        if not sans_superieur and superieur is not None:
+            adresser_au_superieur(demande, superieur)
         _prevenir_suivants(demande)
     return None
 
@@ -370,7 +406,7 @@ def _prevenir_suivants(demande: Demande) -> None:
                 destinataire=compte, categorie="demande", titre=titre, message=message, lien=lien, creee_le=timezone.now(),
             )
         return
-    candidats = comptes_visa_rh() if visa.instance == INSTANCE_RH else User.objects.filter(profil__role__in=roles_pour(visa.instance))
+    candidats = comptes_visa_rh_pour(agent.matricule) if visa.instance == INSTANCE_RH else User.objects.filter(profil__role__in=roles_pour(visa.instance))
     for compte in candidats:
         if compte.username == agent.matricule or not peut_decider(compte, demande):
             continue
@@ -398,7 +434,7 @@ def peut_decider(user, demande: Demande, portee: "PorteeValideurs | None" = None
     if cible:
         return user.username == cible
     if visa.instance == INSTANCE_RH:
-        return user.id in {compte.id for compte in comptes_visa_rh()}
+        return user.id in {compte.id for compte in comptes_visa_rh_pour(demande.agent.matricule)}
     role = getattr(getattr(user, "profil", None), "role", "")
     if role not in roles_pour(visa.instance):
         return False
@@ -458,7 +494,7 @@ def valideurs_etape(demande: Demande, visa: VisaDemande, portee: PorteeValideurs
     if cible:
         return list(User.objects.filter(username=cible, is_active=True).exclude(username=agent))
     if visa.instance == INSTANCE_RH:
-        return [compte for compte in comptes_visa_rh() if compte.username != agent]
+        return comptes_visa_rh_pour(agent)
     portee = portee or PorteeValideurs()
     habilites = [compte for compte in portee.comptes(roles_pour(visa.instance)) if compte.username != agent and portee.couvre(compte, agent)]
     if not habilites:
@@ -515,9 +551,9 @@ def passer_etapes_sans_valideur(demande: Demande) -> None:
     passee = False
     visa = etape_courante(demande)
     while visa is not None and (derniere is None or visa.pk != derniere.pk) and not valideurs_etape(demande, visa, portee):
-        visa.avis, visa.date = SANS_OBJET, aujourdhui()
+        visa.avis, visa.date, visa.fait_le = SANS_OBJET, aujourdhui(), timezone.now()
         visa.commentaire = "Aucune personne concernée dans la hiérarchie de l'agent : étape passée."
-        visa.save(update_fields=["avis", "date", "commentaire"])
+        visa.save(update_fields=["avis", "date", "fait_le", "commentaire"])
         passee = True
         visa = etape_courante(demande)
     if passee and visa is not None:
@@ -541,7 +577,7 @@ def decider(demande: Demande, acteur, sens: str, motif: str) -> str | None:
     aujourd_hui = timezone.localdate()
     delivre = False
     with transaction.atomic():
-        visa.titulaire, visa.fonction, visa.date = nom, fonction, aujourd_hui
+        visa.titulaire, visa.fonction, visa.date, visa.fait_le = nom, fonction, aujourd_hui, timezone.now()
         if sens == "refuser":
             visa.avis, visa.commentaire = "Refusée", motif
             visa.save()
@@ -571,6 +607,9 @@ def decider(demande: Demande, acteur, sens: str, motif: str) -> str | None:
             elif suivant is None and demande.categorie == "conge":
                 delivre = True
                 _accorder_conge(demande, aujourd_hui)
+            elif suivant is None and demande.categorie == CATEGORIE and a_un_parcours(demande):
+                # Visa RH obtenu : l'acte suit le parcours papier du congé, sans N+1.
+                demarrer(demande)
             elif suivant is None:
                 delivre = True
                 _inscrire_absence(demande, aujourd_hui, motif)
@@ -580,9 +619,14 @@ def decider(demande: Demande, acteur, sens: str, motif: str) -> str | None:
             else:
                 demande.etape = f"Étape {suivant.ordre} : {suivant.instance}"
                 demande.responsable = suivant.fonction or "Avis attendu"
-        if not (sens != "refuser" and suivant is None and demande.categorie == "conge" and a_un_parcours(demande)):
+        if not (sens != "refuser" and suivant is None and demande.categorie in {"conge", CATEGORIE} and a_un_parcours(demande)):
             demande.save(update_fields=["etape", "responsable", "echeance"])
         _prevenir(demande, delivre, sens == "refuser", motif)
+    # Le demandeur tient le rôle RH et son N+1 vient de viser : le même visa vaut pour l'étape RH, sans second clic.
+    suivante = etape_courante(demande) if sens == "valider" and not delivre else None
+    if suivante is not None and suivante.instance == INSTANCE_RH and demande.agent.matricule in {c.username for c in comptes_visa_rh()}:
+        if [c.pk for c in comptes_visa_rh_pour(demande.agent.matricule)] == [acteur.pk]:
+            return decider(demande, acteur, "valider", "Visa RH donné avec celui du N+1 : le demandeur tient lui-même le rôle RH.")
     return None
 
 
@@ -594,6 +638,14 @@ def _solder_registre(demande: Demande, accordee: bool, motif: str, aujourd_hui: 
         motif_decision=(motif or ("Demande accordée au terme du circuit de validation." if accordee else "Demande refusée."))[:1000],
         decide_le=aujourd_hui,
     )
+
+
+def _clore_acte(demande: Demande, aujourd_hui: date) -> None:
+    """Acte signé (parcours papier) : la demande est close ; l'acte reste à remettre à l'agent par le service courrier."""
+    _inscrire_absence(demande, aujourd_hui, "")
+    demande.etape = CLOTURE_OK[0]
+    demande.responsable = "Original à retirer auprès du service courrier"
+    demande.echeance = "Acte signé"
 
 
 def _accorder_conge(demande: Demande, aujourd_hui: date) -> None:

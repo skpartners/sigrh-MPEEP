@@ -364,7 +364,7 @@ def resoudre_signataire() -> Signataire | None:
         titulaire = User.objects.filter(is_active=True, profil__role="DRH").select_related("profil").order_by("pk").first()
     image = _octets_signature(getattr(titulaire, "profil", None))
     if titulaire is not None and image:
-        return Signataire(_nom(titulaire), "Le Directeur des ressources humaines", "", image)
+        return Signataire(_nom(titulaire), _qualite(titulaire), "", image)
     structure_id = getattr(getattr(titulaire, "profil", None), "structure_id", None)
     if structure_id is None:
         from .models import EntiteTutelle
@@ -390,8 +390,22 @@ def resoudre_signataire() -> Signataire | None:
             )
         return Signataire(_nom(autre), "Intérimaire du directeur des ressources humaines", "", image_autre)
     if titulaire is not None:
-        return Signataire(_nom(titulaire), "Le Directeur des ressources humaines", "", None)
+        return Signataire(_nom(titulaire), _qualite(titulaire), "", None)
     return None
+
+
+def _qualite(user: User) -> str:
+    """Qualité réelle du signataire : « Le Directeur des ressources humaines » seulement pour le DRH ; sinon sa fonction (sous-directeur du personnel, etc.)."""
+    defaut = "Le Directeur des ressources humaines"
+    profil = getattr(user, "profil", None)
+    if profil is None or profil.role == "DRH":
+        return defaut
+    agent = Agent.objects.filter(matricule=user.username).first()
+    fonction = (getattr(agent, "fonction", "") or "").strip()
+    if not fonction:
+        return defaut
+    phrase = fonction.lower() if fonction == fonction.upper() else fonction
+    return f"Le {phrase[:1].lower()}{phrase[1:]}"
 
 
 def _nom(user: User) -> str:

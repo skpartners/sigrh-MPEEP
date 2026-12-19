@@ -59,7 +59,7 @@ export function ActesConges({ titre, courrier = false }: { titre: string; courri
         {titre} ({encours.length})
       </h2>
       {encours.length === 0 ? (
-        <p className="rounded-xl border border-hairline bg-surface-container-lowest p-6 font-body-md text-body-md text-on-surface-variant">Aucun acte de congé en circulation.</p>
+        <p className="rounded-xl border border-hairline bg-surface-container-lowest p-6 font-body-md text-body-md text-on-surface-variant">Aucun acte (congé ou acte RH) en circulation.</p>
       ) : (
         encours.map((acte) => <CarteActe key={acte.reference} acte={acte} imprime={imprime} apercu={apercu} />)
       )}

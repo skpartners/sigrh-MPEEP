@@ -23,7 +23,7 @@ REGLES: tuple[tuple[tuple[str, ...], str, str | None, tuple[str, ...]], ...] = (
     (("dashboard/", "equipe/rattachements/"), STATS, "Tableau de bord", ()),
     (("utilisateurs/",), STATS, "Comptes utilisateurs", ()),
     (("circuits/habilitations/",), STATS, "Habilitations", ()),
-    (("circuits/configuration/", "circuits/elements/", "circuits/actes/"), STATS, "Circuits et habilitations", ()),
+    (("circuits/configuration/", "circuits/elements/", "circuits/actes/", "circuits/modeles/"), STATS, "Circuits et habilitations", ()),
     # Un préfixe précédé de « = » désigne exactement cette route.
     (("=carrieres/", "carrieres/registres/", "avancements/"), CARRIERES, "Situation administrative", ()),
     (("carrieres/types-fin-carriere/",), CARRIERES, "Fin de carrière", ()),
@@ -45,6 +45,13 @@ REGLES: tuple[tuple[tuple[str, ...], str, str | None, tuple[str, ...]], ...] = (
 )
 
 REFUS = "Votre habilitation ne donne pas accès à cette rubrique."
+REFUS_ECRITURE = "Votre habilitation permet de consulter cette rubrique, pas de la modifier."
+
+NIVEAUX = ("refus", "lecture", "saisie", "validation")
+# Rubriques dont les routes modifient la configuration du ministère (circuits, congés, actes, modèles de documents) :
+# lire se fait en lecture, mais créer, modifier, désactiver ou publier exige le niveau validation.
+ECRITURE_EN_VALIDATION = {(STATS, "Circuits et habilitations")}
+METHODES_DE_LECTURE = {"GET", "HEAD", "OPTIONS"}
 
 
 def _droit(acces: dict, module: str, fonction: str | None) -> str:
@@ -55,12 +62,12 @@ def _droit(acces: dict, module: str, fonction: str | None) -> str:
     return next((valeur for valeur in ouverts if valeur != "refus"), "refus")
 
 
-def autorise(user, module: str, fonction: str | None) -> bool:
-    """Un compte sans profil ou une route hors matrice ne sont pas concernés ; sinon la matrice décide."""
+def autorise(user, module: str, fonction: str | None, niveau_min: str = "lecture") -> bool:
+    """Un compte sans profil ou une route hors matrice ne sont pas concernés ; sinon la matrice décide (niveau minimal exigé : lecture par défaut)."""
     profil = getattr(user, "profil", None)
     if profil is None:
         return True
-    return _droit(acces_menu(profil), module, fonction) != "refus"
+    return NIVEAUX.index(_droit(acces_menu(profil), module, fonction)) >= NIVEAUX.index(niveau_min)
 
 
 def _regle(route: str):
@@ -81,6 +88,9 @@ def _garder(vue, module: str, fonction: str | None):
             identifie = None
         if identifie is not None and not autorise(identifie[0], module, fonction):
             return JsonResponse({"detail": REFUS}, status=403)
+        if identifie is not None and request.method not in METHODES_DE_LECTURE and (module, fonction) in ECRITURE_EN_VALIDATION:
+            if not autorise(identifie[0], module, fonction, "validation"):
+                return JsonResponse({"detail": REFUS_ECRITURE}, status=403)
         return vue(request, *args, **kwargs)
 
     return enveloppe

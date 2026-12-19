@@ -30,12 +30,14 @@ import { CartographieScreen } from "./screens/gpec/CartographieScreen";
 import { MobiliteInterneScreen } from "./screens/gpec/MobiliteInterneScreen";
 import { FormationScreen } from "./screens/formation/FormationScreen";
 import { CguScreen } from "./screens/CguScreen";
+import { VerificationDossierScreen } from "./screens/VerificationDossier";
 import { ConfidentialiteScreen } from "./screens/ConfidentialiteScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { HubScreen } from "./screens/HubScreen";
 import { LoginScreen } from "./screens/LoginScreen";
 import { ProtectionDonneesScreen } from "./screens/ProtectionDonneesScreen";
 import { api, getToken, logout } from "./api/client";
+import { TOKEN_KEY } from "./api/adresse";
 import { MessagerieProvider } from "./screens/Messagerie";
 import { CouleursApplication } from "./ui/Couleurs";
 import { FeedbackProvider } from "./ui/Feedback";
@@ -69,6 +71,7 @@ export function App() {
             <Routes>
               <Route path="/" element={<HomeScreen />} />
               <Route path="/connexion" element={<LoginScreen />} />
+              <Route path="/verification/:jeton" element={<VerificationDossierScreen />} />
               <Route path="/conditions-generales" element={<CguScreen />} />
               <Route path="/confidentialite" element={<ConfidentialiteScreen />} />
               <Route path="/protection-des-donnees" element={<ProtectionDonneesScreen />} />
@@ -167,7 +170,9 @@ function SessionApplicative({ children }: { children: ReactNode }) {
   const inactiviteMs = minutes * 60 * 1000;
 
   useEffect(() => {
-    if (!actif) return;
+    // « Se souvenir de moi » : le jeton est gardé sur le terminal pour 3 jours, la fermeture sur inactivité ne s'applique pas (le serveur ferme la session à l'échéance).
+    const memorisee = localStorage.getItem(TOKEN_KEY) !== null;
+    if (!actif || memorisee) return;
     let delai = 0;
     let dernier = 0;
     const noter = () => localStorage.setItem(CLE_ACTIVITE, String(Date.now()));

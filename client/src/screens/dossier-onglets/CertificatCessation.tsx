@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { HEURE_CESSATION, HEURE_REPRISE, useModelesPublies } from "../../ui/ModeleRedige";
+import { FeuilleRedigee } from "./ModelesActes";
 import { CadreApercu, FeuilleOfficielle, type AgentDocument, MISE_EN_PAGE_COURANTE, POINTS, complete, date, designation, directionAgent, enCasseEmploi, enServiceA, fonctionSignataire, g, iso, nombre, ou, sansAnnee, useSignataire, veille, type Morceau, type Signataire } from "../../ui/DocumentOfficiel";
 
 /** Modèles du certificat de cessation de service (exemplaires de la DAAF) selon le congé demandé. */
@@ -26,10 +28,6 @@ export type EntreeCertificat = {
   /** Signataire des documents : sa fonction ouvre les certificats de maternité et de paternité. */
   signataire?: Signataire | null;
 };
-
-// Horaires de service du ministère, tels qu'ils figurent sur les exemplaires.
-const HEURE_CESSATION = "16 heures 30 minutes";
-const HEURE_REPRISE = "07 heures 30 minutes";
 
 /** Modèle du certificat : celui de la DAAF quand il existe, sinon la formule générale du congé. */
 export function modeleCessation({ type, annuel, periodes }: Pick<EntreeCertificat, "type" | "annuel" | "periodes">): ModeleCessation {
@@ -155,7 +153,25 @@ export function corpsCertificat(entree: EntreeCertificat): { modele: ModeleCessa
 /** Feuille du certificat de cessation de service, à l'écran ou pour le papier. */
 export function FeuilleCertificat({ entree: saisie, impression = false }: { entree: EntreeCertificat; impression?: boolean }) {
   const signataire = useSignataire();
+  const publie = useModelesPublies()[`certificat-cessation-${modeleCessation(saisie)}`];
   const entree = { ...saisie, signataire };
+  // Le modèle rédigé et publié pour cette variante fait foi ; sinon, la rédaction d'origine ci-dessous.
+  if (publie) {
+    return (
+      <FeuilleRedigee
+        modele={publie}
+        impression={impression}
+        mise={MISE_EN_PAGE_COURANTE}
+        entree={{
+          agent: entree.agent,
+          debut: entree.debut,
+          fin: entree.fin,
+          signataire,
+          conge: { jours: entree.jours, exercice: entree.exercice, rang: entree.rang, periodes: entree.periodes, libelle: entree.libelle },
+        }}
+      />
+    );
+  }
   const certificat = corpsCertificat(entree);
   return (
     <FeuilleOfficielle

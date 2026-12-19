@@ -295,6 +295,8 @@ class VisaDemande(models.Model):
     avis = models.CharField(max_length=40)
     commentaire = models.TextField(blank=True)
     date = models.DateField(null=True, blank=True)
+    # Instant exact de l'étape (la date seule n'a pas d'heure) : sert à afficher le temps passé chez chaque acteur.
+    fait_le = models.DateTimeField(null=True, blank=True)
     reference = models.CharField(max_length=80, blank=True)
     signature = models.FileField(upload_to="visas/%Y/%m", blank=True)
     # Étape « reçu par la secrétaire du signataire » : la secrétaire chez qui l'acte a été déposé, choisie par celle qui l'a déposé.
@@ -453,6 +455,12 @@ class TypeConge(models.Model):
     libelle = models.CharField(max_length=80)
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="enfants")
     ordre = models.PositiveSmallIntegerField(default=0)
+    actif = models.BooleanField(default=True, help_text="Un congé désactivé n'est plus proposé aux agents ; il est conservé avec son modèle de certificat.")
+
+    defaut_n1 = models.CharField(
+        max_length=5, blank=True, default="", choices=[("avec", "Circuit par défaut avec N+1"), ("sans", "Circuit par défaut sans N+1")],
+        help_text="Circuit par défaut suivi sans circuit attribué ; vide = automatique (sans N+1 pour un acte sans période, avec N+1 sinon).",
+    )
 
     class Meta:
         ordering = ["ordre", "libelle"]
@@ -467,6 +475,11 @@ class TypeAbsence(models.Model):
     code = models.SlugField(max_length=40, unique=True)
     libelle = models.CharField(max_length=120)
     ordre = models.PositiveSmallIntegerField(default=0)
+
+    defaut_n1 = models.CharField(
+        max_length=5, blank=True, default="", choices=[("avec", "Circuit par défaut avec N+1"), ("sans", "Circuit par défaut sans N+1")],
+        help_text="Circuit par défaut suivi sans circuit attribué ; vide = automatique (sans N+1 pour un acte sans période, avec N+1 sinon).",
+    )
 
     class Meta:
         ordering = ["ordre", "libelle"]
@@ -488,6 +501,12 @@ class ActeDemandable(models.Model):
     ordre = models.PositiveSmallIntegerField(default=0)
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="enfants")
     libelle_groupe = models.CharField(max_length=160, blank=True, help_text="Titre du groupe dans la liste des actes, quand la rubrique en a ; sinon son libellé")
+    actif = models.BooleanField(default=True, help_text="Un acte désactivé n'est plus proposé aux agents ; il est conservé avec son modèle.")
+
+    defaut_n1 = models.CharField(
+        max_length=5, blank=True, default="", choices=[("avec", "Circuit par défaut avec N+1"), ("sans", "Circuit par défaut sans N+1")],
+        help_text="Circuit par défaut suivi sans circuit attribué ; vide = automatique (sans N+1 pour un acte sans période, avec N+1 sinon).",
+    )
 
     class Meta:
         ordering = ["ordre", "libelle"]
@@ -500,12 +519,36 @@ class CircuitValidation(models.Model):
     """Chaîne de visas, attribuée ensuite à un congé ou à une absence précis."""
 
     nom = models.CharField(max_length=120)
+    actif = models.BooleanField(default=True, help_text="Un circuit désactivé n'est plus appliqué (les éléments suivent le circuit par défaut) mais reste conservé.")
 
     class Meta:
         ordering = ["nom"]
 
     def __str__(self) -> str:
         return self.nom
+
+
+class ModeleDocument(models.Model):
+    """Modèle de document (acte demandable) rédigé dans l'application : un brouillon, et la version publiée qui fait foi.
+
+    Le contenu (titre, réglages, corps en texte riche avec champs automatiques) est un JSON validé par `modeles_documents`.
+    Tant qu'aucune version n'est publiée, c'est le modèle d'origine du système qui s'applique.
+    """
+
+    famille = models.CharField(max_length=20, default="acte")
+    code = models.SlugField(max_length=40)
+    brouillon = models.JSONField(default=dict, blank=True)
+    publie = models.JSONField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=0, help_text="Numéro de la version publiée.")
+    publie_le = models.DateTimeField(null=True, blank=True)
+    publie_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("famille", "code")]
+
+    def __str__(self) -> str:
+        return f"{self.famille}:{self.code} (v{self.version})"
 
 
 class EtapeValidation(models.Model):
@@ -2477,3 +2520,24 @@ class Consultation(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["lecteur", "matricule", "le"], name="consultation_lecteur")]
+
+
+class EtatEdite(models.Model):
+    """Registre des états de dossier remis : c'est lui que consulte la vérification publique, et lui qui permet de révoquer un état."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference = models.CharField(max_length=60)
+    matricule = models.CharField(max_length=20, db_index=True)
+    edite_le = models.DateTimeField(default=timezone.now)
+    edite_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    empreinte = models.CharField(max_length=64)
+    revoque_le = models.DateTimeField(null=True, blank=True)
+    revoque_par = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    motif = models.CharField(max_length=240, blank=True)
+
+    class Meta:
+        ordering = ["-edite_le"]
+
+    def __str__(self) -> str:
+        return f"{self.reference} · {self.edite_le:%d/%m/%Y}"
+

@@ -319,8 +319,14 @@ def rendre_social(agent) -> bytes:
     )
 
 
-def rendre_dossier(agent) -> bytes:
-    """État administratif complet du dossier numérique de l'agent."""
+def rendre_dossier(agent, url_verification: str = "", empreinte: str = "") -> bytes:
+    """État administratif complet du dossier numérique de l'agent, présenté comme un CV."""
+    from .dossier_cv import rendre_dossier_cv
+
+    return rendre_dossier_cv(agent, _signataire(), url_verification, empreinte)
+
+
+def _rendre_dossier_ancien(agent) -> bytes:
     return assembler(
         _meta_agent(
             agent,

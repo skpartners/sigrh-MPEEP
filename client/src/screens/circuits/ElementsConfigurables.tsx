@@ -6,7 +6,23 @@ import { useFeedback } from "../../ui/Feedback";
 import { Icone } from "../../ui/Icone";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../../ui/Modale";
 import { Select } from "../../ui/Select";
+import { CERTIFICATS_CESSATION, useModelesPublies } from "../../ui/ModeleRedige";
+import { EditeurModele } from "./EditeurModele";
 import { TableauElements } from "./TableauElements";
+
+/** Modèles du certificat de cessation que porte un congé : le congé annuel en a deux (en une fois, par tranche), les autres un seul. */
+function modelesCertificat(element: ElementCircuit): { code: string; bouton: string; libelle: string }[] {
+  const nom = `${element.code} ${element.libelle}`.toLowerCase();
+  const variante = (modele: string) => CERTIFICATS_CESSATION.find((item) => item.modele === modele)!;
+  if (nom.includes("annuel")) {
+    return [
+      { code: variante("annuel").code, bouton: "Modèle · en une fois", libelle: `Certificat de cessation · ${element.libelle}, en une fois` },
+      { code: variante("tranche").code, bouton: "Modèle · par tranche", libelle: `Certificat de cessation · ${element.libelle}, par tranche` },
+    ];
+  }
+  const modele = nom.includes("maternit") ? "maternite" : nom.includes("paternit") ? "paternite" : "autre";
+  return [{ code: variante(modele).code, bouton: "Modèle", libelle: `Certificat de cessation · ${element.libelle}` }];
+}
 
 const CARD = "rounded-xl bg-surface-container-lowest border border-hairline";
 const CHAMP = "w-full h-10 px-3 rounded border border-outline-variant bg-surface-container-lowest font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
@@ -38,6 +54,8 @@ export function ElementsConfigurables({ famille }: { famille: Famille }) {
   const feedback = useFeedback();
   const client = useQueryClient();
   const [edition, setEdition] = useState<Edition | null>(null);
+  const [modele, setModele] = useState<{ code: string; libelle: string } | null>(null);
+  useModelesPublies();
   const configuration = useQuery({
     queryKey: ["circuits-config"],
     queryFn: () => api<ConfigurationCircuits>("/api/v1/circuits/configuration/"),
@@ -48,6 +66,38 @@ export function ElementsConfigurables({ famille }: { famille: Famille }) {
   async function rafraichir() {
     await client.invalidateQueries({ queryKey: ["circuits-config"] });
     await client.invalidateQueries({ queryKey: ["agent"] });
+  }
+
+  async function basculer(element: ElementCircuit) {
+    const activer = element.actif === false;
+    if (!activer) {
+      const confirme = await feedback.confirm(`Désactiver « ${element.libelle} » ?`, {
+        message: "Les agents ne pourront plus le demander. Le congé, son circuit et son modèle de certificat sont conservés : vous pourrez le réactiver.",
+        confirmLabel: "Désactiver",
+      });
+      if (!confirme) return;
+    }
+    try {
+      await feedback.run(activer ? "Réactivation…" : "Désactivation…", () => api(`/api/v1/circuits/elements/${famille}/${element.id}/`, { method: "PATCH", body: JSON.stringify({ actif: activer }) }), {
+        error: activer ? "La réactivation a échoué" : "La désactivation a échoué",
+        success: { title: activer ? "Congé réactivé" : "Congé désactivé" },
+      });
+      await rafraichir();
+    } catch {
+      /* le toast d'erreur est déjà affiché */
+    }
+  }
+
+  async function choisirDefaut(element: ElementCircuit, valeur: "avec" | "sans") {
+    try {
+      await feedback.run("Enregistrement…", () => api(`/api/v1/circuits/elements/${famille}/${element.id}/`, { method: "PATCH", body: JSON.stringify({ defaut: valeur }) }), {
+        error: "Le circuit par défaut n'a pas été changé",
+        success: { title: valeur === "sans" ? "Circuit par défaut sans N+1" : "Circuit par défaut avec N+1" },
+      });
+      await rafraichir();
+    } catch {
+      /* le toast d'erreur est déjà affiché */
+    }
   }
 
   async function retirer(element: ElementCircuit) {
@@ -68,7 +118,7 @@ export function ElementsConfigurables({ famille }: { famille: Famille }) {
   }
 
   return (
-    <section className="space-y-4" aria-labelledby={titreId}>
+    <section className="space-y-4 rounded-xl bg-surface-container-lowest border border-hairline p-6" aria-labelledby={titreId}>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 id={titreId} className="font-headline-md text-headline-md text-on-surface">{texte.titre}</h2>
@@ -88,9 +138,22 @@ export function ElementsConfigurables({ famille }: { famille: Famille }) {
           vide={{ titre: configuration.data ? `Aucun ${texte.singulier} proposé` : "Chargement…", texte: configuration.data ? `Les agents ne peuvent rien demander tant qu'aucun ${texte.singulier} n'est ajouté.` : "" }}
           onModifier={(element) => setEdition({ id: element.id, libelle: element.libelle, parent: element.parent })}
           onRetirer={(element) => void retirer(element)}
+          onDefaut={(element, valeur) => void choisirDefaut(element, valeur)}
+          onBasculer={famille === "conge" ? (element) => void basculer(element) : undefined}
+          actionsPlus={
+            famille === "conge"
+              ? (element) =>
+                  modelesCertificat(element).map((item) => (
+                    <button key={item.code} type="button" className="mr-3 font-label-md text-label-md text-primary hover:underline" onClick={(e) => { e.stopPropagation(); setModele({ code: item.code, libelle: item.libelle }); }}>
+                      {item.bouton}
+                    </button>
+                  ))
+              : undefined
+          }
         />
       )}
 
+      {modele ? <EditeurModele code={modele.code} libelle={modele.libelle} onFermer={() => setModele(null)} /> : null}
       {edition ? (
         <Editeur famille={famille} edition={edition} rubriques={elements.filter((element) => !element.parent && element.id !== edition.id)}
           possedeEnfants={edition.id != null && elements.some((element) => element.parent === elements.find((item) => item.id === edition.id)?.code)}

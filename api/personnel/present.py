@@ -29,6 +29,7 @@ def _chaine_demande(demande, portee=None) -> list[dict]:
             "avis": visa.avis,
             "commentaire": visa.commentaire,
             "date": visa.date.isoformat() if visa.date else None,
+            "moment": visa.fait_le.isoformat() if visa.fait_le else None,
             "reference": "" if (visa.reference or "").startswith(MARQUE_N1) else visa.reference,
             "signature_url": visa.signature.url if visa.signature else "",
         }
@@ -378,12 +379,12 @@ def types_absences() -> list[dict]:
 
 
 def types_conges() -> list[dict]:
-    racines = TypeConge.objects.filter(parent__isnull=True).prefetch_related("enfants")
+    racines = TypeConge.objects.filter(parent__isnull=True, actif=True).prefetch_related("enfants")
     return [
         {
             "code": item.code,
             "libelle": item.libelle,
-            "enfants": [{"code": enfant.code, "libelle": enfant.libelle} for enfant in item.enfants.all()],
+            "enfants": [{"code": enfant.code, "libelle": enfant.libelle} for enfant in item.enfants.all() if enfant.actif],
         }
         for item in racines
     ]

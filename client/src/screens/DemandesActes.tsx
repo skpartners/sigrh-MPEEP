@@ -8,8 +8,7 @@ import { apiHorsLigne } from "../hors-ligne/envoi";
 import { dateCourte } from "../ui/format";
 import { Icone } from "../ui/Icone";
 import { ApercuFichier, telechargerFichier } from "../ui/ApercuFichier";
-import { DocumentSigne } from "./dossier-onglets/commun";
-import { ApercuActe, aModeleActe } from "./dossier-onglets/ModelesActes";
+import { DocumentSigne, HistoriqueDemandes, demandeClose } from "./dossier-onglets/commun";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../ui/Modale";
 import { Select } from "../ui/Select";
 
@@ -75,13 +74,13 @@ const TEXTES: Record<Rubrique, {
   mes: string; de: (nom: string) => string; aucune: string; horsLigne: string; repli: string; delivre: string;
 }> = {
   actes: {
-    titre: "Demande d’actes administratifs", icone: "description", sousTitre: "Choisissez l’acte, relisez le document, puis transmettez.",
+    titre: "Demande d’actes administratifs", icone: "description", sousTitre: "Choisissez l’acte, précisez votre demande, puis transmettez.",
     champ: "Acte demandé", choisir: "Choisir l’acte…", choisirDabord: "Choisissez d’abord l’acte demandé.",
     mes: "Mes demandes d’actes", de: (nom) => `Demandes d’actes de ${nom}`, aucune: "Aucune demande d’acte pour l’instant.",
     horsLigne: "Demande d’acte", repli: "acte administratif", delivre: "Acte délivré",
   },
   permissions: {
-    titre: "Demande de permission", icone: "event_busy", sousTitre: "Choisissez la permission, indiquez les dates, relisez le document, puis transmettez.",
+    titre: "Demande de permission", icone: "event_busy", sousTitre: "Choisissez la permission, indiquez les dates, puis transmettez.",
     champ: "Permission demandée", choisir: "Choisir la permission…", choisirDabord: "Choisissez d’abord la permission demandée.",
     mes: "Mes demandes de permission", de: (nom) => `Demandes de permission de ${nom}`, aucune: "Aucune demande de permission pour l’instant.",
     horsLigne: "Demande de permission", repli: "permission", delivre: "Permission accordée",
@@ -113,7 +112,10 @@ export function DemandesActes({ agent, rubrique = "actes" }: { agent: Dossier; r
   const estMoi = moi.data?.matricule === agent.matricule;
   const permissions = rubrique === "permissions";
   const textes = TEXTES[rubrique];
-  const demandes = agent.demandes.filter((item) => item.categorie === "acte" && estPermission(item) === permissions);
+  const toutes = agent.demandes.filter((item) => item.categorie === "acte" && estPermission(item) === permissions);
+  // Une demande dont le circuit est terminé (acte remis, ou demande refusée) quitte la liste en cours et passe à l'historique.
+  const demandes = toutes.filter((item) => !demandeClose(item));
+  const closes = toutes.filter((item) => demandeClose(item));
   const types = (catalogue.data?.types ?? []).filter((type) => type.periode === permissions);
   const [formulaire, setFormulaire] = useState(false);
 
@@ -139,6 +141,7 @@ export function DemandesActes({ agent, rubrique = "actes" }: { agent: Dossier; r
           ? <p className="font-body-sm text-on-surface-variant">{textes.aucune}</p>
           : <ul className="space-y-4">{demandes.map((demande) => <CarteDemande key={demande.reference} demande={demande} rubrique={rubrique} />)}</ul>}
       </section>
+      {closes.length ? <HistoriqueDemandes titre="Historique des demandes traitées" demandes={closes} /> : null}
     </div>
   );
 }
@@ -336,19 +339,6 @@ function FormulaireDemande({ agent, types, rubrique, onClose }: { agent: Dossier
               className="block w-full text-sm text-on-surface file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-on-primary" />
           </div>
         ) : null}
-        {/* Le document se relit en bas de la fenêtre, juste avant de transmettre. */}
-      {code && aModeleActe(code) ? (
-        <div className="mx-auto mt-2 w-full max-w-[44rem]">
-          <ApercuActe agent={agent} code={code} debut={debut} fin={fin} />
-        </div>
-      ) : null}
-      {code && code !== "autre" && !aModeleActe(code) ? (
-        <p role="status" className="mx-auto mt-2 flex w-full max-w-[44rem] items-start gap-2 rounded-lg border border-error bg-error-container p-4 text-sm font-medium text-on-error-container">
-          <Icone nom="error" className="text-xl text-error" />
-          <span>Le modèle de document de cet acte n’est pas encore disponible : aucun aperçu ne peut être affiché. Votre demande suit son circuit normalement, et le document sera établi dès que le ministère aura fourni son exemplaire.</span>
-        </p>
-      ) : null}
-
       </div>
     </Modale>
   );

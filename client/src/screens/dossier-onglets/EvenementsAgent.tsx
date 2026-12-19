@@ -83,7 +83,7 @@ export function EvenementsAgent({ selection }: { selection: string | null }) {
   const page = usePagination(visibles, `${vue}|${nature}`, 6);
   const dansVue = (cible: Vue) => liste.filter((item) => vueDe(item) === cible);
   const nonVuesPar = (cible: Vue) => dansVue(cible).filter((item) => !item.vue).length;
-  const listeNotifications = notifications.data?.notifications ?? [];
+  const listeNotifications = (notifications.data?.notifications ?? []).filter((item) => !item.lue);
   const notificationsNonLues = notifications.data?.non_lues ?? 0;
 
   // Une notification amène sur la publication concernée : la bonne rubrique s'affiche, la publication s'ouvre et se place sous les yeux de l'agent.

@@ -440,10 +440,12 @@ def _detail(agent, user) -> dict:
     """Dossier de l'agent, avec le droit de modification de l'utilisateur qui le consulte."""
     from .demande_acte import nom_superieur
     from .maj_profil import etat, soumission_agent
+    from .parcours import peut_gerer_carriere
 
     return {
         **agent_detail(agent),
         "modifiable": _peut_gerer_dossier(user, agent),
+        "gere_carriere": peut_gerer_carriere(user, agent),
         "validation_profil": soumission_agent(user, agent),
         "maj_profil": etat(agent, user),
         "superieur_nom": nom_superieur(agent),
@@ -776,7 +778,7 @@ def retirer_enfant(request, matricule: str, pk: int):
 @permission_classes([IsAuthenticated])
 @en_arriere_plan("Dossier de l'agent (PDF)")
 @dans_le_perimetre
-def exporter_dossier(_request, matricule: str):
+def exporter_dossier(request, matricule: str):
     from .rapports.documents import rendre_dossier
 
     agent = get_object_or_404(
@@ -796,7 +798,10 @@ def exporter_dossier(_request, matricule: str):
         ),
         matricule=matricule,
     )
-    contenu = rendre_dossier(agent)
+    from .verification import enregistrer_etat, url_verification
+
+    etat = enregistrer_etat(agent, request.user)
+    contenu = rendre_dossier(agent, url_verification(request, etat.jeton), etat.empreinte)
     reponse = HttpResponse(contenu, content_type="application/pdf")
     reponse["Content-Disposition"] = f'attachment; filename="dossier-{agent.matricule}.pdf"'
     return reponse
@@ -1655,7 +1660,10 @@ def document_demande_acte(request, reference: str):
         from .secretariat import _reponse_fichier
 
         return _reponse_fichier(demande)
-    if not delivree(demande):
+    from .acte_conge import a_un_parcours
+
+    # Un acte qui suit le parcours papier n'est disponible qu'une fois signé, daté et scanné par le service courrier.
+    if not delivree(demande) or a_un_parcours(demande):
         return Response({"detail": "Cet acte n'est pas encore délivré."}, status=409)
     visa = visa_final(demande)
     image = None
@@ -2071,13 +2079,22 @@ def configuration_circuits(request):
     return Response(circuit, status=201)
 
 
-@api_view(["PUT", "DELETE"])
+@api_view(["PUT", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def configuration_circuit(request, pk: int):
+    """Modifie un circuit (PUT), l'active / le désactive (PATCH), ou le supprime (DELETE, seulement une fois désactivé)."""
+    from .circuits_config import _circuit, basculer
+
     circuit = get_object_or_404(CircuitValidation, pk=pk)
     if request.method == "DELETE":
+        if circuit.actif:
+            return Response({"detail": "Désactivez d'abord ce circuit : son retrait se fait ensuite."}, status=409)
         circuit.delete()
-        return Response({"ok": True})
+        return Response(status=204)
+    if request.method == "PATCH":
+        if not isinstance(request.data.get("actif"), bool):
+            return Response({"detail": "Indiquez si le circuit est actif."}, status=400)
+        return Response(_circuit(basculer(circuit, request.data["actif"])))
     circuit, erreur = enregistrer(request.data, circuit)
     if erreur:
         return Response({"detail": erreur}, status=400)
@@ -2097,17 +2114,29 @@ def configuration_elements(request, famille: str):
     return Response(element, status=201)
 
 
-@api_view(["PUT", "DELETE"])
+@api_view(["PUT", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 @parser_classes([JSONParser])
 def configuration_element(request, famille: str, pk: int):
-    """Modifie ou retire un congé ou une absence."""
-    from .circuits_config import _modele, enregistrer_element, supprimer_element
+    """Modifie, désactive (PATCH `{actif}`, congés) ou retire un congé ou une absence."""
+    from .circuits_config import _modele, basculer_element, enregistrer_element, supprimer_element
 
     modele = _modele(famille)
     if modele is None:
         return Response({"detail": "Famille inconnue."}, status=404)
     objet = get_object_or_404(modele, pk=pk)
+    if request.method == "PATCH":
+        if "defaut" in request.data:
+            from .circuits_config import choisir_defaut
+
+            erreur = choisir_defaut(objet, str(request.data["defaut"]))
+            return Response({"detail": erreur}, status=400) if erreur else Response({"ok": True, "defaut_n1": objet.defaut_n1})
+        if not isinstance(request.data.get("actif"), bool):
+            return Response({"detail": "Indiquez si l'élément est actif."}, status=400)
+        erreur = basculer_element(famille, objet, request.data["actif"])
+        if erreur:
+            return Response({"detail": erreur}, status=409)
+        return Response({"ok": True, "actif": objet.actif})
     if request.method == "DELETE":
         erreur = supprimer_element(famille, objet)
         if erreur:
@@ -2132,15 +2161,25 @@ def configuration_actes(request):
     return Response(acte, status=201)
 
 
-@api_view(["PUT", "DELETE"])
+@api_view(["PUT", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 @parser_classes([JSONParser])
 def configuration_acte(request, pk: int):
-    """Modifie ou retire un acte demandable."""
-    from .circuits_config import enregistrer_acte, supprimer_acte
+    """Modifie, désactive (PATCH `{actif}`) ou retire un acte demandable."""
+    from .circuits_config import basculer_acte, enregistrer_acte, supprimer_acte
     from .models import ActeDemandable
 
     acte = get_object_or_404(ActeDemandable, pk=pk)
+    if request.method == "PATCH":
+        if "defaut" in request.data:
+            from .circuits_config import choisir_defaut
+
+            erreur = choisir_defaut(acte, str(request.data["defaut"]))
+            return Response({"detail": erreur}, status=400) if erreur else Response({"ok": True, "defaut_n1": acte.defaut_n1})
+        if not isinstance(request.data.get("actif"), bool):
+            return Response({"detail": "Indiquez si l'acte est actif."}, status=400)
+        basculer_acte(acte, request.data["actif"])
+        return Response({"ok": True, "actif": acte.actif})
     if request.method == "DELETE":
         erreur = supprimer_acte(acte)
         if erreur:
@@ -2169,7 +2208,8 @@ def notifications(request):
     from .echeances import surveiller_si_besoin
 
     surveiller_si_besoin()
-    rows = Notification.objects.filter(destinataire=request.user)[:30]
+    # Une notification lue a rempli son rôle : elle disparaît de la liste (elle reste conservée en base).
+    rows = Notification.objects.filter(destinataire=request.user, lue=False)[:30]
     return Response(
         {
             "non_lues": Notification.objects.filter(destinataire=request.user, lue=False).count(),

@@ -8,6 +8,7 @@ import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../../ui/Modale";
 import { ChoixExercice, FeuilleCertificat } from "../dossier-onglets/CertificatCessation";
 import { CLE_ACTES, chargerActes } from "./ActesConges";
 import { FeuilleActe, aModeleActe } from "../dossier-onglets/ModelesActes";
+import { useModelesPublies } from "../../ui/ModeleRedige";
 import { CLE_SECRETARIAT, type LigneSecretariat } from "./types";
 
 const COMMANDES = [
@@ -92,6 +93,7 @@ function FeuilleModifiable({ reference, version, lecture, children }: { referenc
 /** Page d'impression d'un document validé : la feuille du modèle, prête pour « Imprimer » ou « Enregistrer en PDF ». */
 export function ImpressionScreen() {
   const { reference = "" } = useParams();
+  const modelesPublies = useModelesPublies();
   const [choix, setChoix] = useState<number | null>(null);
   const page = useQuery({ queryKey: CLE_SECRETARIAT, queryFn: () => api<{ demandes: LigneSecretariat[] }>("/api/v1/secretariat/") });
   // Une fois l'acte marqué rédigé et imprimé, la feuille ne se retouche plus : il faut d'abord reprendre l'étape.
@@ -145,12 +147,12 @@ export function ImpressionScreen() {
           />
           </FeuilleModifiable>
         ) : null}
-        {ligne && document && ligne.categorie === "acte" && aModeleActe(ligne.type_acte) ? (
+        {ligne && document && ligne.categorie === "acte" && aModeleActe(ligne.type_acte, modelesPublies) ? (
           <FeuilleModifiable lecture={lecture} reference={ligne.reference} version={ligne.type_acte}>
             <FeuilleActe impression agent={document.agent} code={ligne.type_acte} debut={ligne.debut} fin={ligne.fin} />
           </FeuilleModifiable>
         ) : null}
-        {ligne && document && ligne.categorie === "acte" && !aModeleActe(ligne.type_acte) ? (
+        {ligne && document && ligne.categorie === "acte" && !aModeleActe(ligne.type_acte, modelesPublies) ? (
           <p className="p-6 font-body-md text-body-md text-on-surface-variant print:hidden">Aucun modèle de document n'est encore rattaché à cet acte.</p>
         ) : null}
       </div>

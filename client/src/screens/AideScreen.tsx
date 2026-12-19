@@ -135,7 +135,7 @@ const MODULES: ModuleAide[] = [
       "L'inspection demande les pièces d'un agent. Vous exportez l'archive ZIP depuis l'onglet des pièces, sans ressortir les originaux.",
     ],
     circuit: [
-      "Un acte suit le parcours commun : dépôt, avis du chef de service, contrôle de la sous-direction métier, visa du DRH, puis scan du papier à en-tête.",
+      "Un acte suit le circuit attribué à son type. Sans circuit attribué, il suit le circuit par défaut choisi pour lui : avec N+1 (le N+1, le visa RH, puis le parcours papier de l'acte) ou sans N+1 (le visa RH directement, puis le parcours papier).",
       "Une notation suit un circuit plus court : visa du DRH, puis notification à l'agent.",
       "La photo, la situation administrative et les pièces se versent directement. Elles ne passent pas par un visa.",
     ],
@@ -309,7 +309,7 @@ const MODULES: ModuleAide[] = [
     ],
     circuit: [
       "Le calendrier annuel reste ouvert chez l'agent. Son N+1 voit les calendriers de son équipe et leurs chevauchements, harmonise et valide l'année : sa validation suffit. L'équipe RH ne valide que les calendriers des agents sans N+1, et le DRH voit la situation centralisée sans visa à donner.",
-      "Une demande déposée suit le circuit attribué à son type de congé. Sans circuit attribué : chef de service, sous-direction des carrières, visa du DRH, puis scan du papier.",
+      "Une demande déposée suit le circuit attribué à son type de congé. Sans circuit attribué : le circuit par défaut choisi pour ce congé, avec N+1 (le N+1, le visa RH, puis le parcours papier de l'acte) ou sans N+1 (le visa RH directement).",
       "Sur cet écran, une demande prête se signe, se rejette ou se décale. La signature exige la signature électronique. Un conflit de quorum empêche de signer.",
     ],
     obligations: [
@@ -606,7 +606,7 @@ const MODULES: ModuleAide[] = [
     resume: "Les chaînes de visas appliquées aux congés, aux absences et aux demandes.",
     fait: [
       "Il définit qui signe, et dans quel ordre, pour un type de congé ou d'absence.",
-      "Il sert à ce que chaque demande suive toujours le même chemin, du dépôt jusqu'au versement du scan.",
+      "Il sert à ce que chaque demande suive toujours le même chemin, du dépôt jusqu'à la remise de l'acte à l'agent.",
     ],
     cas: [
       "Le congé annuel doit passer par le chef de service puis le DRH, alors que la permission d'absence s'arrête au chef. Vous créez deux circuits et vous les attachez chacun à son type.",
@@ -615,7 +615,7 @@ const MODULES: ModuleAide[] = [
     circuit: [
       "Ce module ne vise pas une demande. Il compose les chaînes que les autres modules appliqueront.",
       "Vous nommez les étapes, dans l'ordre, puis vous attachez le circuit à un type de congé ou d'absence.",
-      "Un congé déposé ensuite suit ces étapes. Un type sans circuit attribué suit la chaîne par défaut : chef de service, sous-direction, DRH, puis scan du papier.",
+      "Un congé déposé ensuite suit ces étapes. Un type sans circuit attribué suit le circuit par défaut qui lui est choisi, avec ou sans N+1 : visa RH puis parcours papier de l'acte (rédaction, signature, service courrier, remise à l'agent).",
     ],
     obligations: [
       "Chaque étape nomme une instance et une fonction. L'ordre des étapes est celui du circuit.",
@@ -623,7 +623,7 @@ const MODULES: ModuleAide[] = [
     ],
     fonctionnement: [
       "Vous composez les étapes, puis vous attachez le circuit au type concerné.",
-      "La demande déroule les visas dans l'ordre : chef de service, sous-direction, DRH, puis versement du scan.",
+      "La demande déroule les visas dans l'ordre, puis le visa RH, puis le parcours papier de l'acte jusqu'à sa remise à l'agent.",
       "Le commentaire de chaque visa reste au dossier de la demande.",
     ],
     fonctionnalites: [

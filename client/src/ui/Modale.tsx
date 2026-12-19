@@ -21,13 +21,14 @@ export const BOUTON_SECONDAIRE =
 export const BOUTON_DANGER =
   "inline-flex items-center justify-center gap-2 h-8 px-3 rounded bg-error text-on-error font-label-md text-label-md hover:opacity-90 disabled:opacity-60";
 
-type Taille = "sm" | "md" | "lg" | "xl" | "2xl";
+type Taille = "sm" | "md" | "lg" | "xl" | "2xl" | "3xl";
 const LARGEUR: Record<Taille, string> = {
   sm: "sm:max-w-md",
   md: "sm:max-w-lg",
   lg: "sm:max-w-2xl",
   xl: "sm:max-w-3xl",
   "2xl": "sm:max-w-4xl",
+  "3xl": "sm:max-w-6xl",
 };
 const TON = {
   neutre: "bg-primary-fixed text-primary",

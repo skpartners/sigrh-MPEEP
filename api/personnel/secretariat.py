@@ -142,7 +142,7 @@ def _ligne(demande: Demande, administrateur: bool = False, types: list[TypeConge
         "document": None,
         # Imprimable une fois toute la chaîne validée ; l'administrateur imprime à tout moment, pour juger du rendu.
         # Un congé suivi étape par étape : le versement du scan revient au service courrier, pas au secrétariat.
-        "parcours": demande.categorie == "conge" and a_un_parcours(demande),
+        "parcours": demande.categorie in {"conge", "acte"} and a_un_parcours(demande),
         "imprimable": etat in {"a_signer", "signe"} or (administrateur and etat != "refusee"),
     }
     # Tant que le circuit n'est pas complet, le secrétariat ne voit qu'une prévisualisation.
@@ -203,7 +203,7 @@ def verser_signe(request, reference: str):
         return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
     from .acte_conge import a_un_parcours
 
-    if demande.categorie == "conge" and a_un_parcours(demande):
+    if demande.categorie in {"conge", "acte"} and a_un_parcours(demande):
         return Response({"detail": "L'acte de ce congé est suivi étape par étape : le service courrier verse l'acte scanné."}, status=409)
     if statut(demande) not in {"a_signer", "signe"}:
         return Response({"detail": "Cette demande n'a pas encore reçu toutes les validations."}, status=409)

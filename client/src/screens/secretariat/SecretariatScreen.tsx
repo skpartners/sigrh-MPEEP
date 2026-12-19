@@ -8,6 +8,7 @@ import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../../ui/Modale";
 import { AppChrome } from "../AppChrome";
 import { dateFr } from "../dossier-onglets/commun";
 import { aModeleActe } from "../dossier-onglets/ModelesActes";
+import { useModelesPublies, type ModelesPublies } from "../../ui/ModeleRedige";
 import { CLE_SECRETARIAT, type LigneSecretariat } from "./types";
 import { correspond } from "../../ui/recherche";
 import { CLE_ACTES, CarteActe, HistoriqueActes, chargerActes, type ActeConge } from "./ActesConges";
@@ -32,8 +33,8 @@ const ETAT: Record<LigneSecretariat["statut"], { libelle: string; classe: string
 };
 
 /** Le modèle imprimable d'une demande : le certificat pour un congé, le modèle de l'acte sinon. */
-export function modeleDisponible(ligne: LigneSecretariat): boolean {
-  return ligne.categorie === "conge" || aModeleActe(ligne.type_acte);
+export function modeleDisponible(ligne: LigneSecretariat, publies: ModelesPublies = {}): boolean {
+  return ligne.categorie === "conge" || aModeleActe(ligne.type_acte, publies);
 }
 
 /** Écran du secrétariat : suivi des demandes dans leur circuit, impression des documents validés et versement du signé. */
@@ -107,6 +108,7 @@ export function SecretariatScreen() {
 }
 
 function CarteSecretariat({ ligne }: { ligne: LigneSecretariat }) {
+  const modelesPublies = useModelesPublies();
   const client = useQueryClient();
   const feedback = useFeedback();
   const champ = useRef<HTMLInputElement>(null);
@@ -184,7 +186,7 @@ function CarteSecretariat({ ligne }: { ligne: LigneSecretariat }) {
 
       {aVerser || ligne.document ? (
         <div className="flex flex-wrap items-center gap-3 border-t border-hairline pt-4">
-          {modeleDisponible(ligne) && ligne.document ? (
+          {modeleDisponible(ligne, modelesPublies) && ligne.document ? (
             <Link to={`/app/secretariat/imprimer/${encodeURIComponent(ligne.reference)}`} className={`${BOUTON_SECONDAIRE} inline-flex items-center gap-2`}>
               <Icone nom={ligne.imprimable ? "print" : "visibility"} className="text-lg" />{ligne.imprimable ? "Imprimer (PDF)" : "Prévisualiser"}
             </Link>

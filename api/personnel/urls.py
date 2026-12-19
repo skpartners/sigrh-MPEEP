@@ -2,7 +2,7 @@ from django.urls import path
 
 from .garde_habilitations import proteger
 from .hors_ligne_rejeu import rendre_rejouables
-from . import consultations, acte_conge, absences, adhesion, secretariat, taches, besoins, besoins_fichier, cartographie, situation_optimale, mobilite_interne, etats_statistiques, dotation_agents, etats_rh, tableau_equipe, action_sociale, rattachements, actions, communication, communications, relais, projets, dossiers_en_cours, discipline, effectifs, equipe, evenements, fin_carriere, formation, grh, hors_ligne_droits, parcours, positions, import_communications, import_structures, messagerie, parametres, planification, tickets, utilisateurs, views
+from . import consultations, acte_conge, absences, adhesion, secretariat, taches, besoins, besoins_fichier, cartographie, situation_optimale, mobilite_interne, etats_statistiques, dotation_agents, etats_rh, tableau_equipe, action_sociale, rattachements, actions, communication, communications, relais, projets, dossiers_en_cours, discipline, effectifs, equipe, evenements, fin_carriere, formation, grh, hors_ligne_droits, parcours, positions, import_communications, import_structures, messagerie, modeles_documents, parametres, planification, tickets, utilisateurs, verification, views
 
 urlpatterns = [
     path("health/", views.health, name="health"),
@@ -123,6 +123,9 @@ urlpatterns = [
     path("agents/<str:matricule>/parcours/<int:pk>/", parcours.etape_parcours, name="agent-parcours-etape"),
     path("agents/<str:matricule>/piece-identite/", views.deposer_piece_identite, name="agent-piece-identite"),
     path("agents/<str:matricule>/dossier/", views.exporter_dossier, name="agent-dossier"),
+    path("verification/dossier/<str:jeton>/", verification.verifier_dossier, name="verification-dossier"),
+    path("agents/<str:matricule>/etats/", verification.etats_edites, name="agent-etats-edites"),
+    path("agents/<str:matricule>/etats/<uuid:identifiant>/revoquer/", verification.revoquer_etat, name="agent-etat-revoquer"),
     path("agents/<str:matricule>/notations/bulletin/", views.bulletin_notations, name="agent-notations-bulletin"),
     path("agents/<str:matricule>/conges/releve/", views.releve_conges, name="agent-conges-releve"),
     path("agents/<str:matricule>/conges/demande/", views.deposer_conge, name="agent-conges-demande"),
@@ -242,6 +245,10 @@ urlpatterns = [
     path("communication/<int:pk>/relancer/", communication.relancer, name="communication-relancer"),
     path("communication/<int:pk>/pdf/", communication.exporter_publication, name="communication-pdf"),
     path("circuits/", views.circuits, name="circuits"),
+    path("circuits/modeles/<slug:code>/", modeles_documents.modele_acte, name="circuits-modele-acte"),
+    path("circuits/modeles/<slug:code>/publier/", modeles_documents.publier_modele_acte, name="circuits-modele-acte-publier"),
+    path("circuits/modeles/<slug:code>/revenir/", modeles_documents.revenir_modele_acte, name="circuits-modele-acte-revenir"),
+    path("modeles-documents/publies/", modeles_documents.modeles_publies, name="modeles-documents-publies"),
     path("circuits/configuration/", views.configuration_circuits, name="circuits-configuration"),
     path("circuits/configuration/<int:pk>/", views.configuration_circuit, name="circuit-configuration"),
     path("circuits/elements/<str:famille>/", views.configuration_elements, name="circuits-elements"),

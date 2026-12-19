@@ -95,7 +95,7 @@ function phrase(donnees: Tableau): string {
   if (donnees.role === "final" || donnees.role === "drh" || donnees.role === "sd") return "Situation centralisée des congés. Le calendrier de chaque agent est validé par son N+1 : vous n'avez aucun visa à donner à cette étape.";
   if (donnees.role === "rh") return "Le calendrier de chaque agent est validé par son N+1. L'équipe RH ne valide que ceux des agents qui n'ont pas de N+1, et suit la situation centralisée.";
   if (donnees.role === "chef") return "Vous voyez les calendriers de tous vos collaborateurs et leurs chevauchements. Harmonisez-les, puis validez l'année pour toute l'équipe : le calendrier est validé dès votre validation.";
-  return "Votre calendrier reste ouvert : choisissez vos dates quand vous le souhaitez, vous pouvez les modifier tant que votre responsable ne les a pas validées. Dès sa validation, votre calendrier est validé.";
+  return "";
 }
 /**
  * Calendrier annuel des congés, toujours ouvert chez l'agent : l'agent choisit ses dates, son N+1 voit les chevauchements,
@@ -116,6 +116,8 @@ export function PlanificationConges({ personnel = false, equipe = false }: { per
   const page = useQuery({
     queryKey: [...CLE, exercice],
     queryFn: () => api<Tableau>(`/api/v1/conges/planification/${exercice ? `?exercice=${exercice}` : ""}`),
+    // Les calendriers, validés ou non, se mettent à jour d'eux-mêmes.
+    refetchInterval: 15_000,
   });
   const donnees = page.data;
   const annee = donnees?.exercice ?? new Date().getFullYear();
@@ -221,7 +223,7 @@ export function PlanificationConges({ personnel = false, equipe = false }: { per
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
         <div>
           <h2 id="titre-planification" className="font-headline-sm text-headline-sm text-on-surface">Calendrier annuel des congés {annee}</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant mt-1 max-w-3xl">{phrase(donnees)}</p>
+          {phrase(donnees) ? <p className="font-body-sm text-body-sm text-on-surface-variant mt-1 max-w-3xl">{phrase(donnees)}</p> : null}
         </div>
         {personnel ? null : (
           <div className="flex flex-wrap items-center gap-2">

@@ -63,6 +63,12 @@ ACTIONS = {
     "remis": "Marquer remis à l'agent",
 }
 A_REDIGER = ("Validée : acte à rédiger", "Secrétariat RH : rédaction et impression")
+# Le même parcours papier sert les congés et les actes RH sans période (attestations…), une fois le visa RH obtenu.
+CATEGORIES_PARCOURS = ("conge", "acte")
+
+
+def _mot(demande: Demande) -> str:
+    return "congé" if demande.categorie == "conge" else "acte"
 
 
 def _profil(user):
@@ -194,11 +200,12 @@ def demarrer(demande: Demande) -> None:
     demande.etape, demande.responsable = A_REDIGER
     demande.echeance = "Acte en préparation"
     demande.save(update_fields=["etape", "responsable", "echeance"])
-    _prevenir_acteur(demande, RH, "Acte de congé à rédiger et à imprimer")
+    _prevenir_acteur(demande, RH, "Acte de congé à rédiger et à imprimer" if demande.categorie == "conge" else "Acte à rédiger et à imprimer")
     compte = User.objects.filter(username=demande.agent.matricule, is_active=True).select_related("profil").first()
     if compte is not None:
         Notification.objects.create(
-            destinataire=compte, categorie="demande", titre="Votre demande de congé est validée par la hiérarchie",
+            destinataire=compte, categorie="demande",
+            titre="Votre demande de congé est validée par la hiérarchie" if demande.categorie == "conge" else "Votre demande est validée par les RH",
             message=f"{demande.nature} : l'acte est en préparation, vous suivez chaque étape dans votre profil."[:280],
             lien="/app/agents", creee_le=timezone.now(),
         )
@@ -220,7 +227,7 @@ def destinataires() -> list[dict]:
 
 def avancer(demande: Demande, user, fichier=None, destinataire: str = "") -> str | None:
     """Confirme l'étape en cours. Retourne un message d'erreur, ou None."""
-    from .demande_acte import CLOTURE_CONGE, _accorder_conge
+    from .demande_acte import _accorder_conge, _clore_acte
 
     visa = prochaine(demande)
     if visa is None:
@@ -246,13 +253,16 @@ def avancer(demande: Demande, user, fichier=None, destinataire: str = "") -> str
     nom = user.get_full_name() or user.username
     fonction = getattr(_profil(user), "fonction", "") or LIBELLE_ACTEUR[acteur]
     with transaction.atomic():
-        visa.avis, visa.titulaire, visa.fonction, visa.date = "Fait", nom, fonction, aujourd_hui
-        visa.save(update_fields=["avis", "titulaire", "fonction", "date"])
+        visa.avis, visa.titulaire, visa.fonction, visa.date, visa.fait_le = "Fait", nom, fonction, aujourd_hui, timezone.now()
+        visa.save(update_fields=["avis", "titulaire", "fonction", "date", "fait_le"])
         if code == "depose":
             VisaDemande.objects.filter(demande=demande, instance=ETAPES_PAR_CODE["recu"]).update(destinataire=choisie)
         if code == "signe":
             # Le congé est décompté quand la secrétaire du signataire confirme la signature, pas avant.
-            _accorder_conge(demande, aujourd_hui)
+            if demande.categorie == "conge":
+                _accorder_conge(demande, aujourd_hui)
+            else:
+                _clore_acte(demande, aujourd_hui)
             demande.save(update_fields=["etape", "responsable", "echeance"])
         if code == "archive":
             if demande.document_signe:
@@ -293,8 +303,8 @@ def reprendre(demande: Demande, user) -> str | None:
         return "Aucune étape ne peut être reprise : la suivante est déjà faite, ou elle ne vous revient pas."
     code, acteur = LIBELLES[visa.instance]
     with transaction.atomic():
-        visa.avis, visa.titulaire, visa.fonction, visa.date = "En attente", "", LIBELLE_ACTEUR[acteur], None
-        visa.save(update_fields=["avis", "titulaire", "fonction", "date"])
+        visa.avis, visa.titulaire, visa.fonction, visa.date, visa.fait_le = "En attente", "", LIBELLE_ACTEUR[acteur], None, None
+        visa.save(update_fields=["avis", "titulaire", "fonction", "date", "fait_le"])
         if code == "depose":
             VisaDemande.objects.filter(demande=demande, instance=ETAPES_PAR_CODE["recu"]).update(destinataire=None)
         demande.refresh_from_db()
@@ -307,15 +317,18 @@ def _suites(demande: Demande, code: str, suivante: VisaDemande | None, choisie: 
     if suivante is not None:
         acteur = LIBELLES[suivante.instance][1]
         if code == "depose" and choisie is not None:
-            _notifier(choisie, "Acte de congé déposé chez vous", f"{demande.agent.nom_complet} · {demande.nature}.")
+            _notifier(choisie, f"Acte de {_mot(demande)} déposé chez vous", f"{demande.agent.nom_complet} · {demande.nature}.")
         elif acteur != LIBELLES[ETAPES_PAR_CODE[code]][1]:
-            _prevenir_acteur(demande, acteur, "Acte de congé à recevoir" if code in {"depose", "transmis"} else "Acte de congé à traiter")
+            _prevenir_acteur(demande, acteur, f"Acte de {_mot(demande)} à recevoir" if code in {"depose", "transmis"} else f"Acte de {_mot(demande)} à traiter")
     compte = User.objects.filter(username=demande.agent.matricule, is_active=True).first()
     if compte is None:
         return
     messages = {
-        "signe": ("Votre congé est accordé", f"{demande.nature} : l'acte est signé. Il vous sera remis par le service courrier."),
-        "remis": ("Votre acte de congé vous est remis", f"{demande.nature} : le service courrier vous a remis l'acte."),
+        "signe": (
+            ("Votre congé est accordé" if demande.categorie == "conge" else "Votre acte est signé"),
+            f"{demande.nature} : l'acte est signé. Il vous sera remis par le service courrier.",
+        ),
+        "remis": (f"Votre acte de {_mot(demande)} vous est remis" if demande.categorie == "conge" else "Votre acte vous est remis", f"{demande.nature} : le service courrier vous a remis l'acte."),
     }
     if code in messages:
         titre, texte = messages[code]
@@ -374,7 +387,7 @@ def demandes_pour(user) -> list[Demande]:
     if not roles:
         return []
     demandes = (
-        Demande.objects.filter(categorie="conge", visas__instance__in=INSTANCES)
+        Demande.objects.filter(categorie__in=CATEGORIES_PARCOURS, visas__instance__in=INSTANCES)
         .select_related("agent").prefetch_related("visas").distinct().order_by("-depose_le", "-id")[:300]
     )
     resultat = []
@@ -397,7 +410,7 @@ def liste(request):
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def etape(request, reference: str):
-    demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie="conge")
+    demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie__in=CATEGORIES_PARCOURS)
     if not acteurs_de(request.user):
         return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
     erreur = avancer(demande, request.user, request.FILES.get("fichier"), str(request.data.get("destinataire", "")).strip())
@@ -410,7 +423,7 @@ def etape(request, reference: str):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def reprise(request, reference: str):
-    demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie="conge")
+    demande = get_object_or_404(Demande.objects.select_related("agent").prefetch_related("visas"), reference=reference, categorie__in=CATEGORIES_PARCOURS)
     if not acteurs_de(request.user):
         return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
     erreur = reprendre(demande, request.user)
@@ -424,7 +437,7 @@ def reprise(request, reference: str):
 @permission_classes([IsAuthenticated])
 def fichier(request, reference: str):
     """L'acte signé scanné : pour l'agent, et pour ceux qui tiennent un rôle dans le parcours."""
-    demande = get_object_or_404(Demande.objects.select_related("agent"), reference=reference, categorie="conge")
+    demande = get_object_or_404(Demande.objects.select_related("agent"), reference=reference, categorie__in=CATEGORIES_PARCOURS)
     from django.http import FileResponse
 
     if request.user.username != demande.agent.matricule and not acteurs_de(request.user):

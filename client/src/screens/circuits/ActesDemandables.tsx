@@ -6,6 +6,9 @@ import { useFeedback } from "../../ui/Feedback";
 import { Icone } from "../../ui/Icone";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "../../ui/Modale";
 import { Select } from "../../ui/Select";
+import { aModeleDOrigine } from "../dossier-onglets/ModelesActes";
+import { useModelesPublies } from "../../ui/ModeleRedige";
+import { EditeurModele } from "./EditeurModele";
 import { Precision, TableauElements } from "./TableauElements";
 
 const CARD = "rounded-xl bg-surface-container-lowest border border-hairline";
@@ -23,6 +26,8 @@ export function ActesDemandables() {
   const feedback = useFeedback();
   const client = useQueryClient();
   const [edition, setEdition] = useState<Edition | null>(null);
+  const [modele, setModele] = useState<Acte | null>(null);
+  const publies = useModelesPublies();
   const configuration = useQuery({
     queryKey: ["circuits-config"],
     queryFn: () => api<ConfigurationCircuits>("/api/v1/circuits/configuration/"),
@@ -33,6 +38,38 @@ export function ActesDemandables() {
   async function rafraichir() {
     await client.invalidateQueries({ queryKey: ["circuits-config"] });
     await client.invalidateQueries({ queryKey: ["demandes-actes"] });
+  }
+
+  async function choisirDefaut(acte: Acte, valeur: "avec" | "sans") {
+    try {
+      await feedback.run("Enregistrement…", () => api(`/api/v1/circuits/actes/${acte.id}/`, { method: "PATCH", body: JSON.stringify({ defaut: valeur }) }), {
+        error: "Le circuit par défaut n'a pas été changé",
+        success: { title: valeur === "sans" ? "Circuit par défaut sans N+1" : "Circuit par défaut avec N+1" },
+      });
+      await rafraichir();
+    } catch {
+      /* le toast d'erreur est déjà affiché */
+    }
+  }
+
+  async function basculer(acte: Acte) {
+    const activer = acte.actif === false;
+    if (!activer) {
+      const confirme = await feedback.confirm(`Désactiver l’acte « ${acte.libelle} » ?`, {
+        message: "Les agents ne pourront plus le demander. L’acte, son circuit et son modèle de document sont conservés : vous pourrez le réactiver.",
+        confirmLabel: "Désactiver",
+      });
+      if (!confirme) return;
+    }
+    try {
+      await feedback.run(activer ? "Réactivation de l’acte…" : "Désactivation de l’acte…", () => api(`/api/v1/circuits/actes/${acte.id}/`, { method: "PATCH", body: JSON.stringify({ actif: activer }) }), {
+        error: activer ? "L’acte n’a pas été réactivé" : "L’acte n’a pas été désactivé",
+        success: { title: activer ? "Acte réactivé" : "Acte désactivé" },
+      });
+      await rafraichir();
+    } catch {
+      /* le toast d'erreur est déjà affiché */
+    }
   }
 
   async function retirer(acte: Acte) {
@@ -53,10 +90,14 @@ export function ActesDemandables() {
   }
 
   return (
-    <section className="space-y-4" aria-labelledby={titreId}>
+    <section className="space-y-4 rounded-xl bg-surface-container-lowest border border-hairline p-6" aria-labelledby={titreId}>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 id={titreId} className="font-headline-md text-headline-md text-on-surface">Actes demandables par les agents</h2>
+          <p className="mt-1 max-w-3xl font-body-sm text-body-sm text-on-surface-variant">
+            Sans circuit attribué, chaque acte suit l'un des deux circuits par défaut, au choix dans la colonne Circuit : avec N+1 (le N+1, le visa RH, puis le parcours papier)
+            ou sans N+1 (le visa RH directement, puis le parcours papier). Par défaut, un acte pour une période passe par le N+1 et une attestation non.
+          </p>
         </div>
         <button type="button" onClick={() => setEdition({ id: null, libelle: "", parent: "", periode: false, destinataire: false, justificatif: "", justificatif_obligatoire: false })}
           className="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label-lg text-label-lg hover:bg-primary-container transition-colors shrink-0">
@@ -82,9 +123,19 @@ export function ActesDemandables() {
           vide={{ titre: configuration.data ? "Aucun acte configuré" : "Chargement…", texte: configuration.data ? "Les agents ne peuvent rien demander tant qu’aucun acte n’est ajouté." : "" }}
           onModifier={(acte) => setEdition({ id: acte.id, libelle: acte.libelle, parent: acte.parent, periode: acte.periode, destinataire: acte.destinataire, justificatif: acte.justificatif, justificatif_obligatoire: acte.justificatif_obligatoire })}
           onRetirer={(acte) => void retirer(acte)}
+          onDefaut={(acte, valeur) => void choisirDefaut(acte, valeur)}
+          onBasculer={(acte) => void basculer(acte)}
+          actionsPlus={(acte) =>
+            aModeleDOrigine(acte.code) || acte.code in publies ? (
+              <button type="button" className="mr-3 font-label-md text-label-md text-primary hover:underline" onClick={(e) => { e.stopPropagation(); setModele(acte); }}>
+                Modèle
+              </button>
+            ) : null
+          }
         />
       )}
 
+      {modele ? <EditeurModele code={modele.code} libelle={modele.libelle} onFermer={() => setModele(null)} /> : null}
       {edition ? <EditeurActe edition={edition} rubriques={actes.filter((acte) => !acte.parent && acte.id !== edition.id)} possedeEnfants={edition.id != null && actes.some((acte) => acte.parent === actes.find((item) => item.id === edition.id)?.code)} onChange={setEdition} onFermer={() => setEdition(null)} onEnregistre={rafraichir} /> : null}
     </section>
   );

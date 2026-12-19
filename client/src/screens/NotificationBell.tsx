@@ -43,7 +43,6 @@ function marquerDansCache(donnees: Notifications | undefined, id: number | "tout
 export function NotificationBell() {
   const intervalle = useIntervalle(30_000);
   const [ouvert, setOuvert] = useState(false);
-  const [nonLuesSeules, setNonLuesSeules] = useState(false);
   const conteneur = useRef<HTMLDivElement>(null);
   const bouton = useRef<HTMLButtonElement>(null);
   const titre = useRef<HTMLHeadingElement>(null);
@@ -117,7 +116,8 @@ export function NotificationBell() {
     if (item.lien) navigate(item.lien);
   }
 
-  const liste = (requete.data?.notifications ?? []).filter((item) => !nonLuesSeules || !item.lue);
+  // Lue, une notification disparaît : l'utilisateur est informé.
+  const liste = (requete.data?.notifications ?? []).filter((item) => !item.lue);
 
   return (
     <div ref={conteneur} className="relative">
@@ -164,22 +164,6 @@ export function NotificationBell() {
                 Tout marquer comme lu
               </button>
             </div>
-            <div className="mt-3 inline-flex p-1 bg-surface-container-low rounded-lg" role="group" aria-label="Filtre des notifications">
-              {[
-                [false, "Toutes"],
-                [true, `Non lues (${nonLues})`],
-              ].map(([valeur, libelle]) => (
-                <button
-                  key={String(valeur)}
-                  type="button"
-                  aria-pressed={nonLuesSeules === valeur}
-                  onClick={() => setNonLuesSeules(valeur as boolean)}
-                  className={`px-3 py-1 rounded font-label-md text-label-md ${nonLuesSeules === valeur ? "bg-surface-container-lowest text-primary shadow-sm font-bold" : "text-on-surface-variant hover:text-on-surface"}`}
-                >
-                  {libelle as string}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="max-h-[min(28rem,calc(100dvh-var(--haut-entete)-var(--haut-pied)-7rem))] overflow-y-auto overscroll-contain">
@@ -199,7 +183,7 @@ export function NotificationBell() {
             {requete.data && liste.length === 0 ? (
               <div className="motion-content p-8 text-center">
                 <Icone nom="task_alt" className="text-3xl text-primary" />
-                <p className="font-label-lg text-label-lg text-on-surface mt-1">{nonLuesSeules ? "Tout est lu" : "Aucune notification"}</p>
+                <p className="font-label-lg text-label-lg text-on-surface mt-1">{"Tout est lu"}</p>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">Vous êtes à jour.</p>
               </div>
             ) : null}

@@ -1559,11 +1559,16 @@ def test_configurer_un_circuit_et_l_attribuer(api):
     sans_circuit = next(item for item in annuel.json()["demandes"] if item["nature"].startswith("Congé annuel"))
     assert len(sans_circuit["visas"]) == 11  # requête, N+1, RH et les huit étapes de l'acte
 
-    retrait = api.delete(f"/api/v1/circuits/configuration/{deplace.json()['id']}/", **auth)
-    assert retrait.status_code == 200
+    assert api.delete(f"/api/v1/circuits/configuration/{deplace.json()['id']}/", **auth).status_code == 409  # un circuit actif ne se supprime pas : on le désactive d'abord
+    retrait = api.patch(f"/api/v1/circuits/configuration/{deplace.json()['id']}/", {"actif": False}, format="json", **auth)
+    assert retrait.status_code == 200 and retrait.json()["actif"] is False
     apres = api.get("/api/v1/circuits/configuration/", **auth).json()
     rendu = next(item for item in apres["elements"]["conges"] if item["code"] == "conge-maternite")
     assert rendu["circuit_id"] is None
+    # Réactivé, le circuit reprend ses attributions.
+    assert api.patch(f"/api/v1/circuits/configuration/{deplace.json()['id']}/", {"actif": True}, format="json", **auth).status_code == 200
+    reactive = api.get("/api/v1/circuits/configuration/", **auth).json()
+    assert next(item for item in reactive["elements"]["conges"] if item["code"] == "conge-maternite")["circuit_id"] == deplace.json()["id"]
 
 
 def test_messagerie_nouvelle_conversation_et_annuaire(api):
@@ -3622,7 +3627,10 @@ def test_demande_acte_parcours_complet(api):
     demande = next(item for item in reponse.json()["demandes"] if item["categorie"] == "acte")
     reference = demande["reference"]
     assert demande["etape"].startswith("Étape 2") and demande["destinataire"] == "Ambassade"
-    assert [visa["avis"] for visa in demande["visas"]] == ["Déposée", "En attente", "En attente", "En attente"]
+    # Acte RH sans période : pas de N+1, le visa RH, puis le même parcours papier que le congé.
+    assert [visa["avis"] for visa in demande["visas"]] == ["Déposée"] + ["En attente"] * 9
+    assert [visa["instance"] for visa in demande["visas"]][:3] == ["Requête déposée", "Visa RH ou sous-direction du personnel", "Acte rédigé et imprimé"]
+    assert demande["visas"][-1]["instance"] == "Acte remis à l'agent"
 
     # L'agent ne vise pas sa propre demande ; l'acte n'est pas encore délivré.
     assert api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **agent).status_code == 403
@@ -3630,15 +3638,34 @@ def test_demande_acte_parcours_complet(api):
     assert reference in [item["reference"] for item in api.get("/api/v1/demandes-actes/", **drh).json()["a_traiter"]]
 
     assert api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "refuser"}, format="json", **drh).status_code == 400
-    for _ in range(2):
-        assert api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **drh).status_code == 200
+    assert api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **drh).status_code == 200
     final = api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **drh)
     assert final.status_code == 403
 
-    # Validée de bout en bout, la demande attend le document signé : rien à télécharger avant que le secrétariat le verse.
+    # Visa RH obtenu : l'acte suit le parcours papier, comme un congé. Rien à télécharger avant le scan du service courrier.
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from personnel.models import Demande
+
+    assert Demande.objects.get(reference=reference).etape == "Validée : acte à rédiger"
     assert api.get(f"/api/v1/demandes-actes/{reference}/document/", **agent).status_code == 409
-    secretaire = _secretaire(api)
-    assert _verser_signe(api, secretaire, reference).status_code == 200
+    secretaire_rh = _compte_du_parcours(api, "SEC-RH", "Secrétaire", "sous-direction-du-personnel", "Secrétaire RH")
+    secretaire_drh = _compte_du_parcours(api, "SEC-DRH", "Secrétaire", "drh", "Secrétaire du DRH")
+    courrier = _compte_du_parcours(api, "COUR-1", "Courrier", "service-courrier", "Agent du service courrier")
+    etape = f"/api/v1/conges/actes/{reference}/etape/"
+    assert api.post(etape, {}, format="multipart", **courrier).status_code == 403  # le courrier ne rédige pas
+    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # rédigé et imprimé
+    assert api.post(etape, {"destinataire": "SEC-DRH"}, format="multipart", **secretaire_rh).status_code == 200  # déposé chez la secrétaire du signataire
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # reçu
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # signé
+    assert Demande.objects.get(reference=reference).etape == "Clôturée : acte délivré"
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # remis au courrier
+    assert api.post(etape, {}, format="multipart", **courrier).status_code == 200  # reçu au courrier
+    assert api.get(f"/api/v1/demandes-actes/{reference}/document/", **agent).status_code == 409
+    scan = SimpleUploadedFile("acte.pdf", b"%PDF-1.4 acte", content_type="application/pdf")
+    assert api.post(etape, {"fichier": scan}, format="multipart", **courrier).status_code == 200  # daté et scanné
+    remis = api.post(etape, {}, format="multipart", **courrier)  # remis à l'agent
+    assert remis.status_code == 200 and remis.json()["termine"] is True
     pdf = api.get(f"/api/v1/demandes-actes/{reference}/document/", **agent)
     assert pdf.status_code == 200 and b"".join(pdf.streaming_content).startswith(b"%PDF")
 
@@ -3836,6 +3863,8 @@ def test_permission_delivree_inscrite_aux_absences_et_quota(api):
     assert not Absence.objects.filter(justificatif=f"Acte {reference}").exists()
     for _ in range(2):
         assert api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **drh).status_code == 200
+    assert not Absence.objects.filter(justificatif=f"Acte {reference}").exists()  # inscrite à la signature de l'acte
+    _jusqu_a_la_signature(api, reference)
 
     absence = Absence.objects.get(justificatif=f"Acte {reference}")
     assert absence.agent.matricule == "394812H"
@@ -3927,10 +3956,17 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
     modifie = api.put(f"/api/v1/circuits/actes/{acte['id']}/", {"libelle": "Certificat de scolarité des enfants", "periode": False}, format="json", **drh)
     assert modifie.status_code == 200 and modifie.json()["code"] == "certificat-de-scolarite"
 
-    # Sans circuit attribué : circuit par défaut (chef de service, DRH, délivrance).
+    # Sans circuit attribué : circuit par défaut des actes RH, sans N+1 (visa RH, puis le parcours papier du congé).
     defaut = api.post(depot, {"type": acte["code"], "motif": "Inscription"}, format="json", **agent).json()
     visas = next(item for item in defaut["demandes"] if item["type_acte"] == acte["code"])["visas"]
-    assert [visa["instance"] for visa in visas] == ["Requête déposée", "Supérieur hiérarchique", "Visa DRH", "Acte délivré"]
+    instances = [visa["instance"] for visa in visas]
+    assert instances[:3] == ["Requête déposée", "Visa RH ou sous-direction du personnel", "Acte rédigé et imprimé"] and len(instances) == 10
+    assert instances[-1] == "Acte remis à l'agent"
+    # Un acte pour une période (permission) demande, comme les congés, l'accord du N+1 : chef de service, DRH, délivrance.
+    demain = (date.today() + timedelta(days=1)).isoformat()
+    permission = api.post(depot, {"type": "permission", "motif": "Mariage", "debut": demain, "fin": demain}, format="json", **agent).json()
+    visas = next(item for item in permission["demandes"] if item["type_acte"] == "permission")["visas"]
+    assert [visa["instance"] for visa in visas][:4] == ["Requête déposée", "Supérieur hiérarchique", "Visa RH ou sous-direction du personnel", "Acte rédigé et imprimé"]
 
     # Attribué à un circuit configuré : une seule étape, tenue par le Directeur.
     circuit = api.post(
@@ -3954,11 +3990,16 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
     # Un acte aux demandes en cours ne se retire pas ; une fois traitées, si.
     assert api.delete(f"/api/v1/circuits/actes/{acte['id']}/", **drh).status_code == 409
     ref = next(item for item in defaut["demandes"] if item["type_acte"] == acte["code"])["reference"]
-    for _ in range(2):
-        api.post(f"/api/v1/demandes-actes/{ref}/decision/", {"sens": "valider"}, format="json", **drh)
-    # Validée, la demande attend encore le document signé : elle reste en cours jusqu'à son versement.
+    api.post(f"/api/v1/demandes-actes/{ref}/decision/", {"sens": "valider"}, format="json", **drh)
+    # Visa RH obtenu, la demande suit le parcours papier : elle reste en cours jusqu'à la signature de l'acte.
     assert api.delete(f"/api/v1/circuits/actes/{acte['id']}/", **drh).status_code == 409
-    assert _verser_signe(api, _secretaire(api), ref).status_code == 200
+    secretaire_rh = _compte_du_parcours(api, "SEC-RH", "Secrétaire", "sous-direction-du-personnel", "Secrétaire RH")
+    secretaire_drh = _compte_du_parcours(api, "SEC-DRH", "Secrétaire", "drh", "Secrétaire du DRH")
+    etape = f"/api/v1/conges/actes/{ref}/etape/"
+    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # rédigé et imprimé
+    assert api.post(etape, {"destinataire": "SEC-DRH"}, format="multipart", **secretaire_rh).status_code == 200  # déposé
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # reçu
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # signé
     assert api.delete(f"/api/v1/circuits/actes/{acte['id']}/", **drh).status_code == 200
     assert acte["code"] not in [item["code"] for item in api.get("/api/v1/demandes-actes/", **agent).json()["types"]]
 
@@ -4001,7 +4042,7 @@ def test_sous_rubriques_d_actes_et_heritage_du_circuit(api):
     assert types["permission"]["circuit"] == ["Directeur"]
     assert types["permission-speciale"]["circuit"] == ["Directeur"]
     assert types["permission-de-mariage"]["circuit"] == ["Directeur"]
-    assert types["autorisation-speciale"]["circuit"] == ["Visa du chef de service", "Visa DRH"]
+    assert types["autorisation-speciale"]["circuit"] == ["Visa du chef de service", "Visa RH ou sous-direction du personnel"]
 
 
 def test_conges_et_absences_configurables_et_demandables_par_l_agent(api):
@@ -4055,8 +4096,14 @@ def test_conges_et_absences_configurables_et_demandables_par_l_agent(api):
 
     # Une absence en cours ne se retire pas à la légère : sans demande de congé liée, elle se retire.
     assert api.delete(f"/api/v1/circuits/elements/absence/{absence['id']}/", **drh).status_code == 200
-    assert api.delete(f"/api/v1/circuits/elements/conge/{sous.json()['id']}/", **drh).status_code == 200
-    assert api.delete(f"/api/v1/circuits/elements/conge/{cree.json()['id']}/", **drh).status_code == 200
+    # Un congé a un modèle de certificat : il ne se retire pas, il se désactive (et disparaît du choix de l'agent).
+    assert api.delete(f"/api/v1/circuits/elements/conge/{sous.json()['id']}/", **drh).status_code == 409
+    assert api.patch(f"/api/v1/circuits/elements/conge/{annuel['id']}/", {"actif": False}, format="json", **drh).status_code == 409
+    assert api.patch(f"/api/v1/circuits/elements/conge/{cree.json()['id']}/", {"actif": False}, format="json", **drh).status_code == 200
+    dossier = api.get("/api/v1/agents/394812H/", **agent).json()
+    assert "conge-detude" not in [item["code"] for item in dossier["types_conges"]]
+    assert api.post(depot, {"type": "conge-detude", **periode}, format="json", **agent).status_code == 400
+    assert api.patch(f"/api/v1/circuits/elements/conge/{cree.json()['id']}/", {"actif": True}, format="json", **drh).status_code == 200
     assert autre  # le jeton d'un autre agent n'a servi qu'à vérifier le refus ci-dessus
 
 
@@ -4237,6 +4284,17 @@ def test_conge_sans_remplacant_et_decompte_par_nature(api):
     ouvrable = api.post(url, {"type": autre, "debut": "2026-05-04", "fin": "2026-05-18"}, format="json", **auth)
     assert ouvrable.status_code == 201
     assert any(d["nature"].endswith("(10 j)") for d in ouvrable.json()["demandes"])
+
+
+def _jusqu_a_la_signature(api, reference: str) -> None:
+    """Fait suivre à l'acte son parcours papier, de la rédaction à la signature (le service courrier remet ensuite)."""
+    secretaire_rh = _compte_du_parcours(api, "SEC-RH", "Secrétaire", "sous-direction-du-personnel", "Secrétaire RH")
+    secretaire_drh = _compte_du_parcours(api, "SEC-DRH", "Secrétaire", "drh", "Secrétaire du DRH")
+    etape = f"/api/v1/conges/actes/{reference}/etape/"
+    assert api.post(etape, {}, format="multipart", **secretaire_rh).status_code == 200  # rédigé et imprimé
+    assert api.post(etape, {"destinataire": "SEC-DRH"}, format="multipart", **secretaire_rh).status_code == 200  # déposé
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # reçu
+    assert api.post(etape, {}, format="multipart", **secretaire_drh).status_code == 200  # signé
 
 
 def _compte_du_parcours(api, matricule: str, role: str, structure: str, fonction: str) -> dict:
@@ -4703,16 +4761,22 @@ def test_secretariat_suit_imprime_et_verse_le_document_signe(api):
     # Le secrétariat est fermé à l'agent, même pour sa propre demande.
     assert api.get("/api/v1/secretariat/", **agent).status_code == 403
 
-    reponse = api.post(depot, {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent)
+    from datetime import date, timedelta
+
+    demain = (date.today() + timedelta(days=1)).isoformat()
+    # Un acte à circuit configuré (une étape) : le secrétariat imprime et verse le document signé.
+    assert api.post(
+        "/api/v1/circuits/configuration/",
+        {"nom": "Circuit court", "etapes": [{"instance": "Directeur", "fonction": "DRH"}], "attributions": [{"famille": "acte", "code": "permission"}]},
+        format="json", **drh,
+    ).status_code == 201
+    reponse = api.post(depot, {"type": "permission", "motif": "Dossier de visa", "debut": demain, "fin": demain}, format="json", **agent)
     reference = next(item for item in reponse.json()["demandes"] if item["categorie"] == "acte")["reference"]
     ligne = next(item for item in api.get("/api/v1/secretariat/", **secretaire).json()["demandes"] if item["reference"] == reference)
-    assert ligne["statut"] == "circuit" and ligne["fait"] == 0 and ligne["total"] == 2 and ligne["imprimable"] is False
+    assert ligne["statut"] == "circuit" and ligne["fait"] == 0 and ligne["total"] == 1 and ligne["imprimable"] is False
 
     # Rien à imprimer ni à verser tant que la chaîne n'est pas complète.
     assert _verser_signe(api, secretaire, reference).status_code == 409
-    api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **drh)
-    ligne = next(item for item in api.get("/api/v1/secretariat/", **secretaire).json()["demandes"] if item["reference"] == reference)
-    assert ligne["statut"] == "circuit" and ligne["fait"] == 1
     api.post(f"/api/v1/demandes-actes/{reference}/decision/", {"sens": "valider"}, format="json", **drh)
     ligne = next(item for item in api.get("/api/v1/secretariat/", **secretaire).json()["demandes"] if item["reference"] == reference)
     assert ligne["statut"] == "a_signer" and ligne["etape"].startswith("Validée")
@@ -5143,8 +5207,13 @@ def test_le_circuit_configure_gouverne_chaque_visa_et_solde_le_registre(api):
     assert api.post(decision, {"sens": "valider"}, format="json", **chef).status_code == 403
     assert Absence.objects.get(pk=registre.pk).decision == "en_attente"
     assert api.post(decision, {"sens": "valider"}, format="json", **drh).status_code == 200
+    # Le visa RH est toujours ajouté à la fin du circuit d'une demande d'absence ou de congé.
+    assert api.post(decision, {"sens": "valider"}, format="json", **drh).status_code == 200
 
-    # Le dernier visa clôt la demande et décide aussi l'absence au registre : pas de seconde validation.
+    # Le dernier visa ouvre le parcours papier de l'acte ; à sa signature, la demande est close et l'absence est décidée au registre : pas de seconde validation.
+    assert Demande.objects.get(reference=reference).etape == "Validée : acte à rédiger"
+    assert Absence.objects.get(pk=registre.pk).decision == "en_attente"
+    _jusqu_a_la_signature(api, reference)
     assert Demande.objects.get(reference=reference).etape.startswith("Clôturée")
     assert Absence.objects.get(pk=registre.pk).decision == "validee"
 
@@ -5266,14 +5335,22 @@ def test_la_demande_part_au_superieur_rattache(api):
 
     Profil.objects.filter(user__username="394812H").update(superieur=None)
     agent = _jeton(api, "394812H")
-    sans = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent)
+    demain = (date.today() + timedelta(days=1)).isoformat()
+    periode = {"debut": demain, "fin": demain}
+    # Un acte RH sans période ne passe pas par le N+1 : il part même sans supérieur rattaché, directement au visa RH.
+    rh = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Sans N+1"}, format="json", **agent)
+    assert rh.status_code == 201
+    attestation = next(item for item in rh.json()["demandes"] if item["categorie"] == "acte" and item["motif"] == "Sans N+1")
+    assert attestation["etape"] == "Étape 2 : Visa RH ou sous-direction du personnel"
+    # Un acte pour une période passe d'abord par le N+1 : sans rattachement, il ne part pas.
+    sans = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "permission", "motif": "Dossier de visa", **periode}, format="json", **agent)
     assert sans.status_code == 400
     assert "supérieur hiérarchique" in sans.json()["detail"]
     assert Notification.objects.filter(titre="Agent sans supérieur hiérarchique", message__contains="394812H", lue=False).exists()
 
     n1 = User.objects.get(username="349812K")
     Profil.objects.filter(user__username="394812H").update(role="Chef de service", superieur=n1)
-    acte = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent)
+    acte = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "permission", "motif": "Dossier de visa", **periode}, format="json", **agent)
     assert acte.status_code == 201
     demande = next(item for item in acte.json()["demandes"] if item["categorie"] == "acte" and item["motif"] == "Dossier de visa")
     assert demande["etape"] == "Étape 2 : Supérieur hiérarchique"
@@ -5489,3 +5566,64 @@ def test_apres_validation_l_agent_modifie_son_calendrier_ou_demande_hors_planifi
     assert depot.status_code in (200, 201), depot.content
     visas = api.get("/api/v1/demandes-actes/", **chef).json()["a_traiter"]
     assert any("hors planification" in ligne["nature"] for ligne in visas)
+
+def test_le_qr_du_dossier_se_verifie_sans_connexion(api):
+    from django.core.cache import cache
+
+    from personnel.models import Agent, EtatEdite
+    from personnel.verification import enregistrer_etat
+
+    cache.clear()
+    jeton = _token(api)
+    pdf = api.get("/api/v1/agents/349812K/dossier/", HTTP_AUTHORIZATION=f"Token {jeton}")
+    assert pdf.status_code == 200
+    # Chaque état remis est inscrit au registre, avec l'empreinte de son contenu.
+    assert EtatEdite.objects.filter(matricule="349812K").count() == 1
+
+    agent = Agent.objects.get(matricule="349812K")
+    etat = enregistrer_etat(agent, None)
+    reponse = api.get(f"/api/v1/verification/dossier/{etat.jeton}/")
+    corps = reponse.json()
+    assert corps["authentique"] is True
+    assert corps["reference"] == "DOS-349812K"
+    assert corps["contenu_inchange"] is True
+    assert len(corps["empreinte"]) == 12
+    assert "KOFFI" not in str(corps)  # seules les initiales sont publiques
+
+    # Le dossier évolue : l'état reste authentique, mais la page le signale.
+    agent.grade = "A9"
+    agent.save()
+    assert api.get(f"/api/v1/verification/dossier/{etat.jeton}/").json()["contenu_inchange"] is False
+
+    # Un jeton falsifié n'est pas reconnu.
+    assert api.get(f"/api/v1/verification/dossier/{etat.jeton[:-3]}abc/").json()["authentique"] is False
+
+    # Révocation par le gestionnaire du dossier : la page dit « révoqué ».
+    revocation = api.post(
+        f"/api/v1/agents/349812K/etats/{etat.pk}/revoquer/", {"motif": "Erreur"}, format="json",
+        HTTP_AUTHORIZATION=f"Token {jeton}",
+    )
+    assert revocation.status_code == 200
+    apres = api.get(f"/api/v1/verification/dossier/{etat.jeton}/").json()
+    assert apres["authentique"] is False and apres["revoque"] is True
+
+
+def test_la_verification_publique_est_limitee(api):
+    from django.core.cache import cache
+
+    cache.clear()
+    codes = [api.get("/api/v1/verification/dossier/faux/").status_code for _ in range(12)]
+    assert codes[:10] == [200] * 10
+    assert 429 in codes[10:]
+
+
+def test_la_liste_des_etats_remis_est_reservee_au_gestionnaire(api):
+    from django.core.cache import cache
+
+    cache.clear()
+    jeton = _token(api)
+    api.get("/api/v1/agents/349812K/dossier/", HTTP_AUTHORIZATION=f"Token {jeton}")
+    liste = api.get("/api/v1/agents/349812K/etats/", HTTP_AUTHORIZATION=f"Token {jeton}")
+    assert liste.status_code == 200
+    assert len(liste.json()) == 1 and liste.json()[0]["revoque_le"] is None
+    assert api.get("/api/v1/agents/349812K/etats/").status_code == 401

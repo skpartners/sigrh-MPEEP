@@ -28,6 +28,9 @@ export function TableauElements<T extends ElementCircuit>({
   vide,
   onModifier,
   onRetirer,
+  onBasculer,
+  onDefaut,
+  actionsPlus,
 }: {
   lignes: T[];
   circuits: CircuitConfigure[];
@@ -37,6 +40,12 @@ export function TableauElements<T extends ElementCircuit>({
   vide: { titre: string; texte: string };
   onModifier: (ligne: T) => void;
   onRetirer: (ligne: T) => void;
+  /** Désactive ou réactive la ligne : proposé à la place de « Retirer » quand la ligne a un modèle de document. */
+  onBasculer?: (ligne: T) => void;
+  /** Choisit le circuit par défaut de la ligne (avec ou sans N+1) tant qu'aucun circuit ne lui est attribué. */
+  onDefaut?: (ligne: T, valeur: "avec" | "sans") => void;
+  /** Boutons d'action propres à une ligne, avant « Modifier » (le clic ne déclenche pas la modification de la ligne). */
+  actionsPlus?: (ligne: T) => ReactNode;
 }) {
   const ordonnes = ordonner(lignes);
   const colonnes = colonneDetail ? 4 : 3;
@@ -70,28 +79,51 @@ export function TableauElements<T extends ElementCircuit>({
                     key={ligne.id}
                     title={`Modifier ${ligne.libelle}`}
                     onClick={ouvreAuClic(() => onModifier(ligne))}
-                    className="cursor-pointer border-t border-hairline hover:bg-surface-container-low/70"
+                    className={`cursor-pointer border-t border-hairline hover:bg-surface-container-low/70 ${ligne.actif === false ? "opacity-60" : ""}`}
                   >
                     <td className={`py-3 pr-4 ${parent ? "pl-10" : "pl-4"}`}>
                       <p className={`font-body-md text-body-md text-on-surface ${parent ? "" : "font-semibold"}`}>
                         {parent ? <span className="mr-1.5 text-on-surface-variant" aria-hidden="true">↳</span> : null}
                         {ligne.libelle}
+                        {ligne.actif === false ? <span className="ml-2 rounded bg-surface-container px-2 py-0.5 font-label-sm text-label-sm font-semibold text-on-surface-variant">Désactivé</span> : null}
                       </p>
                       {parent ? <p className="font-label-sm text-label-sm text-on-surface-variant">Sous-rubrique de « {parent.libelle} »</p> : null}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex rounded px-2 py-0.5 font-label-sm text-label-sm font-semibold ${circuit ? "bg-primary-fixed text-on-primary-fixed" : "bg-surface-container text-on-surface-variant"}`}>
-                        {circuit ? `${circuit.nom}${herite ? " (hérité)" : ""}` : "Circuit par défaut"}
-                      </span>
+                      {!circuit && onDefaut ? (
+                        <select
+                          aria-label={`Circuit par défaut de ${ligne.libelle}`}
+                          value={ligne.sans_n1 ? "sans" : "avec"}
+                          onClick={(evenement) => evenement.stopPropagation()}
+                          onChange={(evenement) => onDefaut(ligne, evenement.target.value === "sans" ? "sans" : "avec")}
+                          className="rounded border border-hairline bg-surface-container px-2 py-1 font-label-sm text-label-sm font-semibold text-on-surface-variant"
+                        >
+                          <option value="avec">Circuit par défaut · avec N+1</option>
+                          <option value="sans">Circuit par défaut · sans N+1</option>
+                        </select>
+                      ) : (
+                        <span className={`inline-flex rounded px-2 py-0.5 font-label-sm text-label-sm font-semibold ${circuit ? "bg-primary-fixed text-on-primary-fixed" : "bg-surface-container text-on-surface-variant"}`}>
+                          {circuit ? `${circuit.nom}${herite ? " (hérité)" : ""}` : "Circuit par défaut"}
+                        </span>
+                      )}
                     </td>
                     {colonneDetail ? <td className="px-4 py-3"><div className="flex flex-wrap gap-1.5">{detail?.(ligne)}</div></td> : null}
                     <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {actionsPlus?.(ligne)}
                       <button type="button" className="font-label-md text-label-md text-primary hover:underline" onClick={() => onModifier(ligne)}>
                         Modifier
                       </button>
-                      <button type="button" className="ml-3 font-label-md text-label-md text-error hover:underline" onClick={() => onRetirer(ligne)}>
-                        Retirer
-                      </button>
+                      {ligne.indispensable ? (
+                        <span className="ml-3 font-label-md text-label-md text-on-surface-variant" title="Le congé annuel sert au décompte du reliquat : il ne se retire ni ne se désactive.">Indispensable</span>
+                      ) : ligne.a_modele && onBasculer ? (
+                        <button type="button" className={`ml-3 font-label-md text-label-md hover:underline ${ligne.actif === false ? "text-primary" : "text-error"}`} onClick={() => onBasculer(ligne)}>
+                          {ligne.actif === false ? "Réactiver" : "Désactiver"}
+                        </button>
+                      ) : (
+                        <button type="button" className="ml-3 font-label-md text-label-md text-error hover:underline" onClick={() => onRetirer(ligne)}>
+                          Retirer
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

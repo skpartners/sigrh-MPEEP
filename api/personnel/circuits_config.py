@@ -6,6 +6,7 @@ from django.utils.text import slugify
 
 from .models import (
     ActeDemandable,
+    ModeleDocument,
     AttributionCircuit,
     CircuitValidation,
     Demande,
@@ -31,7 +32,64 @@ def lister() -> dict:
             {"role": item.role, "description": item.description}
             for item in RoleMatrice.objects.exclude(role__in=ROLES_NON_VISANTS)
         ],
+        "circuit_conge_annuel": _circuit_conge_annuel_en_vigueur(),
+        "circuits_actes_defaut": _circuits_actes_defaut(),
+        "actes_avec_n1": _actes_par_defaut(avec_n1=True),
     }
+
+
+def _actes_par_defaut(avec_n1: bool) -> list[str]:
+    """Libellés des éléments sans circuit attribué qui suivent le circuit par défaut avec N+1 ou sans N+1 : actes, et congés ou absences
+    dont l'administrateur a choisi le circuit (les autres congés et absences suivent le circuit avec N+1, sans être listés)."""
+    attribues = set(
+        AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ACTE, circuit__actif=True).values_list("code", flat=True)
+    )
+    libelles = [
+        acte.libelle
+        for acte in ActeDemandable.objects.filter(actif=True).select_related("parent")
+        if acte.code not in attribues and not (acte.parent_id and acte.parent.code in attribues) and _sans_n1(acte) != avec_n1
+    ]
+    for famille, modele in ((AttributionCircuit.Famille.CONGE, TypeConge), (AttributionCircuit.Famille.ABSENCE, TypeAbsence)):
+        lies = set(AttributionCircuit.objects.filter(famille=famille, circuit__actif=True).values_list("code", flat=True))
+        libelles += [
+            item.libelle for item in modele.objects.exclude(code__in=lies)
+            if item.defaut_n1 and (item.defaut_n1 == "avec") == avec_n1
+        ]
+    return libelles
+
+
+def _circuits_actes_defaut() -> list[dict]:
+    """La carte du circuit par défaut sans N+1, avec les éléments qui le suivent (ceux auxquels aucun circuit configuré n'est attribué)."""
+    from .acte_conge import ETAPES as ETAPES_PAPIER, LIBELLE_ACTEUR
+    from .demande_acte import ETAPES_SANS_N1
+
+    papier = [(libelle, LIBELLE_ACTEUR[acteur]) for _code, libelle, acteur in ETAPES_PAPIER]
+
+    def carte(nom: str, etapes: list[tuple[str, str]], fin: list[tuple[str, str]], sans_n1: bool) -> dict:
+        suite = [("Requête déposée", "Agent demandeur"), *etapes, *fin]
+        return {
+            "nom": nom,
+            "sans_n1": sans_n1,
+            "etapes": [{"ordre": ordre, "instance": instance, "fonction": fonction} for ordre, (instance, fonction) in enumerate(suite, start=1)],
+            "actes": _actes_par_defaut(avec_n1=not sans_n1),
+        }
+
+    return [
+        carte("Circuit par défaut sans N+1", ETAPES_SANS_N1, papier, True),
+    ]
+
+
+def _circuit_conge_annuel_en_vigueur() -> list[dict] | None:
+    """Le parcours du congé annuel quand aucun circuit configuré ne lui est attribué, tel que `depot_conge` le bâtit.
+    None si un circuit configuré lui est attribué : il figure alors dans la liste."""
+    from .acte_conge import ETAPES, LIBELLE_ACTEUR
+    from .depot_conge import _circuit_conge
+
+    if AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.CONGE, code=CONGE_INDISPENSABLE, circuit__actif=True).exists():
+        return None
+    etapes = [("Requête déposée", "Agent demandeur"), *_circuit_conge(None)]
+    etapes += [(libelle, LIBELLE_ACTEUR[acteur]) for _code, libelle, acteur in ETAPES]
+    return [{"ordre": ordre, "instance": instance, "fonction": fonction} for ordre, (instance, fonction) in enumerate(etapes, start=1)]
 
 
 def enregistrer(payload: dict, circuit: CircuitValidation | None = None) -> tuple[dict | None, str | None]:
@@ -79,10 +137,17 @@ def enregistrer(payload: dict, circuit: CircuitValidation | None = None) -> tupl
     return _circuit(circuit), None
 
 
+def basculer(circuit: CircuitValidation, actif: bool) -> CircuitValidation:
+    """Un circuit ne se supprime pas : désactivé, il est conservé mais n'est plus appliqué ; réactivé, il reprend ses attributions."""
+    circuit.actif = actif
+    circuit.save(update_fields=["actif"])
+    return CircuitValidation.objects.prefetch_related("etapes", "attributions").get(pk=circuit.pk)
+
+
 def etapes_pour_absence(type_absence: TypeAbsence) -> list[tuple[str, str]] | None:
     """Étapes configurées pour cette absence, ou None si aucun circuit ne lui est attribué."""
     attribution = (
-        AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ABSENCE, code=type_absence.code)
+        AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ABSENCE, code=type_absence.code, circuit__actif=True)
         .select_related("circuit")
         .first()
     )
@@ -96,7 +161,7 @@ def etapes_pour_conge(type_conge: TypeConge) -> list[tuple[str, str]] | None:
     codes = [type_conge.code] + ([type_conge.parent.code] if type_conge.parent_id else [])
     for code in codes:
         attribution = (
-            AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.CONGE, code=code)
+            AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.CONGE, code=code, circuit__actif=True)
             .select_related("circuit")
             .first()
         )
@@ -112,7 +177,7 @@ def etapes_pour_acte(code: str) -> list[tuple[str, str]] | None:
     codes = [code] + ([acte.parent.code] if acte is not None and acte.parent_id else [])
     for candidat in codes:
         attribution = (
-            AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ACTE, code=candidat)
+            AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ACTE, code=candidat, circuit__actif=True)
             .select_related("circuit")
             .first()
         )
@@ -150,8 +215,39 @@ def enregistrer_acte(payload: dict, acte: ActeDemandable | None = None) -> tuple
     return _acte(acte), None
 
 
+# Actes dont le système fournit un modèle de document d'origine.
+ACTES_A_MODELE_SYSTEME = {"attestation-travail", "attestation-presence", "autorisation-horaire-allaitement"}
+
+
+def a_un_modele(code: str) -> bool:
+    """Un acte qui a un modèle de document (du système, ou rédigé dans l'application) ne se retire pas : il se désactive."""
+    return code in ACTES_A_MODELE_SYSTEME or ModeleDocument.objects.filter(famille="acte", code=code).exists()
+
+
+def _sans_n1(objet) -> bool:
+    from .demande_acte import sans_n1_par_defaut
+
+    return sans_n1_par_defaut(objet)
+
+
+def choisir_defaut(objet, valeur: str) -> str | None:
+    """Choisit le circuit par défaut de l'élément : « avec » N+1, « sans » N+1, ou « » (automatique)."""
+    if valeur not in {"", "avec", "sans"}:
+        return "Choisissez « avec N+1 » ou « sans N+1 »."
+    objet.defaut_n1 = valeur
+    objet.save(update_fields=["defaut_n1"])
+    return None
+
+
+def basculer_acte(acte: ActeDemandable, actif: bool) -> None:
+    acte.actif = actif
+    acte.save(update_fields=["actif"])
+
+
 def supprimer_acte(acte: ActeDemandable) -> str | None:
-    """Retire l'acte du choix de l'agent. Refusé tant que des demandes sont en cours."""
+    """Retire l'acte du choix de l'agent. Refusé tant que des demandes sont en cours, ou s'il a un modèle de document."""
+    if a_un_modele(acte.code):
+        return "Cet acte a un modèle de document : désactivez-le plutôt que de le retirer."
     if acte.enfants.exists():
         return "Cet acte a des sous-rubriques : retirez-les d'abord."
     en_cours = (
@@ -227,11 +323,23 @@ def enregistrer_element(famille: str, payload: dict, objet=None) -> tuple[dict |
     }, None
 
 
+def basculer_element(famille: str, objet, actif: bool) -> str | None:
+    """Désactive ou réactive un congé : il n'est plus proposé aux agents, mais il est conservé avec son modèle."""
+    if famille != "conge":
+        return "Seul un congé se désactive."
+    if objet.code == CONGE_INDISPENSABLE and not actif:
+        return "Le congé annuel est indispensable au décompte du reliquat : il ne peut pas être désactivé."
+    objet.actif = actif
+    objet.save(update_fields=["actif"])
+    return None
+
+
 def supprimer_element(famille: str, objet) -> str | None:
     """Retire un congé ou une absence du choix de l'agent."""
     if famille == "conge":
         if objet.code == CONGE_INDISPENSABLE:
             return "Le congé annuel est indispensable au décompte du reliquat : il ne peut pas être retiré."
+        return "Ce congé a un modèle de certificat : désactivez-le plutôt que de le retirer."
         if objet.enfants.exists():
             return "Ce congé a des sous-rubriques : retirez-les d'abord."
         from .depot_conge import _close
@@ -298,13 +406,18 @@ def _acte(acte: ActeDemandable, circuit_id: int | None = None) -> dict:
         "destinataire": acte.destinataire,
         "justificatif": acte.justificatif,
         "justificatif_obligatoire": acte.justificatif_obligatoire,
+        "actif": acte.actif,
+        # Circuit par défaut suivi sans circuit attribué : sans N+1 (visa RH directement) ou avec N+1.
+        "sans_n1": _sans_n1(acte),
+        "defaut_n1": acte.defaut_n1,
+        "a_modele": a_un_modele(acte.code),
     }
 
 
 def _elements_actes() -> list[dict]:
     liens = {
         item.code: item.circuit_id
-        for item in AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ACTE)
+        for item in AttributionCircuit.objects.filter(famille=AttributionCircuit.Famille.ACTE, circuit__actif=True)
     }
     return [_acte(acte, liens.get(acte.code)) for acte in ActeDemandable.objects.select_related("parent")]
 
@@ -372,7 +485,7 @@ def _existe(famille: str, code: str) -> bool:
 def _elements(famille: str, queryset) -> list[dict]:
     liens = {
         item.code: item.circuit_id
-        for item in AttributionCircuit.objects.filter(famille=famille)
+        for item in AttributionCircuit.objects.filter(famille=famille, circuit__actif=True)
     }
     return [
         {
@@ -382,6 +495,12 @@ def _elements(famille: str, queryset) -> list[dict]:
             "parent": getattr(getattr(item, "parent", None), "code", "") or "",
             "ordre": item.ordre,
             "circuit_id": liens.get(item.code),
+            "actif": getattr(item, "actif", True),
+            "sans_n1": _sans_n1(item),
+            "defaut_n1": item.defaut_n1,
+            # Un congé a un modèle de certificat de cessation : il se désactive au lieu de se retirer (sauf le congé annuel, indispensable).
+            "a_modele": famille == "conge" and item.code != CONGE_INDISPENSABLE,
+            "indispensable": famille == "conge" and item.code == CONGE_INDISPENSABLE,
         }
         for item in queryset
     ]
@@ -392,6 +511,7 @@ def _circuit(circuit: CircuitValidation) -> dict:
     return {
         "id": circuit.pk,
         "nom": circuit.nom,
+        "actif": circuit.actif,
         "etapes": [
             {"ordre": etape.ordre, "instance": etape.instance, "fonction": etape.fonction}
             for etape in circuit.etapes.all()

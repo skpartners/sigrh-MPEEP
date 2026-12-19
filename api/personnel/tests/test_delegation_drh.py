@@ -126,3 +126,43 @@ def test_la_demande_de_conge_en_cours_suit_le_nouveau_n_plus_un():
     Profil.objects.filter(user=agent).update(superieur=nouveau)
     realigner_n1()
     assert matricule_n1(etape_courante(demande)) == nouveau.username
+
+@pytest.mark.django_db
+def test_le_delegue_rh_qui_demande_un_conge_a_son_visa_rh_donne_par_le_daaf():
+    """Le sous-directeur du personnel ne vise pas sa propre demande : le DAAF, son N+1, donne le visa RH avec le sien."""
+    from rest_framework.test import APIClient
+
+    from personnel.demande_acte import comptes_visa_rh_pour
+    from personnel.models import Agent, Demande
+
+    call_command("seed_demo")
+    interimaire = User.objects.create_user("INTERIM-DRH", password="Sigrh-Dev-2026")
+    Profil.objects.create(user=interimaire, fonction="Directeur", role="Directeur", interim_drh=True)
+    Profil.objects.filter(user__username="411904C").update(delegue_drh=True, superieur=interimaire)
+    Profil.objects.filter(user__in=_titulaires_drh()).exclude(user=interimaire).update(role="Agent", structure=None)
+    Agent.objects.filter(matricule="411904C").update(conges_acquis=30, conges_consommes=0)
+    assert [c.username for c in comptes_visa_rh_pour("411904C")] == ["INTERIM-DRH"]
+
+    api = APIClient()
+
+    def jeton(matricule):
+        token = api.post("/api/v1/auth/login/", {"matricule": matricule, "password": "Sigrh-Dev-2026"}, format="json").json()["token"]
+        return {"HTTP_AUTHORIZATION": f"Token {token}"}
+
+    depot = api.post(
+        "/api/v1/agents/411904C/conges/demande/",
+        {"type": "conge-annuel", "hors_planification": True, "motif_hors_planification": "Force majeure (jeu de test)", "debut": "2026-12-14", "fin": "2026-12-18"},
+        format="json", **jeton("411904C"),
+    )
+    assert depot.status_code == 201, depot.content
+    demande = Demande.objects.filter(agent__matricule="411904C", categorie="conge").latest("id")
+    daaf = jeton("INTERIM-DRH")
+    assert any(ligne["reference"] == demande.reference for ligne in api.get("/api/v1/demandes-actes/", **daaf).json()["a_traiter"])
+    visa = api.post(f"/api/v1/demandes-actes/{demande.reference}/decision/", {"sens": "valider"}, format="json", **daaf)
+    assert visa.status_code == 200, visa.content
+    avis = list(demande.visas.order_by("ordre").values_list("instance", "avis"))
+    assert ("Supérieur hiérarchique", "Favorable") in avis
+    assert [a for i, a in avis if i.startswith("Visa RH")] == ["Favorable"]
+    # La demande n'attend plus aucun visa : elle passe au parcours de l'acte.
+    demande.refresh_from_db()
+    assert not demande.etape.startswith("Étape") or "Visa RH" not in demande.etape

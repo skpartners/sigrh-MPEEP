@@ -1,5 +1,6 @@
 """Mise en page commune des actes et rapports officiels."""
 
+from contextvars import ContextVar
 from io import BytesIO
 
 from django.utils import timezone
@@ -10,6 +11,7 @@ from reportlab.platypus import Flowable, HRFlowable, Image, Paragraph, Spacer, T
 
 from .papier import (
     ENCRE,
+    ENCRE_DOUCE,
     FILET,
     FOND_ORANGE,
     FOND_VERT,
@@ -25,6 +27,19 @@ from .papier import (
     styles,
     xml,
 )
+
+
+# Teinte des tableaux (en-tête, bandes, report) : le vert des rapports, ou celle qu'impose un document (l'état du dossier est orange).
+_TEINTE: ContextVar[tuple] = ContextVar("teinte_tableaux", default=(VERT, FOND_VERT, Color(226 / 255, 236 / 255, 228 / 255), False))
+
+
+def fixer_teinte(forte, fond, report, clair=False):
+    """`clair` : tableaux sans aplat de couleur (en-tête souligné, filets fins) et rubriques soulignées."""
+    return _TEINTE.set((forte, fond, report, clair))
+
+
+def relacher_teinte(jeton) -> None:
+    _TEINTE.reset(jeton)
 
 
 def _nu() -> list:
@@ -217,6 +232,14 @@ def _entete_consultation(feuille, edition: str, meta: dict) -> list:
 
 
 def section(feuille, titre: str) -> list:
+    forte, _fond, _report, clair = _TEINTE.get()
+    if clair:
+        return [
+            paragraphe(titre.upper(), feuille["section"]),
+            Spacer(1, 0.8 * mm),
+            HRFlowable(width="100%", thickness=0.8, color=forte, spaceBefore=0, spaceAfter=0),
+            Spacer(1, 2 * mm),
+        ]
     return [paragraphe(titre.upper(), feuille["section"]), Spacer(1, 1.4 * mm)]
 
 
@@ -277,7 +300,8 @@ def tableau(feuille, entetes: list[str], lignes: list[list[str]], largeurs: list
     from reportlab.lib.styles import ParagraphStyle
 
     taille = 7 if compact else 8
-    tete_style = ParagraphStyle("tete_tableau", fontName="Times-Bold", fontSize=taille, leading=taille + 2, textColor=white)
+    clair = _TEINTE.get()[3]
+    tete_style = ParagraphStyle("tete_tableau", fontName="Times-Bold", fontSize=taille, leading=taille + 2, textColor=ENCRE_DOUCE if clair else white)
     corps_style = ParagraphStyle(
         "corps_tableau", fontName="Times-Roman", fontSize=taille, leading=taille + 2.4, textColor=ENCRE,
     ) if compact else feuille["valeur"]
@@ -290,15 +314,27 @@ def tableau(feuille, entetes: list[str], lignes: list[list[str]], largeurs: list
     total = sum(parts) or 1
     colonnes = [largeur() * (part / total) for part in parts]
     resultat = Table(donnees, colWidths=colonnes, repeatRows=1)
+    forte, fond, _report, clair = _TEINTE.get()
+    if clair:
+        resultat.setStyle(TableStyle([
+            ("LINEBELOW", (0, 0), (-1, 0), 0.9, forte),
+            ("LINEBELOW", (0, 1), (-1, -1), 0.3, FILET),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 1.2 * mm),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 1.4 * mm),
+            ("TOPPADDING", (0, 0), (-1, -1), 1.3 * mm),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1.3 * mm),
+        ]))
+        return resultat
     resultat.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), VERT),
+        ("BACKGROUND", (0, 0), (-1, 0), forte),
         ("TEXTCOLOR", (0, 0), (-1, 0), white),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 1.6 * mm),
         ("RIGHTPADDING", (0, 0), (-1, -1), 1.4 * mm),
         ("TOPPADDING", (0, 0), (-1, -1), 1.3 * mm),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 1.3 * mm),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [FOND_VERT, white]),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [fond, white]),
     ] + ([("LINEBELOW", (0, 1), (-1, -2), 0.2, FILET)] if len(donnees) > 2 else [])))
     return resultat
 
@@ -408,8 +444,9 @@ class _TableauAvecReport(Flowable):
             donnees.append(self._cellules(self._ligne_somme("Total général", cumul), "final"))
         resultat = Table(donnees, colWidths=self.colonnes, repeatRows=0)
         debut = 1 + (1 if self.suite else 0)
+        forte, fond, report, _clair = _TEINTE.get()
         commandes = [
-            ("BACKGROUND", (0, 0), (-1, 0), VERT),
+            ("BACKGROUND", (0, 0), (-1, 0), forte),
             ("TEXTCOLOR", (0, 0), (-1, 0), white),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("LEFTPADDING", (0, 0), (-1, -1), 1.6 * mm),
@@ -419,18 +456,18 @@ class _TableauAvecReport(Flowable):
         ]
         for decalage, ligne in enumerate(range(debut, debut + fin)):
             if decalage % 2 == 0:
-                commandes.append(("BACKGROUND", (0, ligne), (-1, ligne), FOND_VERT))
+                commandes.append(("BACKGROUND", (0, ligne), (-1, ligne), fond))
             if decalage < fin - 1:
                 commandes.append(("LINEBELOW", (0, ligne), (-1, ligne), 0.2, FILET))
         if self.suite:
-            commandes.append(("BACKGROUND", (0, 1), (-1, 1), FOND_REPORT))
-            commandes.append(("LINEBELOW", (0, 1), (-1, 1), 0.4, VERT))
+            commandes.append(("BACKGROUND", (0, 1), (-1, 1), report))
+            commandes.append(("LINEBELOW", (0, 1), (-1, 1), 0.4, forte))
         if cloture == "reporter":
             commandes.append(("BACKGROUND", (0, -1), (-1, -1), FOND_ORANGE))
             commandes.append(("LINEABOVE", (0, -1), (-1, -1), 0.6, ORANGE))
         elif cloture == "general":
-            commandes.append(("BACKGROUND", (0, -1), (-1, -1), VERT))
-            commandes.append(("LINEABOVE", (0, -1), (-1, -1), 0.6, VERT))
+            commandes.append(("BACKGROUND", (0, -1), (-1, -1), forte))
+            commandes.append(("LINEABOVE", (0, -1), (-1, -1), 0.6, forte))
         resultat.setStyle(TableStyle(commandes))
         resultat.hAlign = "LEFT"
         return resultat

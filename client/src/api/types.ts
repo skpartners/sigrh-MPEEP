@@ -222,6 +222,8 @@ export type SuiviDisciplinaire = {
 export type Dossier = AgentBrief & {
   /** Droit de modifier le dossier ; absent quand le serveur ne le précise pas (le serveur reste juge). */
   modifiable?: boolean;
+  /** Gestionnaire de la carrière de cet agent : seul à voir et révoquer les états remis. */
+  gere_carriere?: boolean;
   /** Vrai quand l'agent saisit son propre espace : l'enregistrement part vers un agent RH. */
   validation_profil?: boolean;
   /** Nom du N+1 rattaché. Vide : aucune demande ne peut partir. */
@@ -428,6 +430,7 @@ export type Dossier = AgentBrief & {
       avis: string;
       commentaire: string;
       date: string | null;
+      moment?: string | null;
       reference: string;
       signature_url: string;
     }[];
@@ -439,6 +442,7 @@ export type Dossier = AgentBrief & {
     avis: string;
     commentaire: string;
     date: string | null;
+    moment?: string | null;
     reference: string;
   }[];
 };
@@ -513,11 +517,21 @@ export type ElementCircuit = {
   parent: string;
   ordre: number;
   circuit_id: number | null;
+  /** Actes seulement : désactivé = plus proposé aux agents ; avec un modèle de document, il se désactive au lieu de se retirer. */
+  actif?: boolean;
+  a_modele?: boolean;
+  /** Actes seulement : sans circuit attribué, l'acte suit le circuit par défaut sans N+1 (actes RH sans période) ou avec N+1. */
+  sans_n1?: boolean;
+  /** Choix de l'administrateur : « avec » ou « sans » N+1 ; vide = automatique. */
+  defaut_n1?: string;
+  /** Congé annuel : ni retiré ni désactivé, il sert au décompte du reliquat. */
+  indispensable?: boolean;
 };
 
 export type CircuitConfigure = {
   id: number;
   nom: string;
+  actif: boolean;
   etapes: { ordre: number; instance: string; fonction: string }[];
   attributions: { famille: "conge" | "absence" | "acte"; code: string; libelle: string }[];
 };
@@ -526,6 +540,12 @@ export type ConfigurationCircuits = {
   circuits: CircuitConfigure[];
   elements: { conges: ElementCircuit[]; absences: ElementCircuit[]; actes: ElementCircuit[] };
   roles: { role: string; description: string }[];
+  /** Parcours du congé annuel quand aucun circuit configuré ne lui est attribué (lecture seule). */
+  circuit_conge_annuel: { ordre: number; instance: string; fonction: string }[] | null;
+  /** Les deux circuits par défaut des actes demandés : avec N+1 (période) et sans N+1 (actes RH). */
+  /** Libellés des actes pour une période : ils suivent le circuit par défaut avec N+1, comme les congés. */
+  actes_avec_n1: string[];
+  circuits_actes_defaut: { nom: string; sans_n1: boolean; etapes: { ordre: number; instance: string; fonction: string }[]; actes: string[] }[];
 };
 
 export type Circuits = {

@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    EtatEdite,
     Absence,
     Acte,
     Agent,
@@ -107,3 +108,4 @@ admin.site.register(LecturePublication)
 admin.site.register(ConsultationFlash)
 admin.site.register(PlanConge)
 admin.site.register(RepriseConge)
+admin.site.register(EtatEdite)

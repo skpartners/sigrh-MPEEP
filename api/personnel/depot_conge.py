@@ -4,6 +4,7 @@ import re
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .circuits_config import etapes_pour_absence, etapes_pour_conge
@@ -28,6 +29,8 @@ def deposer(agent, payload: dict) -> str | None:
     if type_conge is None and absence is None:
         return "Choisissez la nature de la demande."
     element = type_conge or absence
+    if type_conge is not None and not (type_conge.actif and (type_conge.parent is None or type_conge.parent.actif)):
+        return "Ce congé n'est plus proposé."
     debut = parse_date(str(payload.get("debut") or ""))
     fin = parse_date(str(payload.get("fin") or ""))
     if debut is None or fin is None:
@@ -61,10 +64,16 @@ def deposer(agent, payload: dict) -> str | None:
     aujourd_hui = aujourdhui()
     from .demande_acte import adresser_au_superieur, signaler_absence_superieur, superieur_de
 
-    superieur = superieur_de(agent)
-    if superieur is None:
-        return signaler_absence_superieur(agent)
+    from .demande_acte import ETAPES_SANS_N1, sans_n1_par_defaut
+
     configurees = etapes_pour_conge(type_conge) if type_conge is not None else etapes_pour_absence(absence)
+    # Sans circuit attribué, le circuit par défaut choisi pour cet élément : avec le N+1, ou sans (visa RH directement).
+    sans_n1 = not configurees and sans_n1_par_defaut(element)
+    superieur = superieur_de(agent)
+    if superieur is None and not sans_n1:
+        return signaler_absence_superieur(agent)
+    if sans_n1:
+        configurees = list(ETAPES_SANS_N1)
     if hors_plan:
         observations = f"Hors planification (cas de force majeure) : {motif_hors_plan} {observations}".strip()
     plan = None
@@ -94,8 +103,9 @@ def deposer(agent, payload: dict) -> str | None:
             motif_hors_planification=motif_hors_plan,
             plan=plan,
         )
-        _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees, avec_acte=type_conge is not None)
-        adresser_au_superieur(demande, superieur)
+        _visas(demande, aujourd_hui, debut, fin, interim, observations, configurees, avec_acte=True, sans_n1=sans_n1)
+        if not sans_n1:
+            adresser_au_superieur(demande, superieur)
         from .demande_acte import _prevenir_suivants
 
         _prevenir_suivants(demande)
@@ -257,6 +267,7 @@ def _visas(
     observations: str,
     configurees: list[tuple[str, str]] | None,
     avec_acte: bool = False,
+    sans_n1: bool = False,
 ) -> None:
     agent = demande.agent
     commentaire = f"Demande déposée du {debut.strftime('%d/%m/%Y')} au {fin.strftime('%d/%m/%Y')}."
@@ -267,7 +278,9 @@ def _visas(
     etapes = [
         (1, "Requête déposée", agent.nom_complet, agent.fonction or "Agent demandeur", "Déposée", commentaire, aujourd_hui),
     ]
-    if avec_acte:
+    if sans_n1:
+        suite = list(configurees)
+    elif avec_acte:
         suite = _circuit_conge(configurees)
     else:
         suite = configurees or [
@@ -298,6 +311,7 @@ def _visas(
                 avis=avis,
                 commentaire=texte,
                 date=jour,
+                fait_le=timezone.now() if jour else None,
             )
             for ordre, instance, titulaire, fonction, avis, texte, jour in etapes
         ]

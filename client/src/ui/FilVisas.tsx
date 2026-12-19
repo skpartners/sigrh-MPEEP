@@ -14,6 +14,8 @@ export type VisaFil = {
   avis: string;
   titulaire: string;
   date: string | null;
+  /** Instant exact de l'étape (avec l'heure), quand le serveur le fournit. */
+  moment?: string | null;
   commentaire?: string;
   /** Imposé par l'appelant quand l'avis seul ne suffit pas à dire où en est l'étape. */
   etat?: "ok" | "refus" | "attente";
@@ -44,14 +46,32 @@ const JOUR_MS = 86_400_000;
 /** En deçà, une étape n'est pas un goulot : un jour ou deux d'attente, c'est le cours normal d'un circuit. */
 const SEUIL_GOULOT = 3;
 
-function jours(depuis: string, jusqu: Date): number {
+/** Durée en ms entre deux dates sans heure : en jours civils entiers (aujourd'hui = 0), jamais arrondie au jour suivant. */
+function dureeEnJours(depuis: string, jusqu: Date): number {
   const [annee, mois, jour] = depuis.slice(0, 10).split("-").map(Number);
-  return Math.max(0, Math.round((jusqu.getTime() - new Date(annee, mois - 1, jour).getTime()) / JOUR_MS));
+  const minuit = new Date(jusqu.getFullYear(), jusqu.getMonth(), jusqu.getDate()).getTime();
+  return Math.max(0, Math.round((minuit - new Date(annee, mois - 1, jour).getTime()) / JOUR_MS)) * JOUR_MS;
 }
 
-function libelleDelai(nombre: number, attente: boolean): string {
-  if (attente) return nombre === 0 ? "Reçu aujourd'hui" : `En attente depuis ${nombre} j`;
-  return nombre === 0 ? "Traité le jour même" : `Traité en ${nombre} j`;
+/** Durée exacte quand les deux instants sont connus, sinon en jours civils. */
+function duree(depuis: { date: string; moment: string | null }, jusqu: { date?: string | null; moment?: string | null } | Date): number {
+  const fin = jusqu instanceof Date ? { date: null, moment: jusqu.toISOString() } : jusqu;
+  if (depuis.moment && fin.moment) return Math.max(0, new Date(fin.moment).getTime() - new Date(depuis.moment).getTime());
+  return dureeEnJours(depuis.date, fin.moment ? new Date(fin.moment) : new Date((fin.date ?? depuis.date).slice(0, 10) + "T00:00:00"));
+}
+
+function formater(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "moins d'une minute";
+  if (minutes < 60) return `${minutes} min`;
+  const heures = Math.floor(minutes / 60);
+  if (heures < 24) return minutes % 60 ? `${heures} h ${String(minutes % 60).padStart(2, "0")}` : `${heures} h`;
+  return `${Math.floor(heures / 24)} j`;
+}
+
+function libelleDelai(ms: number, attente: boolean): string {
+  if (attente) return ms < JOUR_MS && ms % JOUR_MS === 0 ? "Reçu aujourd'hui" : `En attente depuis ${formater(ms)}`;
+  return ms < JOUR_MS && ms % JOUR_MS === 0 ? "Traité le jour même" : `Traité en ${formater(ms)}`;
 }
 
 function Coche() {
@@ -88,20 +108,20 @@ export function FilVisas({ visas, enCours, libelle, ordreActuel, modele = false,
   const delais: (number | null)[] = visas.map(() => null);
   const attente: boolean[] = visas.map(() => false);
   if (!modele) {
-    let derniere: string | null = null;
-    const aujourdhui = new Date();
+    let derniere: { date: string; moment: string | null } | null = null;
+    const maintenant = new Date();
     visas.forEach((visa, rang) => {
       if (rang === rangActuel && derniere) {
-        delais[rang] = jours(derniere, aujourdhui);
+        delais[rang] = duree(derniere, maintenant);
         attente[rang] = true;
       } else if (visa.date && (etats[rang] === "ok" || etats[rang] === "refus") && derniere && rang > 0) {
-        delais[rang] = Math.max(0, jours(derniere, new Date(visa.date.slice(0, 10) + "T00:00:00")));
+        delais[rang] = duree(derniere, { date: visa.date, moment: visa.moment });
       }
-      if (visa.date && etats[rang] !== "attente") derniere = visa.date;
+      if (visa.date && etats[rang] !== "attente") derniere = { date: visa.date, moment: visa.moment ?? null };
     });
   }
   const plusLent = Math.max(0, ...delais.map((delai) => delai ?? 0));
-  const goulot = plusLent >= SEUIL_GOULOT ? delais.indexOf(plusLent) : -1;
+  const goulot = plusLent >= SEUIL_GOULOT * JOUR_MS ? delais.indexOf(plusLent) : -1;
 
   return (
     <div className="space-y-3">

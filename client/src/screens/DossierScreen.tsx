@@ -15,6 +15,7 @@ import { SuiviActe } from "./dossier-onglets/SuiviActe";
 import { TitreOnglet } from "./dossier-onglets/TitreOnglet";
 import { ActionsImport } from "./ImportAgents";
 import { OngletPieces } from "./OngletPieces";
+import { EtatsRemis } from "./dossier-onglets/EtatsRemis";
 import { EditeurPhoto, Portrait } from "../ui/PhotoProfil";
 import { Skeleton } from "../ui/Motion";
 import { AppChrome } from "./AppChrome";
@@ -125,6 +126,7 @@ const ONGLETS_DOSSIER = new Set<string>(["carriere", "notations", "conges", "soc
 
 function DossierContenu({ agent }: { agent: Dossier }) {
   const feedback = useFeedback();
+  const [etatsOuverts, setEtatsOuverts] = useState(false);
 
   async function exporterDossier() {
     await feedback.run(
@@ -245,6 +247,17 @@ function DossierContenu({ agent }: { agent: Dossier }) {
                   <Icone nom="picture_as_pdf" className="text-lg" />
                   Dossier (PDF)
                 </button>
+                {agent.gere_carriere ? (
+                  <button
+                    type="button"
+                    className="mt-4 ml-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-primary text-primary font-label-md text-label-md"
+                    onClick={() => setEtatsOuverts(true)}
+                  >
+                    <Icone nom="qr_code_2" className="text-lg" />
+                    États remis
+                  </button>
+                ) : null}
+                {agent.gere_carriere && etatsOuverts ? <EtatsRemis matricule={agent.matricule} onClose={() => setEtatsOuverts(false)} /> : null}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-4 min-w-0 w-full lg:flex-1 lg:justify-end">
