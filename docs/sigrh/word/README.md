@@ -16,3 +16,7 @@ Les documents 05 (backend) et 07 (conventions) restent en Markdown.
 
 Réserve : le modèle contient encore les armoiries et la mise en forme d'e-MINADERPV ; le logo est remplacé par
 `client/public/logo.png`. Vérifier la page de garde (décision ouverte).
+
+## Où sont les fichiers générés
+
+Les `.docx` et `.pdf` ne sont plus suivis dans le dépôt (45 Mo, audit D3) : le Markdown est la source. Les versions du 19 décembre 2026 sont archivées dans `..\SIGRH-archives\word`. Pour les produire de nouveau, lancer `generer_word.py` (ils sont ignorés par Git) ; ceux à remettre au client se publient à part (espace documentaire ou *release*).

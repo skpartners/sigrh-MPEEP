@@ -66,3 +66,6 @@ docker-mounts.txt
 .claude/
 .cursor/
 .vscode/
+
+# Documents Word et PDF générés (archivés hors dépôt : voir docs/sigrh/word/README.md)
+docs/sigrh/word/SIGRH-CAD-*
