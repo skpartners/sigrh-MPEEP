@@ -47,9 +47,8 @@ def test_conference_puis_catalogue_puis_bilan(api):
     code = emploi["emploi"]["code"]
     assert sum(s["fonctionnaires"] for s in emploi["structures"]) == emploi["fonctionnaires"]
 
-    # La Conférence examine les besoins une fois l'appel clôturé.
-    assert api.get(conf).json()["ouverte"] is False
-    assert api.post(conf, {"emploi": code, "maintenir": True}, format="json").status_code == 409
+    # La Conférence n'attend plus la clôture de l'appel : elle est ouverte en permanence (la clôture reste possible).
+    assert api.get(conf).json()["ouverte"] is True
     assert api.post("/api/v1/besoins/campagne/cloturer/", {}, format="json").status_code == 200
     assert api.get(conf).json()["ouverte"] is True
     assert api.post(conf, {"emploi": "inconnu", "maintenir": True}, format="json").status_code == 404
