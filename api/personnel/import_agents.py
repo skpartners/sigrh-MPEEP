@@ -300,7 +300,7 @@ def _lire_feuille(contenu: bytes, nom: str, *, absente: bool = False) -> list:
                 return []
             chemin = feuilles[0][1]
         partagees = _chaines(archive) if "xl/sharedStrings.xml" in archive.namelist() else []
-        racine = ElementTree.fromstring(archive.read(chemin))
+        racine = _xml(archive.read(chemin))
     lignes = []
     for ligne in racine.iter():
         if _balise(ligne) != "row":
@@ -324,9 +324,24 @@ def _lire_feuille(contenu: bytes, nom: str, *, absente: bool = False) -> list:
     return lignes
 
 
+_XML_MAX = 50 * 1024 * 1024
+
+
+def _xml(octets: bytes):
+    """Analyse une partie d'un classeur .xlsx. Un classeur n'a jamais de déclaration de type de document (DOCTYPE) :
+    en présence d'une, ou d'entités, le fichier est refusé (attaques par entités XML : « milliard de rires », XXE).
+    Une partie décompressée démesurée (bombe de compression) est refusée aussi."""
+    if len(octets) > _XML_MAX:
+        raise ValueError("partie de classeur trop volumineuse")
+    tete = octets.lower()
+    if b"<!doctype" in tete or b"<!entity" in tete:
+        raise ElementTree.ParseError("déclaration de type de document interdite")
+    return ElementTree.fromstring(octets)
+
+
 def _feuilles(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
-    classeur = ElementTree.fromstring(archive.read("xl/workbook.xml"))
-    liens = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+    classeur = _xml(archive.read("xl/workbook.xml"))
+    liens = _xml(archive.read("xl/_rels/workbook.xml.rels"))
     cibles = {}
     for lien in liens:
         if _balise(lien) != "Relationship":
@@ -347,7 +362,7 @@ def _feuilles(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
 
 
 def _chaines(archive: zipfile.ZipFile) -> list[str]:
-    racine = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+    racine = _xml(archive.read("xl/sharedStrings.xml"))
     textes = []
     for item in racine:
         if _balise(item) != "si":

@@ -253,3 +253,20 @@ def _classeur_chaines_partagees(lignes: list[list[str]]) -> bytes:
         for nom, contenu in fichiers.items():
             archive.writestr(nom, contenu)
     return tampon.getvalue()
+
+
+def test_un_classeur_avec_declaration_de_type_de_document_est_refuse():
+    """Attaque par entités XML : un .xlsx n'a jamais de DOCTYPE, le fichier est rejeté avant analyse."""
+    from django.contrib.auth.models import User
+    from personnel.import_agents import ImportInvalide, importer
+
+    piege = (
+        '<?xml version="1.0"?><!DOCTYPE bombe [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets/></workbook>'
+    )
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w") as archive:
+        archive.writestr("xl/workbook.xml", piege)
+        archive.writestr("xl/_rels/workbook.xml.rels", "<Relationships/>")
+    with pytest.raises(ImportInvalide, match="lisible"):
+        importer(tampon.getvalue(), User(username="x"))
