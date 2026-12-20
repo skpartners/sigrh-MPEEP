@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { Icone } from "./Icone";
 
 /**
- * Onglets et filtres trop nombreux pour la largeur (téléphone et tablette) : ceux qui ne tiennent pas sont masqués et un bouton « … »
+ * Onglets et filtres trop nombreux pour la largeur  : ceux qui ne tiennent pas sont masqués et un bouton « … »
  * ouvre la liste des autres. L'onglet actif reste toujours visible. Le bouton est posé par-dessus la rangée (position fixe) : on ne
  * touche jamais aux enfants gérés par React, seulement à des attributs `data-*` que app.css exploite.
  */
-const LARGEUR_BUREAU = 1016; // 63,5 rem : au-delà, la barre latérale permanente laisse la place
+
 const RESERVE = 48; // largeur réservée au bouton « … », en px
 
 type Rangee = { liste: HTMLElement; caches: HTMLElement[]; rect: DOMRect };
@@ -20,14 +20,13 @@ function libelle(onglet: HTMLElement): string {
 function mesurer(): Rangee[] {
   const rangees: Rangee[] = [];
   const listes = document.querySelectorAll<HTMLElement>("main [role=tablist]");
-  const etroit = window.innerWidth < LARGEUR_BUREAU;
   listes.forEach((liste) => {
     liste.querySelectorAll(":scope > [data-onglet-cache]").forEach((onglet) => onglet.removeAttribute("data-onglet-cache"));
     liste.removeAttribute("data-debordant");
     const style = getComputedStyle(liste);
     const horizontale = style.flexDirection.startsWith("row") && style.display.endsWith("flex");
     const defile = /auto|scroll/.test(style.overflowX);
-    const eligible = etroit && horizontale && !defile && liste.getAttribute("aria-orientation") !== "vertical" && !liste.hasAttribute("data-onglets-complets");
+    const eligible = horizontale && !defile && liste.getAttribute("aria-orientation") !== "vertical" && !liste.hasAttribute("data-onglets-complets");
     if (!eligible) {
       liste.removeAttribute("data-debordement");
       return;
@@ -74,12 +73,26 @@ export function OngletsDebordants() {
       image = requestAnimationFrame(() => setRangees((actuelles) => actuelles.map((rangee) => ({ ...rangee, rect: rangee.liste.getBoundingClientRect() }))));
     };
     planifier();
+    // Une image ou un bloc qui finit de charger décale la rangée sans toucher aux onglets : on suit sa position.
+    const suivi = window.setInterval(() => {
+      setRangees((actuelles) => {
+        let change = false;
+        const suivantes = actuelles.map((rangee) => {
+          const rect = rangee.liste.getBoundingClientRect();
+          if (Math.abs(rect.top - rangee.rect.top) < 0.5 && Math.abs(rect.left - rangee.rect.left) < 0.5 && Math.abs(rect.width - rangee.rect.width) < 0.5) return rangee;
+          change = true;
+          return { ...rangee, rect };
+        });
+        return change ? suivantes : actuelles;
+      });
+    }, 300);
     const observateur = new MutationObserver(planifier);
     observateur.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
     window.addEventListener("resize", planifier);
     document.addEventListener("scroll", repositionner, true);
     return () => {
       cancelAnimationFrame(image);
+      window.clearInterval(suivi);
       observateur.disconnect();
       window.removeEventListener("resize", planifier);
       document.removeEventListener("scroll", repositionner, true);
