@@ -9,6 +9,7 @@ import { Icone } from "./Icone";
  */
 
 const RESERVE = 48; // largeur réservée au bouton « … », en px
+const ONGLET_TRONQUE_MIN = 90; // place minimale (px) pour qu'un onglet tronqué reste lisible
 
 type Rangee = { liste: HTMLElement; caches: HTMLElement[]; rect: DOMRect };
 
@@ -22,6 +23,10 @@ function mesurer(): Rangee[] {
   const listes = document.querySelectorAll<HTMLElement>("main [role=tablist]");
   listes.forEach((liste) => {
     liste.querySelectorAll(":scope > [data-onglet-cache]").forEach((onglet) => onglet.removeAttribute("data-onglet-cache"));
+    liste.querySelectorAll<HTMLElement>(":scope > [data-onglet-tronque]").forEach((onglet) => {
+      onglet.removeAttribute("data-onglet-tronque");
+      onglet.style.removeProperty("--largeur-tronquee");
+    });
     liste.removeAttribute("data-debordant");
     const style = getComputedStyle(liste);
     const horizontale = style.flexDirection.startsWith("row") && style.display.endsWith("flex");
@@ -51,7 +56,14 @@ function mesurer(): Rangee[] {
     const caches = onglets.filter((onglet) => !garde.has(onglet));
     if (caches.length === 0) return;
     liste.setAttribute("data-debordant", "");
-    caches.forEach((onglet) => onglet.setAttribute("data-onglet-cache", ""));
+    // La place qui reste après le dernier onglet entier : le suivant y entre tronqué (fondu sur son bord droit) plutôt que de la laisser vide.
+    const reste = budget - utilise - intervalle;
+    const tronque = reste >= ONGLET_TRONQUE_MIN ? caches[0] : null;
+    if (tronque) {
+      tronque.setAttribute("data-onglet-tronque", "");
+      tronque.style.setProperty("--largeur-tronquee", `${Math.floor(reste)}px`);
+    }
+    caches.filter((onglet) => onglet !== tronque).forEach((onglet) => onglet.setAttribute("data-onglet-cache", ""));
     rangees.push({ liste, caches, rect: liste.getBoundingClientRect() });
   });
   return rangees;
@@ -135,7 +147,7 @@ export function OngletsDebordants() {
               title="Autres onglets"
               onClick={() => setOuverte(ouverte === index ? null : index)}
               style={{ position: "fixed", left: gauche, top: haute, width: taille, height: taille, zIndex: 45 }}
-              className="flex items-center justify-center rounded-full bg-surface-container-high text-on-surface shadow-sm hover:bg-surface-container-highest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Icone nom="more_horiz" className="text-xl" />
             </button>

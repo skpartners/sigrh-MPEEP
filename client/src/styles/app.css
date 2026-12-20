@@ -1509,6 +1509,13 @@ a[class*="rounded"]:not(.lien-etendu):active {
 [data-debordement] > [data-onglet-cache] {
   display: none !important;
 }
+/* Onglet qui n'entre qu'en partie : coupé net à la place restante, avec un fondu pour que la coupe se lise comme voulue. */
+[data-debordement] > [data-onglet-tronque] {
+  max-width: var(--largeur-tronquee);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+}
 [data-debordement][data-debordant] {
   padding-inline-end: 3rem !important;
 }
