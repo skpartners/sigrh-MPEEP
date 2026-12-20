@@ -211,17 +211,17 @@ export function ProfilAgentTroisOnglets({ agent }: { agent: Dossier }) {
             <button
               type="button"
               onClick={() => setPhotoOuverte(true)}
-              className="relative shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               aria-label={`Modifier la photo de profil de ${agent.nom_complet}`}
             >
-              <Portrait agent={agent} className="w-24 h-24 rounded-xl bg-primary-fixed text-on-primary-fixed font-headline-lg text-headline-lg" />
-              <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center ring-2 ring-surface-container-lowest" aria-hidden="true">
+              <Portrait agent={agent} className="w-24 h-24 rounded-full bg-primary-fixed text-on-primary-fixed font-headline-lg text-headline-lg" />
+              <span className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center ring-2 ring-surface-container-lowest" aria-hidden="true">
                 <Icone nom="photo_camera" className="text-base" />
               </span>
             </button>
             ) : (
               <div className="shrink-0">
-  <Portrait agent={agent} className="w-24 h-24 rounded-xl bg-primary-fixed text-on-primary-fixed font-headline-lg text-headline-lg" />
+  <Portrait agent={agent} className="w-24 h-24 rounded-full bg-primary-fixed text-on-primary-fixed font-headline-lg text-headline-lg" />
               </div>
             )}
             <div className="min-w-0">
