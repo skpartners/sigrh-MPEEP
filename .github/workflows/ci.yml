@@ -30,7 +30,7 @@ jobs:
       - name: Migrations à jour
         run: uv run python manage.py makemigrations --check --dry-run
       - name: Tests
-        run: uv run python -m pytest personnel/tests -q -p no:cacheprovider --cov=personnel --cov-report=term:skip-covered
+        run: uv run python -m pytest personnel/tests -q -p no:cacheprovider --cov=personnel --cov-report=term:skip-covered --cov-fail-under=85
       - name: Failles des dépendances (pip-audit)
         # Informatif : Twisted n'a de correctif que dans une préversion (26.10.0rc1), non installable en production.
         continue-on-error: true

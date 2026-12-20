@@ -30,6 +30,10 @@ dev = [
     "ruff>=0.17.8",
 ]
 
+[tool.coverage.run]
+source = ["personnel", "config"]
+omit = ["*/tests/*", "*/migrations/*"]
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 pythonpath = ["."]
