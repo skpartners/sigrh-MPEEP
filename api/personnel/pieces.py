@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from django.db import transaction
+from django.utils import timezone
 
 from .classeur import habiller
 from .models import Agent, PieceJointe, TypeActe
@@ -40,7 +41,7 @@ def deposer(agent: Agent, fichier, intitule: str, _categorie: str) -> str | None
             agent=agent,
             intitule=intitule,
             categorie=categorie,
-            date_depot=date.today(),
+            date_depot=timezone.localdate(),
             taille_ko=taille_ko,
             verifiee=True,
             fichier=fichier,
@@ -106,7 +107,7 @@ def deposer_document(agent: Agent, fichier, rubrique: str, type_code: str, preci
         agent=agent,
         intitule=intitule,
         categorie=groupe["libelle"],
-        date_depot=date.today(),
+        date_depot=timezone.localdate(),
         taille_ko=max(1, (fichier.size + 1023) // 1024),
         verifiee=False,
         date_expiration=echeance,

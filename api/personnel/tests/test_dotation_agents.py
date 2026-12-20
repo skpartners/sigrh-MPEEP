@@ -1,9 +1,10 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from personnel.dotation_agents import structure_actuelle
@@ -44,7 +45,7 @@ def test_la_dotation_ne_saisit_que_des_affectations(monde):
     cible = EntiteTutelle.objects.get(code="svc-actes")
     autre = EntiteTutelle.objects.get(code="svc-courrier")
     route = "/api/v1/dotation-agents/mouvements/"
-    base = {"matricule": "289043B", "structure": cible.id, "date_effet": date.today().isoformat()}
+    base = {"matricule": "289043B", "structure": cible.id, "date_effet": timezone.localdate().isoformat()}
 
     affecte = monde["drh"].post(route, {**base, "type": "affectation"}, format="multipart")
     assert affecte.status_code == 201, affecte.content
@@ -71,14 +72,14 @@ def test_une_ancienne_reaffectation_n_apparait_plus_dans_la_dotation(monde):
 
     agent = Agent.objects.get(matricule="289043B")
     cible = EntiteTutelle.objects.get(code="svc-actes")
-    MouvementAgent.objects.create(reference="MVT-ANCIEN", type="reaffectation", agent=agent, structure=cible, date_effet=date.today(), concours="Concours des attachés")
+    MouvementAgent.objects.create(reference="MVT-ANCIEN", type="reaffectation", agent=agent, structure=cible, date_effet=timezone.localdate(), concours="Concours des attachés")
     donnees = monde["drh"].get("/api/v1/dotation-agents/").json()
     assert donnees["affectations"] == [] and "reaffectations" not in donnees
     assert MouvementAgent.objects.filter(reference="MVT-ANCIEN").exists()  # l'historique n'est pas effacé
 
 
 def test_mise_a_disposition_de_la_demande_de_l_agent_au_constat_de_la_drh(monde):
-    demande = {"ministere_accueil": "Ministère de la Santé", "structure_accueil": "Direction des Études", "date_debut": date.today().isoformat(), "motif": "Convenance"}
+    demande = {"ministere_accueil": "Ministère de la Santé", "structure_accueil": "Direction des Études", "date_debut": timezone.localdate().isoformat(), "motif": "Convenance"}
     assert monde["agent"].post("/api/v1/mobilite/dispositions/", demande, format="multipart").status_code == 400  # avis obligatoire
     cree = monde["agent"].post("/api/v1/mobilite/dispositions/", {**demande, "avis": _pdf()}, format="multipart")
     assert cree.status_code == 201 and cree.json()["statut"] == "en_attente"
@@ -99,7 +100,7 @@ def test_mise_a_disposition_de_la_demande_de_l_agent_au_constat_de_la_drh(monde)
     assert constate.status_code == 200 and constate.json()["statut"] == "constatee" and constate.json()["etat"] == "en_cours"
     agent = Agent.objects.get(matricule="318490K")
     assert agent.situation == "Mis à disposition" and agent.positions.filter(type="mise_a_disposition").count() == 1
-    suivi = monde["drh"].patch(constat, {"date_fin": (date.today() + timedelta(days=90)).isoformat(), "observation": "Prolongée"}, format="json")
+    suivi = monde["drh"].patch(constat, {"date_fin": (timezone.localdate() + timedelta(days=90)).isoformat(), "observation": "Prolongée"}, format="json")
     assert suivi.status_code == 200 and suivi.json()["date_fin"]
     assert agent.positions.get().date_fin is not None
     assert Notification.objects.filter(destinataire__username="318490K", titre="Mise à disposition constatée").exists()

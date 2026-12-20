@@ -1041,8 +1041,8 @@ class Command(BaseCommand):
             exercice=2026,
             ouverte=True,
             cadrage="Indiquez les fonctionnaires dont votre structure a besoin.",
-            ouverte_le=date.today() - timedelta(days=12),
-            limite=date.today() + timedelta(days=30),
+            ouverte_le=timezone.localdate() - timedelta(days=12),
+            limite=timezone.localdate() + timedelta(days=30),
         )
 
         def moment(jour, heure, minute):

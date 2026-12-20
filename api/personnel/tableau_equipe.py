@@ -169,7 +169,7 @@ def _soldes(agents: list[Agent], fiche: _Fiches) -> list[dict]:
 
 def _plan_conges(agents: list[Agent], fiche: _Fiches, user) -> dict | None:
     """Où en est chaque agent dans son calendrier de congés de l'année en cours."""
-    exercice = date.today().year
+    exercice = timezone.localdate().year
     plans = {
         plan.agent.username: plan
         for plan in PlanConge.objects.filter(exercice=exercice, agent__username__in=[agent.matricule for agent in agents]).select_related("agent", "chez")

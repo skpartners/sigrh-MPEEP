@@ -3607,7 +3607,7 @@ def _verser_signe(api, secretaire: dict, reference: str):
 
 
 def test_demande_acte_parcours_complet(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
@@ -3617,9 +3617,9 @@ def test_demande_acte_parcours_complet(api):
     assert api.post("/api/v1/agents/349812K/actes-demandes/", {"type": "permission", "motif": "x"}, format="json", **agent).status_code == 403
     assert api.post(depot, {"type": "inconnu", "motif": "x"}, format="json", **agent).status_code == 400
     assert api.post(depot, {"type": "attestation-travail", "motif": ""}, format="json", **agent).status_code == 400
-    demain = date.today() + timedelta(days=1)
+    demain = timezone.localdate() + timedelta(days=1)
     assert api.post(depot, {"type": "permission", "motif": "Décès", "debut": demain.isoformat()}, format="json", **agent).status_code == 400
-    passe = (date.today() - timedelta(days=3)).isoformat()
+    passe = (timezone.localdate() - timedelta(days=3)).isoformat()
     assert api.post(depot, {"type": "permission", "motif": "Décès", "debut": passe, "fin": demain.isoformat()}, format="json", **agent).status_code == 400
 
     reponse = api.post(depot, {"type": "attestation-travail", "motif": "Dossier de visa", "destinataire": "Ambassade"}, format="json", **agent)
@@ -3681,14 +3681,14 @@ def test_demande_acte_parcours_complet(api):
 def test_permission_et_acte_suivis_chacun_dans_son_onglet(api):
     """Une permission (acte demandé pour une période) se suit sous « Demande de permission » ; une attestation reste sous « Demande d'actes ».
     Celui qui vise les traite toutes dans Mon équipe."""
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Notification
 
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
     depot = "/api/v1/agents/394812H/actes-demandes/"
-    demain = (date.today() + timedelta(days=1)).isoformat()
+    demain = (timezone.localdate() + timedelta(days=1)).isoformat()
     depart = Notification.objects.order_by("-id").values_list("id", flat=True).first() or 0
 
     assert api.post(depot, {"type": "attestation-travail", "motif": "Dossier de visa"}, format="json", **agent).status_code == 201
@@ -3835,14 +3835,14 @@ def test_mon_equipe_ouverte_a_qui_encadre_ou_vise(api):
 
 
 def test_permission_delivree_inscrite_aux_absences_et_quota(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Absence
 
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
     depot = "/api/v1/agents/394812H/actes-demandes/"
-    lundi = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 or 7)
+    lundi = timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7 or 7)
 
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -3872,7 +3872,7 @@ def test_permission_delivree_inscrite_aux_absences_et_quota(api):
     assert absence.decision == "validee" and absence.debut == lundi
     dossier = api.get("/api/v1/agents/394812H/", **agent).json()
     assert dossier["conges"]["autorisations_restantes"] == dossier["conges"]["autorisations"] - sum(
-        item["jours"] for item in dossier["absences"] if "autorisation" in item["nature"].lower() and item["debut"][:4] == str(date.today().year)
+        item["jours"] for item in dossier["absences"] if "autorisation" in item["nature"].lower() and item["debut"][:4] == str(timezone.localdate().year)
     )
     assert api.get(f"/api/v1/demandes-actes/{reference}/document/", **agent).status_code == 409
 
@@ -3900,7 +3900,7 @@ def test_modification_du_dossier_reservee_a_l_agent_et_aux_responsables(api, tmp
 
 
 def test_justificatif_de_demande_visible_et_fichiers_lisibles_depuis_le_front(api, tmp_path, settings):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -3908,7 +3908,7 @@ def test_justificatif_de_demande_visible_et_fichiers_lisibles_depuis_le_front(ap
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
     depot = "/api/v1/agents/394812H/actes-demandes/"
-    jour = (date.today() + timedelta(days=3)).isoformat()
+    jour = (timezone.localdate() + timedelta(days=3)).isoformat()
     base = {"type": "permission-speciale", "motif": "Décès", "debut": jour, "fin": jour}
 
     mauvais = SimpleUploadedFile("virus.exe", b"MZ")
@@ -3933,7 +3933,7 @@ def test_justificatif_de_demande_visible_et_fichiers_lisibles_depuis_le_front(ap
 
 
 def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
@@ -3963,7 +3963,7 @@ def test_actes_configurables_et_circuit_par_defaut_ou_attribue(api):
     assert instances[:3] == ["Requête déposée", "Visa RH ou sous-direction du personnel", "Acte rédigé et imprimé"] and len(instances) == 10
     assert instances[-1] == "Acte remis à l'agent"
     # Un acte pour une période (permission) demande, comme les congés, l'accord du N+1 : chef de service, DRH, délivrance.
-    demain = (date.today() + timedelta(days=1)).isoformat()
+    demain = (timezone.localdate() + timedelta(days=1)).isoformat()
     permission = api.post(depot, {"type": "permission", "motif": "Mariage", "debut": demain, "fin": demain}, format="json", **agent).json()
     visas = next(item for item in permission["demandes"] if item["type_acte"] == "permission")["visas"]
     assert [visa["instance"] for visa in visas][:4] == ["Requête déposée", "Supérieur hiérarchique", "Visa RH ou sous-direction du personnel", "Acte rédigé et imprimé"]
@@ -4045,13 +4045,13 @@ def test_sous_rubriques_d_actes_et_heritage_du_circuit(api):
 
 
 def test_conges_et_absences_configurables_et_demandables_par_l_agent(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     agent = _jeton(api, "394812H")
     autre = _jeton(api, "349812K")
     drh = _jeton(api, "DRH-2018-044")
     depot = "/api/v1/agents/394812H/conges/demande/"
-    lundi = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 or 7)
+    lundi = timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7 or 7)
     periode = {"debut": lundi.isoformat(), "fin": (lundi + timedelta(days=3)).isoformat(), "interim": "Collègue"}
 
     # Congés : sous-rubriques d'un seul niveau, noms uniques, congé annuel protégé.
@@ -4107,11 +4107,11 @@ def test_conges_et_absences_configurables_et_demandables_par_l_agent(api):
 
 
 def test_sous_rubrique_de_conge_suit_le_circuit_de_sa_rubrique(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     agent = _jeton(api, "394812H")
     drh = _jeton(api, "DRH-2018-044")
-    lundi = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 or 7)
+    lundi = timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7 or 7)
     api.post(
         "/api/v1/circuits/configuration/",
         {"nom": "Circuit maladie", "etapes": [{"instance": "Directeur", "fonction": "DRH"}], "attributions": [{"famille": "conge", "code": "conge-maladie"}]},
@@ -4758,9 +4758,9 @@ def test_secretariat_suit_imprime_et_verse_le_document_signe(api):
     # Le secrétariat est fermé à l'agent, même pour sa propre demande.
     assert api.get("/api/v1/secretariat/", **agent).status_code == 403
 
-    from datetime import date, timedelta
+    from datetime import timedelta
 
-    demain = (date.today() + timedelta(days=1)).isoformat()
+    demain = (timezone.localdate() + timedelta(days=1)).isoformat()
     # Un acte à circuit configuré (une étape) : le secrétariat imprime et verse le document signé.
     assert api.post(
         "/api/v1/circuits/configuration/",
@@ -4815,13 +4815,12 @@ def test_secretariat_reserve_a_l_administrateur_et_aux_secretaires_rattachees(ap
 
 
 def test_droits_de_conge_par_exercice_n_moins_un_d_abord_puis_le_plus_ancien(api):
-    from datetime import date
 
     from personnel.droits_conges import consommer, detail, exercice_a_attribuer
     from personnel.import_droits_conges import _jours
     from personnel.models import Agent, DroitConge
 
-    n = date.today().year
+    n = timezone.localdate().year
     assert [_jours("-"), _jours(None), _jours(30.0), _jours("15"), _jours("EPUISE")] == [0, 0, 30, 15, 0]
     agent = Agent.objects.get(matricule="394812H")
     DroitConge.objects.create(agent=agent, annee=n - 2, jours_dus=15)
@@ -5168,7 +5167,7 @@ def test_recherche_agents_sans_ordre_ni_casse(api):
 
 
 def test_le_circuit_configure_gouverne_chaque_visa_et_solde_le_registre(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from django.contrib.auth.models import User
     from personnel.models import Absence, Demande, Profil
@@ -5176,7 +5175,7 @@ def test_le_circuit_configure_gouverne_chaque_visa_et_solde_le_registre(api):
     drh = _jeton(api, "DRH-2018-044")
     chef, agent = _jeton(api, "349812K"), _jeton(api, "394812H")
     Profil.objects.filter(user__username="394812H").update(superieur=User.objects.get(username="349812K"))
-    lundi = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 or 7)
+    lundi = timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7 or 7)
     periode = {"debut": lundi.isoformat(), "fin": (lundi + timedelta(days=3)).isoformat()}
 
     # Une étape doit porter un rôle réel : sinon personne ne pourrait la viser.
@@ -5324,7 +5323,7 @@ def test_garde_des_rubriques_carrieres_besoins_et_dotation(api):
 
 def test_la_demande_part_au_superieur_rattache(api):
     """La demande est adressée au N+1 du compte. Sans rattachement, elle ne part pas et le manque est signalé."""
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from django.contrib.auth.models import User
 
@@ -5332,7 +5331,7 @@ def test_la_demande_part_au_superieur_rattache(api):
 
     Profil.objects.filter(user__username="394812H").update(superieur=None)
     agent = _jeton(api, "394812H")
-    demain = (date.today() + timedelta(days=1)).isoformat()
+    demain = (timezone.localdate() + timedelta(days=1)).isoformat()
     periode = {"debut": demain, "fin": demain}
     # Un acte RH sans période ne passe pas par le N+1 : il part même sans supérieur rattaché, directement au visa RH.
     rh = api.post("/api/v1/agents/394812H/actes-demandes/", {"type": "attestation-travail", "motif": "Sans N+1"}, format="json", **agent)
@@ -5362,7 +5361,7 @@ def test_la_demande_part_au_superieur_rattache(api):
     assert api.post(decision, {"sens": "valider"}, format="json", **agent).status_code == 403
     assert api.post(decision, {"sens": "valider"}, format="json", **chef).status_code == 200
 
-    debut = date.today() + timedelta(days=10)
+    debut = timezone.localdate() + timedelta(days=10)
     conge = api.post(
         "/api/v1/agents/394812H/conges/demande/",
         {"type": "convenance-personnelle", "debut": debut.isoformat(), "fin": (debut + timedelta(days=3)).isoformat()},

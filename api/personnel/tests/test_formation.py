@@ -3,6 +3,7 @@ import zipfile
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from personnel.models import EntiteTutelle, Formation, InscriptionFormation, SessionFormation
@@ -20,9 +21,9 @@ def api():
 
 
 def _dans_un_mois() -> str:
-    from datetime import date, timedelta
+    from datetime import timedelta
 
-    return (date.today() + timedelta(days=30)).isoformat()
+    return (timezone.localdate() + timedelta(days=30)).isoformat()
 
 
 def _session(api, code):
@@ -148,7 +149,7 @@ def test_inscription_par_la_sd_et_export(api):
 
 
 def test_campagne_reservee_et_cloture_automatique(api):
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import CollecteBesoinFormation
 
@@ -159,12 +160,12 @@ def test_campagne_reservee_et_cloture_automatique(api):
     assert agent.post("/api/v1/formation/collecte/cloturer/").status_code == 403
 
     # Le DRH la lance ; une date passée est refusée.
-    assert api.post("/api/v1/formation/collecte/", {"date_limite": (date.today() - timedelta(days=1)).isoformat()}, format="json").status_code == 400
+    assert api.post("/api/v1/formation/collecte/", {"date_limite": (timezone.localdate() - timedelta(days=1)).isoformat()}, format="json").status_code == 400
     assert api.post("/api/v1/formation/collecte/", {"date_limite": _dans_un_mois()}, format="json").status_code == 201
     assert agent.get("/api/v1/agents/340188P/").json()["collecte_formation"]["ouverte"] is True
 
     # La date limite passée, la campagne est close sans intervention, et on ne peut plus y répondre.
-    CollecteBesoinFormation.objects.update(date_limite=date.today() - timedelta(days=1))
+    CollecteBesoinFormation.objects.update(date_limite=timezone.localdate() - timedelta(days=1))
     assert agent.get("/api/v1/agents/340188P/").json()["collecte_formation"]["ouverte"] is False
     assert agent.post("/api/v1/formation/collecte/repondre/", {"ras": True}, format="json").status_code == 409
     assert CollecteBesoinFormation.objects.get().cloturee_le is not None

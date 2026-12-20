@@ -1,6 +1,7 @@
 import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from personnel.models import EmploiReferentiel, CampagneBesoin, EntiteTutelle, FicheBesoin, Notification, PoleMinisteriel, Profil
@@ -234,7 +235,6 @@ def test_le_gestionnaire_telecharge_le_modele_et_verse_son_fichier(monde):
 def test_la_migration_ramene_la_programmation_aux_seuls_fonctionnaires(monde):
     """Les contractuels déjà demandés ou retenus sont abandonnés ; un besoin qui n'en demandait que disparaît."""
     import importlib
-    from datetime import date
 
     from django.apps import apps
 
@@ -248,7 +248,7 @@ def test_la_migration_ramene_la_programmation_aux_seuls_fonctionnaires(monde):
     FicheBesoin.objects.filter(reference=seuls_contractuels).update(fonctionnaires=0, volume=3)
     retenue = ValidationBesoin.objects.create(
         campagne=CampagneBesoin.objects.order_by("-exercice").first(), emploi=EmploiReferentiel.objects.get(code=_emploi(0)),
-        etape=ValidationBesoin.Etape.CONFERENCE, fonctionnaires=1, volume=4, valide_le=date.today(),
+        etape=ValidationBesoin.Etape.CONFERENCE, fonctionnaires=1, volume=4, valide_le=timezone.localdate(),
     )
 
     migration.ramener_aux_fonctionnaires(apps, None)

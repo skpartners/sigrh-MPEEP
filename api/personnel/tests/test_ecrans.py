@@ -1,6 +1,6 @@
 """Écrans Carrières et Action sociale servis par la base."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
@@ -69,7 +69,7 @@ def test_la_permission_demandee_par_l_agent_apparait_au_suivi_avec_son_circuit(a
     agent = {"HTTP_AUTHORIZATION": api.post("/api/v1/auth/login/", {"matricule": "394812H", "password": "Sigrh-Dev-2026"}, format="json").json()["token"]}
     agent = {"HTTP_AUTHORIZATION": f"Token {agent['HTTP_AUTHORIZATION']}"}
     avant = api.get("/api/v1/carrieres/absences/", **auth).json()["indicateurs"]["en_traitement"]
-    lundi = date.today() + timedelta(days=(7 - date.today().weekday()) % 7 or 7)
+    lundi = timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7 or 7)
     depot = api.post(
         "/api/v1/agents/394812H/actes-demandes/",
         {"type": "permission-speciale", "motif": "Décès d'un parent", "debut": lundi.isoformat(), "fin": (lundi + timedelta(days=1)).isoformat(),
@@ -119,7 +119,7 @@ def test_signer_un_conge_exige_la_signature_electronique(api, tmp_path, settings
     structure = "Direction du Portefeuille des Secteurs Primaire et Secondaire"
     for matricule in ("402771K", "418902X", "288103A"):
         Agent.objects.filter(matricule=matricule).update(direction=structure, sous_direction="", service="", structure=structure)
-    debut = date.today() + timedelta(days=40)
+    debut = timezone.localdate() + timedelta(days=40)
     for matricule in ("402771K", "418902X"):
         Absence.objects.create(
             agent=Agent.objects.get(matricule=matricule), nature="Congé annuel", debut=debut, fin=debut + timedelta(days=4),

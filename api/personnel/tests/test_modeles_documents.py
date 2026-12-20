@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from personnel.modeles_documents import assainir_corps, normaliser
@@ -126,7 +127,7 @@ def test_un_circuit_ne_se_supprime_qu_une_fois_desactive():
 
 @pytest.mark.django_db
 def test_le_circuit_par_defaut_se_choisit_par_element():
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from personnel.models import Demande, Profil, TypeAbsence
 
@@ -148,7 +149,7 @@ def test_le_circuit_par_defaut_se_choisit_par_element():
     assert api.patch(f"/api/v1/circuits/actes/{attestation['id']}/", {"defaut": "avec"}, format="json", **drh).status_code == 200
     assert api.patch(f"/api/v1/circuits/actes/{attestation['id']}/", {"defaut": "autre"}, format="json", **drh).status_code == 400
     Profil.objects.filter(user__username="394812H").update(superieur=None)
-    demain = (date.today() + timedelta(days=1)).isoformat()
+    demain = (timezone.localdate() + timedelta(days=1)).isoformat()
     depot = "/api/v1/agents/394812H/actes-demandes/"
     assert api.post(depot, {"type": "attestation-travail", "motif": "x"}, format="json", **agent).status_code == 400  # avec N+1 : un supérieur est requis
     assert api.post(depot, {"type": "permission", "motif": "x", "debut": demain, "fin": demain}, format="json", **agent).status_code == 201
@@ -160,8 +161,11 @@ def test_le_circuit_par_defaut_se_choisit_par_element():
     elements = api.get("/api/v1/circuits/configuration/", **drh).json()["elements"]["absences"]
     cible = next(item for item in elements if item["code"] == absence.code)
     assert api.patch(f"/api/v1/circuits/elements/absence/{cible['id']}/", {"defaut": "sans"}, format="json", **drh).status_code == 200
+    # La reprise (`fin`) n'est pas comptée : on part d'un lundi pour que la période compte des jours ouvrables quel que soit le jour du test.
+    lundi = timezone.localdate() + timedelta(days=20)
+    lundi += timedelta(days=(7 - lundi.weekday()) % 7)
     reponse = api.post(
-        "/api/v1/agents/394812H/conges/demande/", {"type": absence.code, "debut": (date.today() + timedelta(days=20)).isoformat(), "fin": (date.today() + timedelta(days=22)).isoformat()},
+        "/api/v1/agents/394812H/conges/demande/", {"type": absence.code, "debut": lundi.isoformat(), "fin": (lundi + timedelta(days=2)).isoformat()},
         format="json", **agent,
     )
     assert reponse.status_code == 201

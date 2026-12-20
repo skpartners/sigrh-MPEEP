@@ -1,4 +1,5 @@
 from datetime import date
+from django.utils import timezone
 from pathlib import Path
 
 from .models import (
@@ -393,7 +394,7 @@ def types_conges() -> list[dict]:
 def conges_agent(agent: Agent) -> dict:
     from . import droits_conges
 
-    annee = date.today().year
+    annee = timezone.localdate().year
     prises = sum(
         item.jours
         for item in agent.absences.all()
@@ -416,7 +417,7 @@ def presence_service(agent: Agent) -> dict:
     from .parametres import quorum_presence
     from .rattachement import seuils_effectifs, structure_de, structures_par_nom
 
-    jour = date.today()
+    jour = timezone.localdate()
     par_nom = structures_par_nom()
     entite = structure_de(agent, par_nom)
     if entite is None:
@@ -721,7 +722,7 @@ def _duree(debut: date, fin: date) -> str:
 
 def projection(agent: Agent, aujourd_hui: date | None = None) -> dict | None:
     """Projection indicative : prochain échelon et radiation des cadres (limite d'âge)."""
-    aujourd_hui = aujourd_hui or date.today()
+    aujourd_hui = aujourd_hui or timezone.localdate()
     avancements = [
         acte.date_effet
         for acte in agent.actes.all()

@@ -1,4 +1,5 @@
 import pytest
+from django.utils import timezone
 from django.utils.timezone import localdate
 from django.core.management import call_command
 from rest_framework.test import APIClient
@@ -727,7 +728,6 @@ def test_retirer_un_agent_d_un_module_du_plan(api):
 
 
 def test_bilan_compte_les_fonctionnaires_affectes_par_emploi(api):
-    from datetime import date
 
     from personnel.models import Agent, EmploiReferentiel, EntiteTutelle, MouvementAgent
 
@@ -741,12 +741,12 @@ def test_bilan_compte_les_fonctionnaires_affectes_par_emploi(api):
     modele = EmploiReferentiel.objects.get(code=code)
     for agent in agents:
         MouvementAgent.objects.create(
-            reference=f"MVT-T-{agent.pk}", type="affectation", agent=agent, structure=structure, emploi=modele, date_effet=date.today(),
+            reference=f"MVT-T-{agent.pk}", type="affectation", agent=agent, structure=structure, emploi=modele, date_effet=timezone.localdate(),
         )
     # Une réaffectation après concours (saisie avant que la DRH ne la sorte de la programmation) ne répond à aucun besoin exprimé.
     MouvementAgent.objects.create(
         reference="MVT-T-REAFF", type="reaffectation", agent=Agent.objects.exclude(pk__in=[a.pk for a in agents]).first(),
-        structure=structure, emploi=modele, date_effet=date.today(), concours="Concours des attachés",
+        structure=structure, emploi=modele, date_effet=timezone.localdate(), concours="Concours des attachés",
     )
     bilan = api.get("/api/v1/grh/programmation/bilan/").json()
     ligne = next(l for l in bilan["lignes"] if l["emploi"] == modele.libelle)

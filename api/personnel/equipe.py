@@ -1,8 +1,8 @@
 """Profil agent, onglet « Ma team » : les collaborateurs de l'agent connecté."""
 
-from datetime import date
 
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -77,7 +77,7 @@ def equipe(request, matricule: str):
         elif perimetre is not None and agent.matricule in perimetre:
             relations[agent.matricule] = "perimetre"
 
-    jour = date.today()
+    jour = timezone.localdate()
     absences = {
         item.agent.matricule: item
         for item in Absence.objects.filter(debut__lte=jour, fin__gte=jour, agent__matricule__in=relations)

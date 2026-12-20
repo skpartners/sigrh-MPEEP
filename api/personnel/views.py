@@ -584,7 +584,7 @@ def modifier_profil(request, matricule: str):
                 jour = date.fromisoformat(str(brut))
             except ValueError:
                 return Response({"detail": "Une date n'est pas valide."}, status=400)
-            if jour > date.today():
+            if jour > timezone.localdate():
                 return Response({"detail": "Une date ne peut pas être dans le futur."}, status=400)
             modifies[champ] = jour
     for champ, code_champ, vide_permis in (
@@ -645,7 +645,7 @@ def ajouter_enfant(request, matricule: str):
             naissance = date.fromisoformat(str(donnees["date_naissance"]))
         except ValueError:
             return Response({"detail": "La date de naissance n'est pas valide."}, status=400)
-        if naissance > date.today():
+        if naissance > timezone.localdate():
             return Response({"detail": "La date de naissance ne peut pas être dans le futur."}, status=400)
     fichier = request.FILES.get("fichier")
     if fichier is None:

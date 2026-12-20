@@ -7,6 +7,7 @@ reste représenté. Prestataires et formateurs sont fictifs.
 """
 
 from datetime import date, timedelta
+from django.utils import timezone
 
 PLAN = {"annee": 2026, "dotation": 120_000_000, "objectif_agents": 60}
 
@@ -78,7 +79,7 @@ ETAPES = {
 
 
 def charger(modele, aujourd_hui: date | None = None) -> None:
-    aujourd_hui = aujourd_hui or date.today()
+    aujourd_hui = aujourd_hui or timezone.localdate()
     jour = lambda n: aujourd_hui + timedelta(days=n) if n is not None else None  # noqa: E731
 
     modele("PlanFormation").objects.update_or_create(annee=PLAN["annee"], defaults=PLAN)

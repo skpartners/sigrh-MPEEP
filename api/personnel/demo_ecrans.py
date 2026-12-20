@@ -7,6 +7,7 @@ chargement, pour que chaque état (en attente, en cours, clos) reste représent�
 """
 
 from datetime import date, timedelta
+from django.utils import timezone
 
 
 def jours_ouvres(debut: date, fin: date) -> int:
@@ -64,7 +65,7 @@ LIBELLES_AUTORISATION = {
 def charger_absences(modele) -> None:
     Agent = modele("Agent")
     Absence = modele("Absence")
-    aujourd_hui = date.today()
+    aujourd_hui = timezone.localdate()
     Absence.objects.exclude(type_autorisation="").delete()
     for matricule, type_code, justificatif, decalage, duree, decision, motif, _impact, _detail in AUTORISATIONS:
         agent = Agent.objects.filter(matricule=matricule).first()
@@ -105,7 +106,7 @@ RELIQUATS = {"455870T": 8, "349812K": 5, "392104D": 12, "289043B": 6, "418902X":
 def charger_conges(modele) -> None:
     Agent = modele("Agent")
     Absence = modele("Absence")
-    aujourd_hui = date.today()
+    aujourd_hui = timezone.localdate()
     Absence.objects.exclude(instruction="").delete()
     for matricule, nature, decalage, duree, interim, detail, instruction in ARBITRAGES:
         agent = Agent.objects.filter(matricule=matricule).first()
@@ -180,7 +181,7 @@ def charger_discipline(modele) -> None:
     Procedure = modele("ProcedureDisciplinaire")
     Sanction = modele("SanctionDisciplinaire")
     Session = modele("SessionParitaire")
-    aujourd_hui = date.today()
+    aujourd_hui = timezone.localdate()
     annee = aujourd_hui.year
     Procedure.objects.all().delete()
     Sanction.objects.all().delete()
@@ -475,7 +476,7 @@ ACTION_SOCIALE = {
 def charger_action_sociale(modele) -> None:
     Agent = modele("Agent")
     Prestation = modele("PrestationSociale")
-    aujourd_hui = date.today()
+    aujourd_hui = timezone.localdate()
     libelles = {"commission": "Avis de la commission attendu", "conforme": "Conforme pour validation", "reserve": "Pièces manquantes", "mandatee": "Mandatée"}
     Prestation.objects.exclude(etat="").delete()
     for numero, (matricule, nature, objet, ayant, montant, pieces, avis, urgent, etat, jours) in enumerate(REQUETES, start=1):

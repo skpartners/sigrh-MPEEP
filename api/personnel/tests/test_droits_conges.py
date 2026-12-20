@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from personnel import depot_conge
@@ -39,7 +40,7 @@ def _demande(api, auth, **corps):
 
 
 def test_reliquat_se_prend_en_annee_courante_et_la_demande_garde_son_exercice(api):
-    n = date.today().year
+    n = timezone.localdate().year
     _droits(**{f"a{n - 2}": (10, 0), f"a{n - 1}": (30, 0)})
     auth = _jeton(api, "DRH-2018-044")
 
@@ -56,7 +57,7 @@ def test_reliquat_se_prend_en_annee_courante_et_la_demande_garde_son_exercice(ap
 
 
 def test_exercice_sans_droit_refuse_et_defaut_sur_n_moins_un(api):
-    n = date.today().year
+    n = timezone.localdate().year
     _droits(**{f"a{n - 2}": (10, 10), f"a{n - 1}": (30, 0)})
     auth = _jeton(api, "DRH-2018-044")
     assert _demande(api, auth, exercice=n - 2, debut=f"{n}-11-02", fin=f"{n}-11-08").status_code == 400
@@ -76,7 +77,7 @@ def test_la_tranche_la_plus_ancienne_se_demande_d_abord(api, monkeypatch):
 def test_consommation_imputee_sur_l_exercice_choisi(api):
     from personnel.droits_conges import consommer
 
-    n = date.today().year
+    n = timezone.localdate().year
     agent = Agent.objects.get(matricule=MATRICULE)
     _droits(**{f"a{n - 2}": (10, 0), f"a{n - 1}": (30, 0)})
     consommer(agent, 12, n - 1)
@@ -85,7 +86,7 @@ def test_consommation_imputee_sur_l_exercice_choisi(api):
 
 
 def test_le_drh_annule_un_reliquat_mais_pas_n_moins_un(api):
-    n = date.today().year
+    n = timezone.localdate().year
     _droits(**{f"a{n - 2}": (10, 4), f"a{n - 1}": (30, 0)})
     agent = Agent.objects.get(matricule=MATRICULE)
     avant = agent.reliquat_conges
@@ -113,15 +114,15 @@ def test_les_plages_deja_prises_par_les_collegues_de_la_structure_sont_visibles(
     moi = Agent.objects.get(matricule=MATRICULE)
     collegue = Agent.objects.filter(structure=moi.structure).exclude(matricule=MATRICULE).first()
     assert collegue is not None
-    n = date.today().year
+    n = timezone.localdate().year
     Demande.objects.create(
         reference="CG-TEST-1", agent=collegue, nature="Congé annuel (6 j)", categorie="conge",
-        etape="Étape 2 : chef de service", responsable="Chef", echeance="", depose_le=date.today(),
+        etape="Étape 2 : chef de service", responsable="Chef", echeance="", depose_le=timezone.localdate(),
         debut=date(n, 12, 1), fin=date(n, 12, 7),
     )
     Demande.objects.create(
         reference="CG-TEST-2", agent=collegue, nature="Congé annuel (3 j)", categorie="conge",
-        etape="Refusée", responsable="Chef", echeance="", depose_le=date.today(),
+        etape="Refusée", responsable="Chef", echeance="", depose_le=timezone.localdate(),
         debut=date(n, 12, 20), fin=date(n, 12, 23),
     )
     visibles = _collegues(User.objects.get(username=MATRICULE), n)

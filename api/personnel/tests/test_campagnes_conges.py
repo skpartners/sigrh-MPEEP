@@ -1,7 +1,8 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 pytestmark = pytest.mark.django_db
@@ -54,7 +55,7 @@ def test_le_registre_grh_montre_les_conges_deposes_par_les_agents(api):
 
     drh = _jeton(api, "DRH-2018-044")
     agent = Agent.objects.get(matricule="340188P")
-    jour = date.today()
+    jour = timezone.localdate()
     # Une demande déposée depuis l'espace de l'agent, au visa du chef de service.
     reponse = api.post(
         f"/api/v1/agents/{agent.matricule}/conges/demande/",
