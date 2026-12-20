@@ -11,7 +11,8 @@ from pathlib import Path
 from django.db import transaction
 from django.utils import timezone
 
-from .dotation_agents import _compte, _nom, _notifier, _reference, appliquer_rattachement, structure_actuelle
+from .outils import notifier
+from .dotation_agents import _compte, _nom, _reference, appliquer_rattachement, structure_actuelle
 from .models import Agent, Demande, EntiteTutelle, EtapeParcours, Mutation, VisaDemande
 
 CATEGORIE = "mutation"
@@ -76,7 +77,7 @@ def deposer(demandeur, agent: Agent, structure_id, motif: str, souhaitee, docume
             origine_nom=actuelle.nom if actuelle else agent.structure, motif=motif, date_souhaitee=souhaitee,
         )
         if pour_un_autre:
-            _notifier(
+            notifier(
                 _compte(agent), "Demande de mutation vous concernant",
                 f"{nom_demandeur} demande votre mutation vers {destination.nom} : {motif}", f"/app/agents/{agent.matricule}?onglet=disposition",
             )
@@ -121,7 +122,7 @@ def _informer(item: Mutation, titre: str, message: str) -> None:
     if item.demandeur_id and item.demandeur_id != getattr(destinataires[0], "pk", None):
         destinataires.append(item.demandeur)
     for compte in destinataires:
-        _notifier(compte, titre, message, lien)
+        notifier(compte, titre, message, lien)
 
 
 def ligne(item: Mutation, portee=None) -> dict:

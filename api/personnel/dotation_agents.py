@@ -20,7 +20,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .outils import prochaine_reference
+from .outils import notifier, prochaine_reference
 from .besoins import _est_pilote
 from .models import (
     Agent,
@@ -30,7 +30,6 @@ from .models import (
     EtapeParcours,
     MiseADisposition,
     MouvementAgent,
-    Notification,
     PositionAdministrative,
     Redeploiement,
 )
@@ -69,15 +68,6 @@ def _agent_du_compte(user) -> Agent | None:
 def _superieur_de(user, agent: Agent) -> bool:
     """La hiérarchie de l'agent : un compte qui le supervise, jamais l'agent lui-même."""
     return user.username != agent.matricule and agent_visible(user, agent)
-
-
-def _notifier(destinataire: User | None, titre: str, message: str, lien: str) -> None:
-    if destinataire is None:
-        return
-    Notification.objects.create(
-        destinataire=destinataire, categorie=Notification.Categorie.SYSTEME, titre=titre[:160], message=message[:280],
-        lien=lien[:200], creee_le=timezone.now(),
-    )
 
 
 def _compte(agent: Agent) -> User | None:
@@ -320,7 +310,7 @@ def creer_mouvement(request):
         if fichier is not None:
             item.document.save(Path(fichier.name).name, fichier, save=True)
         appliquer_rattachement(agent, valeurs["structure"])
-        _notifier(_compte(agent), f"{libelle}", f"Vous êtes rattaché à {valeurs['structure'].nom} à compter du {valeurs['date_effet']:%d/%m/%Y}.", f"/app/agents/{agent.matricule}")
+        notifier(_compte(agent), f"{libelle}", f"Vous êtes rattaché à {valeurs['structure'].nom} à compter du {valeurs['date_effet']:%d/%m/%Y}.", f"/app/agents/{agent.matricule}")
     return Response(ligne_mouvement(item), status=201)
 
 
@@ -393,8 +383,8 @@ def effectuer_redeploiement(request, pk: int):
         item.observation = " ".join(str(request.data.get("observation") or item.observation).split())[:240]
         item.save()
         appliquer_rattachement(agent, item.structure_destination)
-        _notifier(_compte(agent), "Redéploiement effectif", f"Vous êtes redéployé vers {item.structure_destination.nom} à compter du {effet:%d/%m/%Y}.", f"/app/agents/{agent.matricule}")
-        _notifier(item.initiateur, "Redéploiement effectué", f"{agent.nom_complet} a rejoint {item.structure_destination.nom}.", "/app/agents")
+        notifier(_compte(agent), "Redéploiement effectif", f"Vous êtes redéployé vers {item.structure_destination.nom} à compter du {effet:%d/%m/%Y}.", f"/app/agents/{agent.matricule}")
+        notifier(item.initiateur, "Redéploiement effectué", f"{agent.nom_complet} a rejoint {item.structure_destination.nom}.", "/app/agents")
     return Response(ligne_redeploiement(item))
 
 
@@ -461,7 +451,7 @@ def constater_disposition(request, pk: int):
                 demande = item.demande
                 demande.etape, demande.echeance = "Clôturée : mise à disposition constatée par la DRH", f"Constatée le {item.constate_le:%d/%m/%Y}"
                 demande.save(update_fields=["etape", "echeance"])
-            _notifier(_compte(item.agent), "Mise à disposition constatée", f"La DRH a constaté votre mise à disposition auprès de {item.structure_accueil}.", f"/app/agents/{item.agent.matricule}?onglet=disposition")
+            notifier(_compte(item.agent), "Mise à disposition constatée", f"La DRH a constaté votre mise à disposition auprès de {item.structure_accueil}.", f"/app/agents/{item.agent.matricule}?onglet=disposition")
     return Response(ligne_disposition(item))
 
 
@@ -597,7 +587,7 @@ def demander_disposition(request):
             avis_document=avis, depose_le=aujourd_hui,
         )
         chef = getattr(getattr(request.user, "profil", None), "superieur", None)
-        _notifier(chef, "Mise à disposition à examiner", f"{agent.nom_complet} demande sa mise à disposition auprès de {structure}.", f"/app/agents/{chef.username}?onglet=disposition" if chef else "/app")
+        notifier(chef, "Mise à disposition à examiner", f"{agent.nom_complet} demande sa mise à disposition auprès de {structure}.", f"/app/agents/{chef.username}?onglet=disposition" if chef else "/app")
     return Response(ligne_disposition(item), status=201)
 
 
@@ -627,7 +617,7 @@ def decider_disposition(request, pk: int):
             demande.responsable, demande.echeance = ("DRH", "À constater") if accepte else (_nom(request.user), "Clôturée")
             demande.save(update_fields=["etape", "responsable", "echeance"])
         titre = "Mise à disposition acceptée" if accepte else "Mise à disposition rejetée"
-        _notifier(_compte(item.agent), titre, (motif or "Votre hiérarchie a accepté votre demande, la DRH la constatera.")[:280], f"/app/agents/{item.agent.matricule}?onglet=disposition")
+        notifier(_compte(item.agent), titre, (motif or "Votre hiérarchie a accepté votre demande, la DRH la constatera.")[:280], f"/app/agents/{item.agent.matricule}?onglet=disposition")
     return Response(ligne_disposition(item))
 
 
@@ -662,9 +652,9 @@ def declencher_redeploiement(request):
             structure_origine=actuelle, origine_nom="" if actuelle else agent.structure, structure_destination=destination, motif=motif,
             date_effet=effet, depose_le=aujourd_hui,
         )
-        _notifier(_compte(agent), "Redéploiement engagé", f"Votre hiérarchie engage votre redéploiement vers {destination.nom} : {motif}", f"/app/agents/{agent.matricule}?onglet=disposition")
+        notifier(_compte(agent), "Redéploiement engagé", f"Votre hiérarchie engage votre redéploiement vers {destination.nom} : {motif}", f"/app/agents/{agent.matricule}?onglet=disposition")
         chef = getattr(getattr(request.user, "profil", None), "superieur", None)
-        _notifier(chef, "Redéploiement à prendre en connaissance", f"{agent.nom_complet} est redéployé vers {destination.nom} : {motif}", f"/app/agents/{chef.username}?onglet=disposition" if chef else "/app")
+        notifier(chef, "Redéploiement à prendre en connaissance", f"{agent.nom_complet} est redéployé vers {destination.nom} : {motif}", f"/app/agents/{chef.username}?onglet=disposition" if chef else "/app")
     return Response(ligne_redeploiement(item), status=201)
 
 

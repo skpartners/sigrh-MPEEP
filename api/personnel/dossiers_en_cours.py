@@ -15,7 +15,6 @@ est désactivée) ; à la date de prochaine relance, ceux qui ont une part ouver
 des échéances) ; ceux qui décident du dossier peuvent en corriger les informations après sa création, chaque changement étant journalisé.
 """
 
-from datetime import date
 from pathlib import Path
 
 from django.contrib.auth.models import User
@@ -28,7 +27,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .outils import prochaine_reference
+from .outils import date_stricte, prochaine_reference, tronquer
 from .communication import EXTENSIONS, TAILLE_MAX, _est_drh
 from .dossiers_perimetre import (
     INSTRUCTIONS,
@@ -97,20 +96,6 @@ def _visibles(user):
     if _superviseur(user) or _suivi_general(user):
         return DossierEnCours.objects.filter(Q(confidentiel=False) | concerne).distinct()
     return DossierEnCours.objects.filter(concerne).distinct()
-
-
-def _texte(valeur, maximum: int) -> str:
-    return str(valeur or "").strip()[:maximum]
-
-
-def _date(valeur):
-    texte = str(valeur or "").strip()
-    if not texte:
-        return None
-    try:
-        return date.fromisoformat(texte)
-    except ValueError:
-        raise ValueError("Une date n'est pas valide : indiquez-la au format AAAA-MM-JJ.") from None
 
 
 def _booleen(valeur) -> bool:
@@ -313,7 +298,7 @@ def _reference() -> str:
 
 
 def _compte(identifiant) -> User | None:
-    nom = _texte(identifiant, 150)
+    nom = tronquer(identifiant, 150)
     return User.objects.filter(username=nom, is_active=True, profil__isnull=False).first() if nom else None
 
 
@@ -385,7 +370,7 @@ def dossiers(request):
             }
         )
     donnees = request.data
-    nature = _texte(donnees.get("nature"), 10) or DossierEnCours.Nature.COURRIER
+    nature = tronquer(donnees.get("nature"), 10) or DossierEnCours.Nature.COURRIER
     if nature not in DossierEnCours.Nature.values:
         return Response({"detail": "La nature du dossier est inconnue : courrier ou tâche."}, status=400)
     tache = nature == DossierEnCours.Nature.TACHE
@@ -393,14 +378,14 @@ def dossiers(request):
         return Response({"detail": "On ne confie une tâche qu'à ses collaborateurs ou à ses services : vous n'en avez pas."}, status=403)
     if not tache and not _peut_enregistrer(request.user):
         return Response({"detail": "L'enregistrement d'un courrier est réservé aux secrétaires, gestionnaires et responsables."}, status=403)
-    objet = _texte(donnees.get("objet"), 240)
+    objet = tronquer(donnees.get("objet"), 240)
     if not objet:
         return Response({"detail": "Indiquez l'objet de la tâche." if tache else "Indiquez l'objet du dossier."}, status=400)
     try:
         # Une tâche n'a ni courrier ni date d'arrivée : elle part du jour où elle est confiée.
-        recu = timezone.localdate() if tache else (_date(donnees.get("recu_le")) or timezone.localdate())
-        delai, relance = _date(donnees.get("delai")), _date(donnees.get("prochaine_relance"))
-        delai_imputation = _date(donnees.get("delai_imputation")) or delai
+        recu = timezone.localdate() if tache else (date_stricte(donnees.get("recu_le")) or timezone.localdate())
+        delai, relance = date_stricte(donnees.get("delai")), date_stricte(donnees.get("prochaine_relance"))
+        delai_imputation = date_stricte(donnees.get("delai_imputation")) or delai
     except ValueError as erreur:
         return Response({"detail": str(erreur)}, status=400)
     fichier = request.FILES.get("fichier")
@@ -411,15 +396,15 @@ def dossiers(request):
     if not peut_agir_pour(request.user, impute_par):
         return Response({"detail": "Vous ne pouvez imputer qu'en votre nom, ou au nom de votre responsable ou de celui de votre structure."}, status=403)
     try:
-        date_courrier = None if tache else _date(donnees.get("date_courrier"))
+        date_courrier = None if tache else date_stricte(donnees.get("date_courrier"))
     except ValueError as erreur:
         return Response({"detail": str(erreur)}, status=400)
     cadre = cadre_des_responsables(request.user, impute_par)
     for compte, libelle in ((suivi, "Responsable du suivi"), (execution, "Responsable de l'exécution")):
         if compte is not None and compte.pk not in cadre:
             return Response({"detail": f"{libelle} : ce compte ne fait pas partie de vos collaborateurs ni de vos services."}, status=400)
-    instruction = _texte(donnees.get("instruction"), 2000)
-    traitement = _texte(donnees.get("traitement"), 2000)
+    instruction = tronquer(donnees.get("instruction"), 2000)
+    traitement = tronquer(donnees.get("traitement"), 2000)
     cochees = cases_valides(_valeurs(donnees, "instructions_cochees"))
     cibles, erreur = resoudre(impute_par, _comptes(donnees, "impute_a"), _valeurs(donnees, "impute_services"))
     if erreur:
@@ -432,9 +417,9 @@ def dossiers(request):
         return Response({"detail": "Choisissez à qui confier la tâche : un collaborateur ou un service."}, status=400)
     with transaction.atomic():
         dossier = DossierEnCours.objects.create(
-            reference=_reference(), nature=nature, objet=objet, provenance="" if tache else _texte(donnees.get("provenance"), 200), recu_le=recu,
+            reference=_reference(), nature=nature, objet=objet, provenance="" if tache else tronquer(donnees.get("provenance"), 200), recu_le=recu,
             traitement=traitement, delai=delai,
-            reference_courrier="" if tache else _texte(donnees.get("reference_courrier"), 80), date_courrier=date_courrier,
+            reference_courrier="" if tache else tronquer(donnees.get("reference_courrier"), 80), date_courrier=date_courrier,
             responsable_suivi=suivi, responsable_execution=execution, enregistre_par=request.user, piece=fichier or "", prochaine_relance=relance,
             cloture_auto=_booleen(donnees.get("cloture_auto")) if "cloture_auto" in donnees else True,
             confidentiel=_booleen(donnees.get("confidentiel")),
@@ -537,7 +522,7 @@ def _modifier(request, existant: DossierEnCours):
     for cle, maximum, libelle, avec_valeurs in CHAMPS_TEXTE:
         if cle not in donnees or cle in sans_objet:
             continue
-        nouveau = _texte(donnees.get(cle), maximum)
+        nouveau = tronquer(donnees.get(cle), maximum)
         if cle == "objet" and not nouveau:
             return None, Response({"detail": "L'objet du dossier ne peut pas être vide."}, status=400)
         ancien = getattr(existant, cle)
@@ -549,7 +534,7 @@ def _modifier(request, existant: DossierEnCours):
         if cle not in donnees or cle in sans_objet:
             continue
         try:
-            nouveau = _date(donnees.get(cle))
+            nouveau = date_stricte(donnees.get(cle))
         except ValueError as erreur:
             return None, Response({"detail": str(erreur)}, status=400)
         if nouveau is None and cle == "recu_le":
@@ -564,7 +549,7 @@ def _modifier(request, existant: DossierEnCours):
     for cle, libelle, role in CHAMPS_RESPONSABLE:
         if cle not in donnees:
             continue
-        brut = _texte(donnees.get(cle), 150)
+        brut = tronquer(donnees.get(cle), 150)
         nouveau = _compte(brut) if brut else None
         if brut and nouveau is None:
             return None, Response({"detail": f"{libelle} : ce compte n'existe pas ou n'est plus actif."}, status=400)
@@ -658,10 +643,10 @@ def imputer(request, pk: int):
     if not cibles:
         return Response({"detail": "Choisissez au moins un collaborateur ou un service à qui imputer le dossier."}, status=400)
     try:
-        delai = _date(request.data.get("delai"))
+        delai = date_stricte(request.data.get("delai"))
     except ValueError as erreur:
         return Response({"detail": str(erreur)}, status=400)
-    creees = _imputer(existant, request.user, de, cibles, _texte(request.data.get("instruction"), 2000), delai, cases_valides(_valeurs(request.data, "instructions_cochees")))
+    creees = _imputer(existant, request.user, de, cibles, tronquer(request.data.get("instruction"), 2000), delai, cases_valides(_valeurs(request.data, "instructions_cochees")))
     if not creees:
         return Response({"detail": "Ces personnes ont déjà ce dossier en cours."}, status=409)
     return Response(_detail(existant, request.user), status=201)
@@ -673,7 +658,7 @@ def avancement(request, pk: int):
     existant = _accessible(request, pk)
     if not _droits(existant, request.user)["avancer"]:
         return Response({"detail": "Ce dossier est traité définitivement."}, status=409)
-    texte = _texte(request.data.get("texte"), 2000)
+    texte = tronquer(request.data.get("texte"), 2000)
     if not texte:
         return Response({"detail": "Indiquez où en est le dossier."}, status=400)
     _journaliser(existant, request.user, JournalDossier.Nature.AVANCEMENT, texte)
@@ -689,7 +674,7 @@ def avancement(request, pk: int):
 def statut(request, pk: int):
     existant = _accessible(request, pk)
     nouveau = str(request.data.get("statut") or "")
-    texte = _texte(request.data.get("texte"), 2000)
+    texte = tronquer(request.data.get("texte"), 2000)
     droits = _droits(existant, request.user)
     fiches = _Fiches()
     qui = fiches(request.user)["nom_complet"]
@@ -734,9 +719,9 @@ def relancer(request, pk: int):
     existant = _accessible(request, pk)
     if not _droits(existant, request.user)["relancer"]:
         return Response({"detail": "Seuls ceux qui suivent le dossier, l'ont imputé ou l'ont enregistré peuvent le relancer."}, status=403)
-    texte = _texte(request.data.get("texte"), 2000)
+    texte = tronquer(request.data.get("texte"), 2000)
     try:
-        prochaine = _date(request.data.get("prochaine_relance"))
+        prochaine = date_stricte(request.data.get("prochaine_relance"))
     except ValueError as erreur:
         return Response({"detail": str(erreur)}, status=400)
     en_cours = list(existant.imputations.filter(terminee_le__isnull=True).select_related("a_user"))
@@ -765,7 +750,7 @@ def terminer(request, pk: int):
         return Response({"detail": "Vous avez déjà rendu votre part."}, status=409)
     if imputation.dossier.statut == S.TRAITE:
         return Response({"detail": "Ce dossier est traité définitivement."}, status=409)
-    texte = _texte(request.data.get("texte"), 2000)
+    texte = tronquer(request.data.get("texte"), 2000)
     imputation.terminee_le, imputation.compte_rendu = timezone.now(), texte
     imputation.save(update_fields=["terminee_le", "compte_rendu"])
     dossier_vise = imputation.dossier

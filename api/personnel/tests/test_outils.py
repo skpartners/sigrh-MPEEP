@@ -32,3 +32,41 @@ def test_les_series_sont_independantes():
 def test_depasse_la_largeur_sans_casser():
     _ticket("TKT-2026-9999")
     assert prochaine_reference(TicketDsi, "reference", "TKT-2026-", 4) == "TKT-2026-10000"
+
+
+def test_tronquer_nettoie_et_coupe():
+    from personnel.outils import tronquer
+
+    assert tronquer("  bonjour  ", 4) == "bonj"
+    assert tronquer(None, 10) == ""
+    assert tronquer(12, 10) == "12"
+
+
+def test_date_stricte():
+    from datetime import date
+
+    import pytest
+
+    from personnel.outils import date_stricte
+
+    assert date_stricte("") is None
+    assert date_stricte(None) is None
+    assert date_stricte(" 2026-12-20 ") == date(2026, 12, 20)
+    with pytest.raises(ValueError, match="AAAA-MM-JJ"):
+        date_stricte("20/12/2026")
+
+
+@pytest.mark.django_db
+def test_notifier_coupe_aux_longueurs_du_modele_et_ignore_l_absent():
+    from django.contrib.auth.models import User
+
+    from personnel.models import Notification
+    from personnel.outils import notifier
+
+    notifier(None, "Titre", "Message")
+    assert Notification.objects.count() == 0
+    compte = User.objects.create_user("notif-test", password="x")
+    notifier(compte, "T" * 300, "M" * 400, "/app/" + "x" * 300)
+    n = Notification.objects.get(destinataire=compte)
+    assert (len(n.titre), len(n.message), len(n.lien)) == (160, 280, 200)
+    assert n.categorie == Notification.Categorie.SYSTEME

@@ -4,7 +4,6 @@ La gestion est ouverte aux comptes habilités sur le module « Projets et étude
 que les projets dont ils sont membres : leurs organes, et les communications qui leur sont adressées.
 """
 
-from datetime import date
 from pathlib import Path
 
 from django.contrib.auth.models import User
@@ -17,6 +16,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .outils import date_stricte, tronquer
 from .communication import EXTENSIONS, TAILLE_MAX
 from .habilitations_defaut import FONCTION_PROJETS, MODULE_PROJETS
 from .models import Agent, CommunicationProjet, MembreProjet, Notification, OrganeProjet, ProjetRH
@@ -50,20 +50,6 @@ def _projets_visibles(user):
 
 def _projet_accessible(user, pk: int) -> ProjetRH | None:
     return _projets_visibles(user).filter(pk=pk).first()
-
-
-def _texte(valeur, maximum: int) -> str:
-    return str(valeur or "").strip()[:maximum]
-
-
-def _date(valeur):
-    texte = str(valeur or "").strip()
-    if not texte:
-        return None
-    try:
-        return date.fromisoformat(texte)
-    except ValueError:
-        raise ValueError("Une date n'est pas valide : indiquez-la au format AAAA-MM-JJ.") from None
 
 
 def _quand(moment) -> str:
@@ -195,18 +181,18 @@ def projets(request):
     refus = _refus_gestion(request.user)
     if refus:
         return refus
-    intitule = _texte(request.data.get("intitule"), 200)
+    intitule = tronquer(request.data.get("intitule"), 200)
     nature = str(request.data.get("nature") or ProjetRH.Nature.PROJET)
     if not intitule:
         return Response({"detail": "Indiquez l'intitulé du projet."}, status=400)
     if nature not in NATURES:
         return Response({"detail": "Choisissez s'il s'agit d'un projet ou d'une étude."}, status=400)
     try:
-        debut, echeance = _date(request.data.get("debut")), _date(request.data.get("echeance"))
+        debut, echeance = date_stricte(request.data.get("debut")), date_stricte(request.data.get("echeance"))
     except ValueError as erreur:
         return Response({"detail": str(erreur)}, status=400)
     projet = ProjetRH.objects.create(
-        intitule=intitule, nature=nature, description=_texte(request.data.get("description"), 4000), debut=debut, echeance=echeance, cree_par=request.user,
+        intitule=intitule, nature=nature, description=tronquer(request.data.get("description"), 4000), debut=debut, echeance=echeance, cree_par=request.user,
     )
     return Response(_detail(projet, request.user), status=201)
 
@@ -251,12 +237,12 @@ def projet(request, pk: int):
     donnees = request.data
     try:
         if "intitule" in donnees:
-            intitule = _texte(donnees.get("intitule"), 200)
+            intitule = tronquer(donnees.get("intitule"), 200)
             if not intitule:
                 return Response({"detail": "L'intitulé ne peut pas être vide."}, status=400)
             existant.intitule = intitule
         if "description" in donnees:
-            existant.description = _texte(donnees.get("description"), 4000)
+            existant.description = tronquer(donnees.get("description"), 4000)
         if "nature" in donnees:
             if donnees["nature"] not in NATURES:
                 return Response({"detail": "Choisissez s'il s'agit d'un projet ou d'une étude."}, status=400)
@@ -266,9 +252,9 @@ def projet(request, pk: int):
                 return Response({"detail": "Statut inconnu."}, status=400)
             existant.statut = donnees["statut"]
         if "debut" in donnees:
-            existant.debut = _date(donnees.get("debut"))
+            existant.debut = date_stricte(donnees.get("debut"))
         if "echeance" in donnees:
-            existant.echeance = _date(donnees.get("echeance"))
+            existant.echeance = date_stricte(donnees.get("echeance"))
     except ValueError as erreur:
         return Response({"detail": str(erreur)}, status=400)
     existant.save()
@@ -282,13 +268,13 @@ def organes(request, pk: int):
     if refus:
         return refus
     existant = get_object_or_404(ProjetRH, pk=pk)
-    nom = _texte(request.data.get("nom"), 120)
+    nom = tronquer(request.data.get("nom"), 120)
     if not nom:
         return Response({"detail": "Indiquez le nom de l'organe (comité technique, groupe de travail, secrétariat…)."}, status=400)
     if existant.organes.filter(nom__iexact=nom).exists():
         return Response({"detail": "Ce projet a déjà un organe de ce nom."}, status=409)
     ordre = existant.organes.count()
-    OrganeProjet.objects.create(projet=existant, nom=nom, description=_texte(request.data.get("description"), 240), ordre=ordre)
+    OrganeProjet.objects.create(projet=existant, nom=nom, description=tronquer(request.data.get("description"), 240), ordre=ordre)
     return Response(_detail(existant, request.user), status=201)
 
 
@@ -303,12 +289,12 @@ def organe(request, pk: int):
     if request.method == "DELETE":
         existant.delete()
         return Response(_detail(parent, request.user))
-    nom = _texte(request.data.get("nom"), 120) or existant.nom
+    nom = tronquer(request.data.get("nom"), 120) or existant.nom
     if parent.organes.filter(nom__iexact=nom).exclude(pk=existant.pk).exists():
         return Response({"detail": "Ce projet a déjà un organe de ce nom."}, status=409)
     existant.nom = nom
     if "description" in request.data:
-        existant.description = _texte(request.data.get("description"), 240)
+        existant.description = tronquer(request.data.get("description"), 240)
     existant.save()
     return Response(_detail(parent, request.user))
 
@@ -324,13 +310,13 @@ def membres(request, pk: int):
     brut = request.data.get("matricules") or []
     if isinstance(brut, str):
         brut = brut.replace(";", ",").replace("\n", ",").split(",")
-    matricules = [_texte(valeur, 40) for valeur in brut]
+    matricules = [tronquer(valeur, 40) for valeur in brut]
     matricules = list(dict.fromkeys(valeur for valeur in matricules if valeur))
     if not matricules:
         return Response({"detail": "Indiquez au moins un matricule."}, status=400)
     connus = _agents(matricules)
     inconnus = [valeur for valeur in matricules if valeur not in connus]
-    role = _texte(request.data.get("fonction"), 120)
+    role = tronquer(request.data.get("fonction"), 120)
     deja = set(cible.membres.values_list("matricule", flat=True))
     nouveaux = [valeur for valeur in matricules if valeur in connus and valeur not in deja]
     with transaction.atomic():
@@ -358,7 +344,7 @@ def membre(request, pk: int):
     if request.method == "DELETE":
         existant.delete()
     else:
-        existant.fonction = _texte(request.data.get("fonction"), 120)
+        existant.fonction = tronquer(request.data.get("fonction"), 120)
         existant.save(update_fields=["fonction"])
     return Response(_detail(parent, request.user))
 
@@ -371,8 +357,8 @@ def communiquer(request, pk: int):
     if refus:
         return refus
     existant = get_object_or_404(ProjetRH, pk=pk)
-    objet = _texte(request.data.get("objet"), 200)
-    message = _texte(request.data.get("message"), 5000)
+    objet = tronquer(request.data.get("objet"), 200)
+    message = tronquer(request.data.get("message"), 5000)
     if not objet or not message:
         return Response({"detail": "Indiquez l'objet et le message."}, status=400)
     voulus = set()

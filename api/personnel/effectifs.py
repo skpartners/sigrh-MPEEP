@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .outils import prochaine_reference
+from .outils import notifier, prochaine_reference
 from .taches import en_arriere_plan
 from .classeur import habiller
 from .nomenclature import FAMILLES, SOURCE
@@ -29,7 +29,6 @@ from .models import (
     PoleMinisteriel,
     ExerciceDotation,
     JournalEffectif,
-    Notification,
     Passerelle,
 )
 
@@ -79,17 +78,6 @@ def _auteur(user) -> str:
     nom = user.get_full_name() or user.username
     fonction = getattr(profil, "fonction", "")
     return f"{nom} ({fonction})" if fonction else nom
-
-
-def _notifier(user, titre: str, message: str, lien: str) -> None:
-    Notification.objects.create(
-        destinataire=user,
-        categorie=Notification.Categorie.SYSTEME,
-        titre=titre[:160],
-        message=message[:280],
-        lien=lien,
-        creee_le=timezone.now(),
-    )
 
 
 def _journal(user, titre: str) -> None:
@@ -332,7 +320,7 @@ def creer_plan(request):
             **champs,
         )
         _journal(request.user, f"{item.get_nature_display()} · {item.reference} · {item.entite.nom}")
-        _notifier(
+        notifier(
             request.user,
             f"{item.get_nature_display()} enregistrée",
             f"{item.reference} · {item.poste} · {item.entite.nom}",
@@ -403,7 +391,7 @@ def notifier_dotation(request, reference: str):
         item.notifiee = True
         item.save(update_fields=["notifiee"])
         _journal(request.user, f"Notification {item.reference} · {item.entite.nom}")
-        _notifier(
+        notifier(
             request.user,
             "Demande de dotation notifiée",
             f"{item.reference} · {item.poste}",
@@ -592,7 +580,7 @@ def lancer_appel(request):
             alerte.save(update_fields=["traitee"])
             creees.append(item.reference)
         _journal(request.user, f"Appel à candidatures · {len(creees)} plan(s)")
-        _notifier(
+        notifier(
             request.user,
             "Appel à candidatures ouvert",
             ", ".join(creees),
