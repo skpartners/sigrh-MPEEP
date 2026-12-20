@@ -627,8 +627,11 @@ def tableau(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 @en_arriere_plan("État des congés")
-def exporter(_request):
+def exporter(request):
     """PDF de l'état des congés : soldes, calendriers de l'exercice et demandes en cours."""
+    # L'état couvre tout le ministère (soldes et demandes de chaque agent) : il est réservé à la DRH et à l'équipe RH.
+    if not (_est_drh(request.user) or _est_rh(request.user)):
+        return Response({"detail": "Cet état est réservé à la DRH et à l'équipe RH."}, status=403)
     from .rapports.documents import rendre_etat_conges
 
     annee = timezone.localdate().year

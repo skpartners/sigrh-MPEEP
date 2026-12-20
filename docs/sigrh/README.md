@@ -20,6 +20,7 @@ Ce dossier décrit **le produit tel que le code le fait aujourd'hui** (dépôt `
 | 11 | [Statistiques et tableau croisé](11-statistiques.md) | Le cube, le tableau croisé dynamique, les états composés |
 | 12 | [Cas d'usage](12-cas-d-usage.md) | De l'ouverture de la connexion à la fin de carrière : l'histoire complète, cas fictif |
 | 13 | [Installation](13-installation.md) | Poste de développement et serveur de production |
+| 14 | [Recette](14-recette.md) | Environnement de recette, contrôles automatiques, scénario sur appareils |
 
 Les Word se génèrent depuis ces fichiers : voir [word/README.md](word/README.md).
 

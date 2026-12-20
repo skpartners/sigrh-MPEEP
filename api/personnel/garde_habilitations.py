@@ -26,7 +26,9 @@ REGLES: tuple[tuple[tuple[str, ...], str, str | None, tuple[str, ...]], ...] = (
     (("circuits/configuration/", "circuits/elements/", "circuits/actes/", "circuits/modeles/"), STATS, "Circuits et habilitations", ()),
     # Un préfixe précédé de « = » désigne exactement cette route.
     (("=carrieres/", "carrieres/registres/", "avancements/"), CARRIERES, "Situation administrative", ()),
-    (("carrieres/types-fin-carriere/",), CARRIERES, "Fin de carrière", ()),
+    (("carrieres/fin-de-carriere/", "carrieres/types-fin-carriere/"), CARRIERES, "Fin de carrière", ()),
+    # La publication en bloc des avis de mutation change l'état de tous les mouvements : réservée à la situation administrative.
+    (("=mouvements/publier/",), CARRIERES, "Situation administrative", ()),
     (("carrieres/discipline/",), CARRIERES, "Procédures disciplinaires", ()),
     (("carrieres/absences/", "absences/"), CARRIERES, "Absences", ()),
     (("carrieres/conges/",), CARRIERES, "Congés", ()),

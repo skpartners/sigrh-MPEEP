@@ -1,5 +1,20 @@
+import os
+
 import pytest
 from rest_framework.test import APIClient
+
+
+def pytest_configure(config):
+    """Garde d'environnement : les tests ne se lancent pas avec la configuration de production.
+
+    `SIGRH_ENV_FILE` désigne `api/.env` (PostgreSQL de production). Les tests créent et détruisent des bases et des comptes, et
+    `seed_demo` y charge des agents fictifs : tout cela n'a sa place que sur un poste de développement ou un environnement de recette.
+    """
+    if os.environ.get("SIGRH_ENV_FILE") and not os.environ.get("SIGRH_TESTS_SUR_RECETTE"):
+        raise pytest.UsageError(
+            "SIGRH_ENV_FILE est défini : cette session vise la configuration de production. Ouvrez un terminal ordinaire (base SQLite) "
+            "ou, pour un environnement de recette séparé, définissez SIGRH_TESTS_SUR_RECETTE=1."
+        )
 
 # Les routes publiques sont sous /sigrh ; les tests continuent d'écrire /api/v1/…
 _generique = APIClient.generic
