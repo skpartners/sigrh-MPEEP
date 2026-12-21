@@ -148,7 +148,7 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
             ouvrir();
           }
         }}
-        className={`${classeLigne} nav-item-in w-full text-left ${actif ? "" : ouvert ? "bg-white/20" : ""}`}
+        className={`${classeLigne} nav-item-in w-full text-left ${actif ? "" : ouvert ? "sous-menu-ouvert" : ""}`}
         style={{ "--i": rang } as CSSProperties}
       >
         <Icone nom={icone} className="shrink-0 text-lg" />
@@ -169,8 +169,9 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
               style={{ position: "fixed", left: position.left, top: position.top, zIndex: 60 }}
               onMouseEnter={ouvrir}
               onMouseLeave={fermerPlusTard}
-              className="sous-menu-fenetre min-w-[16rem] max-w-[22rem] rounded-xl border border-hairline/60 bg-white/95 p-1.5 shadow-xl backdrop-blur-2xl"
+              className="sous-menu-fenetre min-w-[16rem] max-w-[22rem] rounded-xl border-2 border-t-[5px] border-primary bg-white p-1.5 shadow-[0_20px_56px_rgba(70,25,0,0.45)]"
             >
+              <span aria-hidden="true" className="absolute -left-[11px] top-3 size-3.5 rotate-45 border-b-2 border-l-2 border-primary bg-white" />
               <p className="px-3 pt-1.5 pb-1 font-label-sm text-label-sm font-bold uppercase tracking-wider text-on-surface-variant">{titre}</p>
               {liste}
             </div>,

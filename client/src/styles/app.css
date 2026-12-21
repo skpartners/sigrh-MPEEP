@@ -1926,3 +1926,16 @@ html[data-integre] {
 @media (prefers-reduced-motion: reduce) {
   #app-sidebar a[aria-current="page"]::before { animation: none; background: none; }
 }
+
+/* Survol du menu latéral : un orange plus sombre que le fond, pour que la ligne se détache. */
+#app-sidebar .nav-lien:not([aria-current="page"]):not([aria-disabled="true"]):hover,
+#app-sidebar .nav-lien.sous-menu-ouvert,
+#app-sidebar .nav-lien[aria-expanded="true"] {
+  background-color: rgba(110, 40, 0, 0.42);
+  box-shadow: inset 3px 0 0 #ffffff;
+}
+/* La fenêtre du sous-menu garde sa bordure orange et son ombre profonde (la règle générale des menus les atténue). */
+.sous-menu-fenetre[role="menu"] {
+  border-color: var(--color-primary);
+  box-shadow: 0 20px 56px rgba(70, 25, 0, 0.45), 0 0 0 4px rgba(255, 255, 255, 0.55);
+}
