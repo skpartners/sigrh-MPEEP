@@ -154,7 +154,7 @@ function GardeRoute({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   return (
     <GardeErreurs cle={pathname}>
-      <Suspense fallback={<Chargement />}>{children}</Suspense>
+      <Suspense fallback={<Chargement className="min-h-dvh" />}>{children}</Suspense>
     </GardeErreurs>
   );
 }
