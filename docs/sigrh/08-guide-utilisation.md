@@ -1123,7 +1123,7 @@ La gestion prévisionnelle des emplois et des compétences suit un ordre : on **
 
 **À quoi ça sert.** Combler un déficit par un agent déjà en place ailleurs, demander une mutation sans lien avec un écart, et suivre les mutations et les positions administratives.
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Mobilité interne` → `Mutations et positions`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Mobilité interne`.
 
 **Ce que l'écran montre.**
 - **Déficits à combler en interne** : pour chaque emploi en déficit, le nombre qui manque et les **candidats** (agents sans poste, dans une structure où cet emploi est en surplus). Bouton **Demander la mutation** (DRH) : motif prérempli, date souhaitée facultative.
@@ -1144,7 +1144,7 @@ Ce module réunit trois écrans : l'**élaboration du plan de formation**, sa **
 
 **Qui y accède.** La sous-direction Formation continue de la DRH et les comptes habilités sur le module « Formation continue ». Les agents, eux, répondent à la collecte et candidatent depuis leur propre profil (§2.1, onglet *Formation*).
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Formation` → `Élaboration du plan de formation`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Formation` (au survol) → `Élaboration du plan de formation`.
 
 L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, chacun avec son compteur : **Besoins**, **Modules**, **Candidatures**, **Prestataires**, **Dossier de formation**.
 
@@ -1205,7 +1205,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **À quoi ça sert.** Suivre, session par session, qui est inscrit, où en est la formation et ce qui reste à faire.
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Formation` → `Mise en œuvre du plan de formation`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Formation` (au survol) → `Mise en œuvre du plan de formation`.
 
 ![Figure 58 — Mise en œuvre du plan de formation.](captures/58-formation-suivi.jpg)
 
@@ -1219,7 +1219,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **À quoi ça sert.** Mesurer ce que le plan a produit sur l'année.
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Formation` → `Bilan de la formation`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Formation` (au survol) → `Bilan de la formation`.
 
 ![Figure 59 — Bilan de la formation.](captures/59-formation-bilan.jpg)
 
@@ -1237,7 +1237,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **Qui y accède.** La DRH et l'administrateur chargent les fichiers de toutes les structures ; un gestionnaire RH charge celui de sa structure tant que l'exercice est ouvert (à confirmer à l'écran).
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Recrutement` → `Besoins en personnel exprimés par les structures`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Recrutement` (au survol) → `Besoins en personnel exprimés par les structures`.
 
 ![Figure 60 — Centralisation des besoins.](captures/60-besoins.jpg)
 
@@ -1254,7 +1254,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **À quoi ça sert.** Arbitrer, emploi par emploi, les besoins exprimés (décision D-07 : l'étape s'appelle « Conférence interne », le droit d'accès garde le nom « Conférence de programmation »).
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Recrutement` → `Conférence interne`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Recrutement` (au survol) → `Conférence interne`.
 
 ![Figure 62 — Besoins retenus en Conférence interne.](captures/62-conference.jpg)
 
@@ -1264,7 +1264,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 ### 6.3 Catalogue des mesures nouvelles
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Recrutement` → `Catalogue des mesures nouvelles`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Recrutement` (au survol) → `Catalogue des mesures nouvelles`.
 
 ![Figure 63 — Catalogue des mesures nouvelles.](captures/63-catalogue.jpg)
 
@@ -1274,7 +1274,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 **À quoi ça sert.** Suivre la mise en œuvre : qui est affecté où, qui est mis à disposition, qui est redéployé. Trois onglets avec compteur.
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Recrutement` → `Dotation`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Recrutement` (au survol) → `Dotation`.
 
 ![Figure 64 — Suivi des affectations.](captures/64-dotation-affectations.jpg)
 
@@ -1294,7 +1294,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 ### 6.5 Bilan de satisfaction des besoins
 
-**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Recrutement` → `Bilan de satisfaction`.
+**Où.** `GRH` → `I. Gestion des Postes, Effectifs et Compétences` → `Gestion des effectifs` → `Recrutement` (au survol) → `Bilan de satisfaction`.
 
 ![Figure 68 — Bilan de satisfaction des besoins.](captures/68-bilan-satisfaction.jpg)
 

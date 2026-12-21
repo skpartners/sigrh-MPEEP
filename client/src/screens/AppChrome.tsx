@@ -17,8 +17,9 @@ import { NotificationBell } from "./NotificationBell";
 import { IndicateurConnexion } from "../hors-ligne/IndicateurConnexion";
 import { PageIndisponible } from "../hors-ligne/PageIndisponible";
 import { Icone } from "../ui/Icone";
+import { SousMenuSurvol } from "../ui/SousMenuSurvol";
 import { IndicateurTaches } from "../ui/IndicateurTaches";
-import { destinationModule, lienActif, libellePage, menuAutorise, menuCourant, moduleAutorise, NAV, pageHorsHabilitation, repliHabilitation, SOUS_RUBRIQUES_A_VENIR, sousMenus, type LienNav } from "./navigation";
+import { destinationModule, lienActif, libellePage, menuAutorise, menuCourant, moduleAutorise, NAV, pageHorsHabilitation, repliHabilitation, ICONES_SOUS_RUBRIQUE, SOUS_RUBRIQUES_A_VENIR, sousMenus, type LienNav } from "./navigation";
 import { MarqueSigrh } from "../ui/MarqueSigrh";
 
 // Même palier que lg: de Tailwind (63,5 rem, voir @theme dans app.css) : il suit la taille de police du navigateur, et le zoom
@@ -294,6 +295,44 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 ) : null}
               </>) : null;
               if (replie) return titre ? <Fragment key={enfant.to}>{titre}</Fragment> : null;
+              if (enfant.sousRubrique) {
+                // Rubrique à plusieurs pages (Formation, Recrutement) : une seule ligne, les pages s'ouvrent au survol.
+                const precedent = enfants[rang - 1];
+                if (precedent?.sousRubrique === enfant.sousRubrique && precedent.sousGroupe === enfant.sousGroupe) return null;
+                const membres: typeof enfants = [];
+                for (let i = rang; i < enfants.length && enfants[i].sousRubrique === enfant.sousRubrique && enfants[i].sousGroupe === enfant.sousGroupe; i++) membres.push(enfants[i]);
+                const elements = membres.map((membre) => ({
+                  to: membre.to,
+                  libelle: membre.libelle,
+                  icone: membre.icone,
+                  end: membre.end,
+                  autorise: menuAutorise(me.data?.acces, membre.acces),
+                  actif: lienActif(membre.to, membre.end, pathname, hash),
+                }));
+                const groupeAutorise = elements.some((element) => element.autorise);
+                const groupeActif = elements.some((element) => element.autorise && element.actif);
+                const classeGroupe = `relative flex items-center rounded transition-colors ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!groupeAutorise ? "text-error cursor-not-allowed" : groupeActif ? "bg-background text-primary font-semibold shadow-sm" : "text-on-primary hover:bg-white/15"}`;
+                return (
+                  <Fragment key={enfant.to}>
+                    {titre}
+                    {groupeAutorise ? (
+                      <SousMenuSurvol
+                        titre={enfant.sousRubrique}
+                        icone={ICONES_SOUS_RUBRIQUE[enfant.sousRubrique] ?? enfant.icone}
+                        elements={elements}
+                        reduit={reduit}
+                        classeLigne={classeGroupe}
+                        actif={groupeActif}
+                      />
+                    ) : (
+                      <span title="Hors de votre habilitation" aria-disabled="true" className={classeGroupe}>
+                        <Icone nom={ICONES_SOUS_RUBRIQUE[enfant.sousRubrique] ?? enfant.icone} className="text-lg shrink-0" />
+                        <span className={reduit ? "sr-only" : "leading-snug"}>{enfant.sousRubrique}</span>
+                      </span>
+                    )}
+                  </Fragment>
+                );
+              }
               if (!autorise) {
                 return (
                   <Fragment key={enfant.to}>

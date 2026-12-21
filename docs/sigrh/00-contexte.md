@@ -106,6 +106,7 @@ README du dépôt, `docs/IMPORT_PERSONNEL.md`, et les comptes rendus de séances
 | D-13 | Le bilan de la formation ne porte plus de budget ni de montants. Les natures de formation remplacent les « cadres ». |
 | D-14 | « Gestion des carrières » devient « Gestion administrative » et reçoit la gestion des fins de carrière ; les distinctions passent sous « Politiques de motivation du personnel » ; « Action sociale » reste une carte vide en attente de son contenu. |
 | D-15 | Intitulés des domaines du menu GRH (21/12/2026) : « GPEC » est écrit en toutes lettres (*Gestion des Postes, Effectifs et Compétences*) et « Gestion » précède tous les domaines sauf Statistiques (« Gestion des politiques de motivation du personnel », « Gestion des documents publics et communication », « Gestion des projets et études RH »). Les noms des droits d'accès (module « GPEC » etc.) ne changent pas. |
+| D-16 | Le domaine « Gestion des Postes, Effectifs et Compétences » a deux grandes rubriques (21/12/2026) : **Cartographie** (cartographie des postes de travail) et **Gestion des effectifs**, qui regroupe **Mobilité interne** (ex-« Mutations et positions »), **Formation** et **Recrutement**. Dans le menu latéral, Formation et Recrutement s'ouvrent dans une fenêtre au survol (au toucher : un appui ; sur petit écran : liste dépliée sous la ligne). |
 
 ### Ouvertes
 

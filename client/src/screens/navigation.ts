@@ -1,7 +1,9 @@
 import type { SessionUser } from "../api/types";
 
 export type AccesMenu = { module: string; fonction?: string };
-export type EnfantNav = { to: string; libelle: string; end?: boolean; icone: string; acces: AccesMenu; groupe?: string; sousGroupe?: string };
+export type EnfantNav = { to: string; libelle: string; end?: boolean; icone: string; acces: AccesMenu; groupe?: string; sousGroupe?: string; sousRubrique?: string };
+/** Icône de la ligne d'une rubrique qui ouvre une fenêtre de pages au survol (menu latéral). */
+export const ICONES_SOUS_RUBRIQUE: Record<string, string> = { Formation: "school", Recrutement: "group_add" };
 /** Sous-rubriques prévues mais sans page pour l'instant : elles s'affichent juste avant la sous-rubrique indiquée. */
 export const SOUS_RUBRIQUES_A_VENIR: Record<string, string[]> = {};
 
@@ -51,15 +53,15 @@ export const NAV: SectionNav[] = [
           // Le tableau de bord de Mon espace, mais sur tout le personnel : réservé aux gestionnaires du personnel.
           { to: "/app/grh/tableau-de-bord", icone: "dashboard", libelle: "Tableau de bord du personnel", acces: { module: "Carrières & Actes", fonction: "Accueil" }, groupe: "Tableau de bord" },
           { to: "/app/gpec/cartographie", icone: "account_tree", libelle: "Cartographie des postes de travail", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Cartographie" },
-          { to: "/app/gpec/mobilite-interne", icone: "swap_horiz", libelle: "Mutations et positions", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Mobilité interne" },
-          { to: "/app/formation", icone: "edit_calendar", libelle: "Élaboration du plan de formation", acces: { module: "Formations", fonction: "Formation continue" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Formation" },
-          { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Mise en œuvre du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Formation" },
-          { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Formation" },
-          { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins en personnel exprimés par les structures", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Recrutement" },
-          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Recrutement" },
-          { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Recrutement" },
-          { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Recrutement" },
-          { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Recrutement" },
+          { to: "/app/gpec/mobilite-interne", icone: "swap_horiz", libelle: "Mobilité interne", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs" },
+          { to: "/app/formation", icone: "edit_calendar", libelle: "Élaboration du plan de formation", acces: { module: "Formations", fonction: "Formation continue" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Formation" },
+          { to: "/app/grh/formation/suivi", icone: "fact_check", libelle: "Mise en œuvre du plan de formation", acces: { module: "Formations", fonction: "Suivi du plan" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Formation" },
+          { to: "/app/grh/formation/bilan", icone: "analytics", libelle: "Bilan de la formation", acces: { module: "Formations", fonction: "Bilan de la formation" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Formation" },
+          { to: "/app/gpec/expression-des-besoins", icone: "post_add", libelle: "Besoins en personnel exprimés par les structures", acces: { module: "GPEC", fonction: "Expression des besoins" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Recrutement" },
+          { to: "/app/grh/programmation/conference", icone: "how_to_vote", libelle: "Besoins retenus en Conférence interne", acces: { module: "GPEC", fonction: "Conférence de programmation" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Recrutement" },
+          { to: "/app/grh/programmation/catalogue", icone: "menu_book", libelle: "Catalogue des mesures nouvelles", acces: { module: "GPEC", fonction: "Catalogue des mesures nouvelles" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Recrutement" },
+          { to: "/app/gpec/recrutement", icone: "domain_add", libelle: "Dotation", acces: { module: "GPEC", fonction: "Recrutement" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Recrutement" },
+          { to: "/app/grh/programmation/bilan", icone: "balance", libelle: "Bilan de satisfaction des besoins", acces: { module: "GPEC", fonction: "Bilan de satisfaction" }, groupe: "I. Gestion des Postes, Effectifs et Compétences", sousGroupe: "Gestion des effectifs", sousRubrique: "Recrutement" },
           { to: "/app/carrieres/situation-administrative", icone: "badge", libelle: "Situation administrative", acces: { module: "Carrières & Actes", fonction: "Situation administrative" }, groupe: "II. Gestion administrative" },
           { to: "/app/carrieres/procedures-disciplinaires", icone: "gavel", libelle: "Procédures disciplinaires", acces: { module: "Carrières & Actes", fonction: "Procédures disciplinaires" }, groupe: "II. Gestion administrative" },
           { to: "/app/carrieres/conges", icone: "beach_access", libelle: "Suivi des congés", acces: { module: "Carrières & Actes", fonction: "Congés" }, groupe: "II. Gestion administrative" },

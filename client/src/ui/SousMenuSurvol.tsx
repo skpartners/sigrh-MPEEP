@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link, useLocation } from "react-router-dom";
+import { Icone } from "./Icone";
+
+export type ElementSousMenu = { to: string; libelle: string; icone: string; end?: boolean; actif: boolean; autorise: boolean };
+
+const DELAI_FERMETURE = 180; // ms : laisse le temps de passer de la ligne à la fenêtre sans la voir se fermer
+const LARGEUR_ETROITE = 640; // en dessous, pas de place à droite du menu : les éléments se déplient sous la ligne
+
+/**
+ * Une rubrique du menu latéral qui porte plusieurs pages (par exemple « Formation » ou « Recrutement ») : au survol de sa
+ * ligne, une fenêtre s'ouvre à droite du menu avec les pages. Au clavier : Entrée, Espace ou flèche droite l'ouvrent, Échap
+ * la ferme. Au toucher, un appui l'ouvre. Sur écran étroit, la liste se déplie sous la ligne.
+ */
+export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, actif }: {
+  titre: string;
+  icone: string;
+  elements: ElementSousMenu[];
+  reduit: boolean;
+  /** Classes de la ligne (mêmes que les autres entrées du menu latéral). */
+  classeLigne: string;
+  /** L'une des pages du groupe est celle qui est ouverte. */
+  actif: boolean;
+}) {
+  const { pathname, hash } = useLocation();
+  const [ouvert, setOuvert] = useState(false);
+  const [parClavier, setParClavier] = useState(false);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const [etroit, setEtroit] = useState(() => typeof window !== "undefined" && window.innerWidth < LARGEUR_ETROITE);
+  const ligne = useRef<HTMLButtonElement>(null);
+  const fenetre = useRef<HTMLDivElement>(null);
+  const minuterie = useRef<number | undefined>(undefined);
+
+  const mesurer = useCallback(() => {
+    const bouton = ligne.current;
+    if (!bouton) return;
+    const rect = bouton.getBoundingClientRect();
+    // À droite du menu latéral (qui peut s'élargir au survol), pas à droite de la ligne seule.
+    const menu = bouton.closest("#app-sidebar");
+    const bord = menu ? menu.getBoundingClientRect().right : rect.right;
+    setPosition({ left: bord + 6, top: rect.top });
+  }, []);
+
+  const ouvrir = useCallback(() => {
+    window.clearTimeout(minuterie.current);
+    mesurer();
+    setOuvert(true);
+  }, [mesurer]);
+  const fermerPlusTard = useCallback(() => {
+    window.clearTimeout(minuterie.current);
+    minuterie.current = window.setTimeout(() => setOuvert(false), DELAI_FERMETURE);
+  }, []);
+
+  useEffect(() => {
+    const surveiller = () => setEtroit(window.innerWidth < LARGEUR_ETROITE);
+    window.addEventListener("resize", surveiller);
+    return () => window.removeEventListener("resize", surveiller);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(minuterie.current), []);
+  useEffect(() => setOuvert(false), [pathname, hash]);
+
+  // Le menu latéral s'élargit au survol (300 ms) : on remesure la position une fois l'animation finie.
+  useEffect(() => {
+    if (!ouvert || etroit) return;
+    const reprise = window.setTimeout(mesurer, 340);
+    return () => window.clearTimeout(reprise);
+  }, [ouvert, etroit, mesurer]);
+
+  // La fenêtre reste dans l'écran, même près du bas.
+  useLayoutEffect(() => {
+    if (!ouvert || etroit || !fenetre.current) return;
+    const haut = fenetre.current.offsetHeight;
+    const maxi = window.innerHeight - haut - 8;
+    if (position.top > maxi) setPosition((courante) => ({ ...courante, top: Math.max(8, maxi) }));
+  }, [ouvert, etroit, position.top]);
+
+  useEffect(() => {
+    if (!ouvert) return;
+    const echap = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOuvert(false);
+      ligne.current?.focus();
+    };
+    const dehors = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (ligne.current?.contains(event.target) || fenetre.current?.contains(event.target)) return;
+      setOuvert(false);
+    };
+    document.addEventListener("keydown", echap);
+    document.addEventListener("pointerdown", dehors);
+    return () => {
+      document.removeEventListener("keydown", echap);
+      document.removeEventListener("pointerdown", dehors);
+    };
+  }, [ouvert]);
+
+  const liste = elements.map((element, rang) => {
+    const classe = `flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-left font-label-md text-label-md transition-colors ${
+      !element.autorise ? "cursor-not-allowed text-error" : element.actif ? "bg-primary/10 font-semibold text-primary" : "text-on-surface hover:bg-surface-container-high"
+    }`;
+    const contenu = (
+      <>
+        <Icone nom={element.icone} className="shrink-0 text-lg" />
+        <span className="leading-snug">{element.libelle}</span>
+      </>
+    );
+    return element.autorise ? (
+      <Link
+        key={element.to}
+        to={element.to}
+        role="menuitem"
+        aria-current={element.actif ? "page" : undefined}
+        autoFocus={parClavier && rang === 0}
+        onClick={() => setOuvert(false)}
+        className={classe}
+      >
+        {contenu}
+      </Link>
+    ) : (
+      <span key={element.to} role="menuitem" aria-disabled="true" title="Hors de votre habilitation" className={classe}>
+        {contenu}
+      </span>
+    );
+  });
+
+  return (
+    <div onMouseEnter={etroit ? undefined : ouvrir} onMouseLeave={etroit ? undefined : fermerPlusTard}>
+      <button
+        ref={ligne}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={ouvert}
+        title={reduit ? titre : undefined}
+        onClick={() => {
+          setParClavier(false);
+          if (ouvert) setOuvert(false);
+          else ouvrir();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setParClavier(true);
+            ouvrir();
+          }
+        }}
+        className={`${classeLigne} w-full text-left ${actif ? "" : ouvert ? "bg-white/15" : ""}`}
+      >
+        <Icone nom={icone} className="shrink-0 text-lg" />
+        <span className={reduit ? "sr-only" : "leading-snug"}>{titre}</span>
+        {reduit ? null : <Icone nom={etroit ? (ouvert ? "expand_less" : "expand_more") : "chevron_right"} className="ml-auto shrink-0 text-base" />}
+      </button>
+      {ouvert && etroit && !reduit ? (
+        <div role="menu" aria-label={titre} className="mt-1 ml-4 space-y-0.5 rounded-xl bg-white/95 p-1.5 shadow-lg">
+          {liste}
+        </div>
+      ) : null}
+      {ouvert && !etroit
+        ? createPortal(
+            <div
+              ref={fenetre}
+              role="menu"
+              aria-label={titre}
+              style={{ position: "fixed", left: position.left, top: position.top, zIndex: 60 }}
+              onMouseEnter={ouvrir}
+              onMouseLeave={fermerPlusTard}
+              className="min-w-[16rem] max-w-[22rem] rounded-xl border border-hairline/60 bg-white/95 p-1.5 shadow-xl backdrop-blur-2xl"
+            >
+              <p className="px-3 pt-1.5 pb-1 font-label-sm text-label-sm font-bold uppercase tracking-wider text-on-surface-variant">{titre}</p>
+              {liste}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
