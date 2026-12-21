@@ -13,7 +13,9 @@ const LARGEUR_ETROITE = 640; // en dessous, pas de place à droite du menu : les
  * ligne, une fenêtre s'ouvre à droite du menu avec les pages. Au clavier : Entrée, Espace ou flèche droite l'ouvrent, Échap
  * la ferme. Au toucher, un appui l'ouvre. Sur écran étroit, la liste se déplie sous la ligne.
  */
-export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, actif, rang = 0 }: {
+export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, actif, rang = 0, onOuvert }: {
+  /** Prévient le menu latéral qu'une fenêtre est ouverte (il reste déplié). */
+  onOuvert?: (ouvert: boolean) => void;
   /** Rang dans le menu : échelonne l'apparition. */
   rang?: number;
   titre: string;
@@ -61,6 +63,10 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
   }, []);
 
   useEffect(() => () => window.clearTimeout(minuterie.current), []);
+  useEffect(() => {
+    onOuvert?.(ouvert);
+    return () => onOuvert?.(false);
+  }, [ouvert, onOuvert]);
   useEffect(() => setOuvert(false), [pathname, hash]);
 
   // Le menu latéral s'élargit au survol (300 ms) : on remesure la position une fois l'animation finie.

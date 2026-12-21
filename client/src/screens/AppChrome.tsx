@@ -71,6 +71,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   const [pointe, setPointe] = useState(false);
   const [epingle, setEpingle] = useState(false); // déplié au toucher : sans souris, il n'y a pas de survol pour révéler les libellés
   const [focusDedans, setFocusDedans] = useState(false);
+  const [sousMenuOuvert, setSousMenuOuvert] = useState(false); // une fenêtre Formation/Recrutement est ouverte : le menu reste déplié dessous
   const [large, setLarge] = useState(ecranLarge);
   /** Sous-rubriques du menu en accordéon : celle de la page ouverte l'est par défaut ; un clic bascule les autres. */
   const [bascules, setBascules] = useState<Record<string, boolean>>({});
@@ -101,7 +102,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   const sousGroupeOuvert = (nom: string) => bascules[nom] ?? nom === sousGroupeCourant;
   const repli = repliHabilitation(pathname, hash, me.data?.acces);
   const avecSidebar = enfants.length > 0 && !sansSidebar && !(aGroupes && !groupeCourant);
-  const deplie = pointe || focusDedans || epingle;
+  const deplie = pointe || focusDedans || epingle || sousMenuOuvert;
   const reduit = avecSidebar && large && !deplie;
 
   useEffect(() => setEpingle(false), [pathname, hash]);
@@ -210,7 +211,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
           inert={!large && !menuOpen}
           onMouseEnter={() => setPointe(true)}
           onMouseLeave={() => setPointe(false)}
-          onFocus={() => setFocusDedans(true)}
+          // Seul le focus au clavier garde le menu déplié : après un clic à la souris, le lien garde le focus et le menu ne se repliait plus.
+          onFocus={(event) => setFocusDedans(event.target instanceof Element && event.target.matches(":focus-visible"))}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusDedans(false);
           }}
@@ -311,6 +313,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                     {groupeAutorise ? (
                       <SousMenuSurvol
                       rang={rang}
+                      onOuvert={setSousMenuOuvert}
                         titre={enfant.sousRubrique}
                         icone={ICONES_SOUS_RUBRIQUE[enfant.sousRubrique] ?? enfant.icone}
                         elements={elements}
