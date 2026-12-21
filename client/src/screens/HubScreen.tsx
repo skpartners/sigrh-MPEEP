@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { Icone } from "../ui/Icone";
 import { AppChrome } from "./AppChrome";
-import { destinationModule, menuAutorise, moduleAutorise, NAV, sousMenus, type LienNav } from "./navigation";
+import { destinationModule, menuAutorise, moduleAutorise, NAV, sousMenus, type LienNav, sansNumero } from "./navigation";
 
 /** Tuiles de sous-menus montrées sur une carte : au plus quatre ; au-delà, trois tuiles et une tuile « +N ». */
 const TUILES_MAX = 4;
@@ -234,10 +234,10 @@ export function CarteModule({
           <div className="min-w-0 flex-1">
             {autorise ? (
               <Link to={vers} className={`${titre} lien-etendu after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 ${accent.anneau}`}>
-                {lien.libelle}
+                {sansNumero(lien.libelle)}
               </Link>
             ) : (
-              <span className={titre}>{lien.libelle}</span>
+              <span className={titre}>{sansNumero(lien.libelle)}</span>
             )}
             <span className="block font-label-sm text-label-sm text-on-surface-variant">{detail}</span>
           </div>

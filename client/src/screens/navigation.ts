@@ -253,3 +253,6 @@ export function domainesDuMenu(lien: LienNav, resumes: Record<string, { icone: s
   }
   return domaines;
 }
+
+/** Les numéros romains des rubriques (« I. », « IV. ») servent de clés internes, pas d'affichage. */
+export const sansNumero = (libelle: string) => libelle.replace(/^[IVX]+\.\s*/, "");

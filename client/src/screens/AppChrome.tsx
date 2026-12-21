@@ -19,7 +19,7 @@ import { PageIndisponible } from "../hors-ligne/PageIndisponible";
 import { Icone } from "../ui/Icone";
 import { SousMenuSurvol } from "../ui/SousMenuSurvol";
 import { IndicateurTaches } from "../ui/IndicateurTaches";
-import { destinationModule, lienActif, libellePage, menuAutorise, menuCourant, moduleAutorise, NAV, pageHorsHabilitation, repliHabilitation, ICONES_SOUS_RUBRIQUE, SOUS_RUBRIQUES_A_VENIR, sousMenus, type LienNav } from "./navigation";
+import { destinationModule, lienActif, libellePage, menuAutorise, menuCourant, moduleAutorise, NAV, pageHorsHabilitation, repliHabilitation, sansNumero, ICONES_SOUS_RUBRIQUE, SOUS_RUBRIQUES_A_VENIR, sousMenus, type LienNav } from "./navigation";
 import { MarqueSigrh } from "../ui/MarqueSigrh";
 
 // Même palier que lg: de Tailwind (63,5 rem, voir @theme dans app.css) : il suit la taille de police du navigateur, et le zoom
@@ -95,7 +95,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
   // sur l'accueil du menu, ce sont les cartes qui servent de navigation.
   const aGroupes = tousLesEnfants.some((enfant) => enfant.groupe);
   const groupeCourant = tousLesEnfants.find((enfant) => lienActif(enfant.to, enfant.end, pathname, hash))?.groupe;
-  const enfants = aGroupes ? tousLesEnfants.filter((enfant) => !enfant.groupe || enfant.groupe === groupeCourant) : tousLesEnfants;
+  // L'accueil du module est déjà dans la barre d'onglets du haut : pas de doublon dans le menu latéral.
+  const enfants = (aGroupes ? tousLesEnfants.filter((enfant) => !enfant.groupe || enfant.groupe === groupeCourant) : tousLesEnfants).filter((enfant) => !(enfant.end && enfant.libelle.startsWith("Accueil")));
   const sousGroupeCourant = enfants.find((enfant) => lienActif(enfant.to, enfant.end, pathname, hash))?.sousGroupe;
   const sousGroupeOuvert = (nom: string) => bascules[nom] ?? nom === sousGroupeCourant;
   const repli = repliHabilitation(pathname, hash, me.data?.acces);
@@ -230,17 +231,6 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 <span className={reduit ? "sr-only" : "font-label-md text-label-md font-semibold"}>{epingle ? "Replier" : "Déplier"}</span>
               </button>
             ) : null}
-            <Link
-              to="/app"
-              title={reduit ? "Accueil" : undefined}
-              className={`mb-2 flex items-center rounded text-on-primary hover:bg-white/15 ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"}`}
-            >
-              <Icone nom="home" className="text-lg shrink-0" />
-              <span className={reduit ? "sr-only" : "font-label-md text-label-md font-semibold"}>Accueil</span>
-            </Link>
-            <p className={reduit ? "sr-only" : "px-3 pt-2 pb-2 font-label-sm text-label-sm text-on-primary uppercase tracking-wider font-bold"}>
-              {courant.libelle}
-            </p>
             {enfants.map((enfant, rang) => {
               // Un sous-groupe qui ne porte qu'une entrée n'a pas besoin d'accordéon : l'entrée s'affiche seule.
               const entreesDuGroupe = enfant.sousGroupe ? new Set(enfants.filter((autre) => autre.sousGroupe === enfant.sousGroupe).map((autre) => autre.sousRubrique ?? autre.to)).size : 0;
@@ -268,7 +258,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 {intertitre ? (
                 reduit
                   ? <hr key={`groupe-${enfant.to}`} className="my-2 border-white/15" aria-hidden="true" />
-                  : <p key={`groupe-${enfant.to}`} className="px-3 pt-4 pb-1 font-label-sm text-label-sm text-on-primary uppercase tracking-wider font-bold">{intertitre}</p>
+                  : <p key={`groupe-${enfant.to}`} className="px-3 pt-4 pb-1 font-label-sm text-label-sm text-on-primary uppercase tracking-wider font-bold">{sansNumero(intertitre)}</p>
                 ) : null}
                 {!reduit ? avenir.map((nom) => (
                   <Fragment key={`avenir-${nom}`}>
