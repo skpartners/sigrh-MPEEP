@@ -1428,7 +1428,7 @@ L'écran porte en haut le bouton **Exporter le plan (XLSX)** et cinq onglets, ch
 
 ## Module 11 — Administration
 
-Réservé à l'**Administrateur** et aux comptes habilités sur « Paramètres », « Gouvernance » ou les comptes. Accès par le menu de l'utilisateur.
+Réservé à l'**Administrateur** et aux comptes habilités sur « Paramètres », « Gouvernance » ou les comptes. Accès par la carte « Paramètres » de l'accueil GRH.
 
 ### 11.1 Utilisateurs
 

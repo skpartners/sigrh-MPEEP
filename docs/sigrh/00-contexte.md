@@ -27,7 +27,7 @@ Le même code alimente d'autres applications de ministères. Ce dossier ne décr
 
 ## 3. Ce que le produit rassemble
 
-Le menu principal tient en deux cartes : **GRH** et **Mon espace**. *Secrétariat* et *Paramètres* s'ouvrent par le menu de l'utilisateur.
+Le menu principal tient en deux cartes : **GRH** et **Mon espace**. *Paramètres* a sa carte sur l'accueil GRH (21/12/2026), grisée pour qui n'y est pas habilité ; il n'est plus dans le menu de l'utilisateur.
 
 | Ensemble | Ce qu'il tient |
 | --- | --- |

@@ -61,6 +61,9 @@ export function GrhAccueilScreen() {
   const domaines = grh ? domainesDuMenu(grh, RESUMES).filter((domaine) => domaine.libelle !== "Tableau de bord") : [];
   const rang = domaines.findIndex((domaine) => domaine.libelle.startsWith("IV."));
   if (domaines.length && !domaines.some((domaine) => domaine.libelle === ACTION_SOCIALE.libelle)) domaines.splice(rang < 0 ? domaines.length : rang, 0, ACTION_SOCIALE);
+  // Paramètres : sa carte ferme l'accueil GRH (grisée pour qui n'y est pas habilité), ce qui garde un nombre pair de cartes.
+  const parametres = NAV.flatMap((section) => section.liens).find((lien) => lien.to === "/app/parametres");
+  if (domaines.length && parametres) domaines.push({ ...parametres, enfants: (parametres.enfants ?? []).filter((enfant) => !enfant.end) });
 
   return (
     <AppChrome>

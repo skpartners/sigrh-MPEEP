@@ -762,17 +762,6 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
           {user?.administrateur ? (
             <Link
               role="menuitem"
-              to="/app/parametres"
-              className="w-full flex items-center gap-2 px-3 py-2 rounded text-left font-label-lg text-label-lg text-on-surface hover:bg-surface-container-high border-b border-hairline mb-1"
-              onClick={() => setOpen(false)}
-            >
-              <Icone nom="tune" className="text-lg leading-none text-primary shrink-0" />
-              Paramètres
-            </Link>
-          ) : null}
-          {user?.administrateur ? (
-            <Link
-              role="menuitem"
               to="/app/tickets-dsi"
               className="w-full flex items-center gap-2 px-3 py-2 rounded text-left font-label-lg text-label-lg text-on-surface hover:bg-surface-container-high border-b border-hairline mb-1"
               onClick={() => setOpen(false)}

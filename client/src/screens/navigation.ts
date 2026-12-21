@@ -34,7 +34,7 @@ export const MON_EQUIPE = "Pilotage et validations";
 /**
  * Le menu principal tient en deux cartes : « GRH » (la gestion des ressources humaines, documents publics,
  * projets et études, statistiques) et « Mon espace » (tableau de bord et profil agent).
- * Le Secrétariat et le Service courrier ont leur carte (grisée, « Hors de votre habilitation », pour les autres) ; Paramètres reste hors de l'accueil (menu de l'utilisateur).
+ * Le Secrétariat et le Service courrier ont leur carte (grisée, « Hors de votre habilitation », pour les autres) ; Paramètres n'a ni onglet ni carte sur l'accueil général : sa carte est sur l'accueil GRH (« horsAccueil »).
  */
 export const NAV: SectionNav[] = [
   {
