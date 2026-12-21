@@ -65,7 +65,7 @@ export function MobiliteInterneScreen() {
 
   return (
     <PageGrh
-      rubrique="GPEC"
+      rubrique="Gestion des Postes, Effectifs et Compétences"
       titre="Mobilité interne"
       chargement={requete.isLoading}
       erreur={requete.isError ? "La mobilité interne n'a pas pu être chargée." : undefined}

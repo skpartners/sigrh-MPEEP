@@ -550,7 +550,7 @@ const MODULES: ModuleAide[] = [
   {
     id: "communication",
     icone: "campaign",
-    titre: "Documents publics & communication",
+    titre: "Gestion des documents publics & communication",
     chemin: "/app/communication",
     resume: "Les notes, circulaires et annonces, du brouillon jusqu'à la publication.",
     fait: [
@@ -867,7 +867,7 @@ export const RUBRIQUES: Rubrique[] = [
     genre: "groupe",
     id: "menu-gpec",
     icone: "groups",
-    titre: "GPEC",
+    titre: "Gestion des Postes, Effectifs et Compétences",
     chemin: "/app/gpec/expression-des-besoins",
     resume: "Le menu relie ce que les structures demandent et la façon dont les postes sont pourvus, dans les plafonds.",
     cas: [

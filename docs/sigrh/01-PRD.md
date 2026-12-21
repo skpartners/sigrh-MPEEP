@@ -52,7 +52,7 @@ Paie et solde, signature électronique, interconnexion avec la Fonction publique
 - F-43 Statuts du dossier de retraite, dont « transmis à la Fonction publique » (à confirmer : libellé exact à l'écran).
 - F-44 Un report se fait par décret présidentiel (saisi, non calculé).
 
-### 3.6 Distinctions (rubrique « Politiques de motivation du personnel »)
+### 3.6 Distinctions (rubrique « Gestion des politiques de motivation du personnel »)
 - F-50 Deux familles : ordre du mérite (Chevalier, Officier, Commandeur — décerné par la Fonction publique) et prix d'excellence (Primature).
 - F-51 Une distinction est rattachée à un agent visible du saisisseur, avec grade, année, détail.
 - F-52 Table unique, avec filtres en en-tête (structure, emploi, sexe, année, matricule, type).

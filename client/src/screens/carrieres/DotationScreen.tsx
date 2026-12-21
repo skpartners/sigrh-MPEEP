@@ -189,7 +189,7 @@ export function DotationScreen({ ongletInitial = "affectation" }: { ongletInitia
       <div className={PAGE}>
         <section className={`${CARTE} p-6`}>
           <p className="flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">
-            <span>GPEC</span>
+            <span>Gestion des Postes, Effectifs et Compétences</span>
             <Icone nom="chevron_right" className="text-xs" />
             <span className="font-bold text-primary">Recrutement</span>
           </p>

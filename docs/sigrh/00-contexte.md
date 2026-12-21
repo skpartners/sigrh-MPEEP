@@ -31,12 +31,12 @@ Le menu principal tient en deux cartes : **GRH** et **Mon espace**. *Secrétaria
 
 | Ensemble | Ce qu'il tient |
 | --- | --- |
-| I. GPEC | **Cartographie** des postes de travail ; **Situation optimale** (écarts entre les postes prévus et les agents en place) ; **Mobilité interne** (mutations, positions administratives) ; **Formation** (élaboration du plan, mise en œuvre, bilan) ; **Recrutement** (besoins en personnel exprimés par les structures, Conférence interne, catalogue des mesures nouvelles, dotation, bilan de satisfaction) |
+| I. Gestion des Postes, Effectifs et Compétences | **Cartographie** des postes de travail ; **Situation optimale** (écarts entre les postes prévus et les agents en place) ; **Mobilité interne** (mutations, positions administratives) ; **Formation** (élaboration du plan, mise en œuvre, bilan) ; **Recrutement** (besoins en personnel exprimés par les structures, Conférence interne, catalogue des mesures nouvelles, dotation, bilan de satisfaction) |
 | II. Gestion administrative | Situation administrative, procédures disciplinaires, suivi des congés et des absences, gestion des fins de carrière (liste des départs sur 5 ans), bilan de la gestion de carrière |
 | III. Gestion de l'Action Sociale | Sans contenu pour l'instant : la carte s'affiche grisée (« Bientôt disponible ») |
-| IV. Politiques de motivation du personnel | Distinctions (ordre du mérite, prix d'excellence) |
-| V. Documents publics et communication | Notes, circulaires, communiqués, relais dans les structures, accusés de lecture |
-| VI. Projets et études RH | Projets, organes, membres, communications de projet |
+| IV. Gestion des politiques de motivation du personnel | Distinctions (ordre du mérite, prix d'excellence) |
+| V. Gestion des documents publics et communication | Notes, circulaires, communiqués, relais dans les structures, accusés de lecture |
+| VI. Gestion des projets et études RH | Projets, organes, membres, communications de projet |
 | VII. Statistiques | Tableau croisé dynamique, graphiques, états composés, exports Excel |
 | Mon espace | Profil agent, demandes (congé, absence, acte, mutation), dossiers en cours, tableau de bord, validations, ma team |
 | Secrétariat | Impression des documents validés, signature physique, versement de l'original |
@@ -105,6 +105,7 @@ README du dépôt, `docs/IMPORT_PERSONNEL.md`, et les comptes rendus de séances
 | D-12 | Les demandes de mutation et les mises en position faites depuis la Mobilité interne sont réservées à la DRH et à l'administrateur ; un gestionnaire RH consulte. |
 | D-13 | Le bilan de la formation ne porte plus de budget ni de montants. Les natures de formation remplacent les « cadres ». |
 | D-14 | « Gestion des carrières » devient « Gestion administrative » et reçoit la gestion des fins de carrière ; les distinctions passent sous « Politiques de motivation du personnel » ; « Action sociale » reste une carte vide en attente de son contenu. |
+| D-15 | Intitulés des domaines du menu GRH (21/12/2026) : « GPEC » est écrit en toutes lettres (*Gestion des Postes, Effectifs et Compétences*) et « Gestion » précède tous les domaines sauf Statistiques (« Gestion des politiques de motivation du personnel », « Gestion des documents publics et communication », « Gestion des projets et études RH »). Les noms des droits d'accès (module « GPEC » etc.) ne changent pas. |
 
 ### Ouvertes
 

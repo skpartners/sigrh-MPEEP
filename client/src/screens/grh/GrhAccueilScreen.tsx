@@ -19,19 +19,19 @@ const RESUMES: Record<string, { icone: string; resume: string }> = {
     icone: "volunteer_activism",
     resume: "",
   },
-  "IV. Politiques de motivation du personnel": {
+  "IV. Gestion des politiques de motivation du personnel": {
     icone: "workspace_premium",
     resume: "Distinctions : ordre du mérite et prix d'excellence.",
   },
-  "I. GPEC": {
+  "I. Gestion des Postes, Effectifs et Compétences": {
     icone: "groups",
     resume: "Plan de formation, besoins exprimés, Conférence interne, catalogue, dotation et bilans.",
   },
-  "V. Documents publics & communication": {
+  "V. Gestion des documents publics & communication": {
     icone: "campaign",
     resume: "Les notes, circulaires et annonces, du brouillon jusqu'à la publication.",
   },
-  "VI. Projets et études RH": {
+  "VI. Gestion des projets et études RH": {
     icone: "assignment",
     resume: "Les projets et les études menés en ressources humaines.",
   },

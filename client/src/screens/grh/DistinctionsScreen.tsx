@@ -68,7 +68,7 @@ export function DistinctionsScreen() {
 
   return (
     <PageGrh
-      rubrique="Politiques de motivation du personnel"
+      rubrique="Gestion des politiques de motivation du personnel"
       titre="Distinctions"
       resume="Ordre du mérite (ministère de la Fonction publique) et prix d'excellence (Primature) : les agents distingués."
       chargement={donnees.isLoading}
