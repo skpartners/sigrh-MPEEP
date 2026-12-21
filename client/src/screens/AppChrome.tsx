@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, logout, mediaUrl } from "../api/client";
 import type { SessionUser } from "../api/types";
@@ -242,10 +242,13 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
               {courant.libelle}
             </p>
             {enfants.map((enfant, rang) => {
+              // Un sous-groupe qui ne porte qu'une entrée n'a pas besoin d'accordéon : l'entrée s'affiche seule.
+              const entreesDuGroupe = enfant.sousGroupe ? new Set(enfants.filter((autre) => autre.sousGroupe === enfant.sousGroupe).map((autre) => autre.sousRubrique ?? autre.to)).size : 0;
+              const groupeSeul = entreesDuGroupe === 1;
               const intertitre = enfant.groupe && enfant.groupe !== enfants[rang - 1]?.groupe ? enfant.groupe : null;
               const autorise = menuAutorise(me.data?.acces, enfant.acces);
               const actif = autorise && lienActif(enfant.to, enfant.end, pathname, hash);
-              const classe = `relative flex items-center rounded transition-colors ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!autorise ? "text-error cursor-not-allowed" : actif ? "bg-background text-primary font-semibold shadow-sm" : "text-on-primary hover:bg-white/15"}`;
+              const classe = `nav-lien relative flex items-center rounded-lg transition-all duration-200 ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!autorise ? "text-error cursor-not-allowed" : actif ? "bg-background text-primary font-semibold shadow-sm" : "text-on-primary hover:bg-white/15"}`;
               const contenu = (
                 <>
                   {actif && !reduit && (
@@ -258,8 +261,8 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                   <span className={reduit ? "sr-only" : "leading-snug"}>{enfant.libelle}</span>
                 </>
               );
-              const sousTitre = enfant.sousGroupe && (intertitre || enfant.sousGroupe !== enfants[rang - 1]?.sousGroupe) ? enfant.sousGroupe : null;
-              const replie = Boolean(enfant.sousGroupe) && !reduit && !sousGroupeOuvert(enfant.sousGroupe as string);
+              const sousTitre = enfant.sousGroupe && !groupeSeul && (intertitre || enfant.sousGroupe !== enfants[rang - 1]?.sousGroupe) ? enfant.sousGroupe : null;
+              const replie = Boolean(enfant.sousGroupe) && !groupeSeul && !reduit && !sousGroupeOuvert(enfant.sousGroupe as string);
               const avenir = sousTitre ? SOUS_RUBRIQUES_A_VENIR[sousTitre] ?? [] : [];
               const titre = intertitre || sousTitre ? (<>
                 {intertitre ? (
@@ -276,7 +279,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                       className="flex w-full items-center justify-between rounded px-3 pt-3 pb-1 text-left font-label-sm text-label-sm text-on-primary/80 uppercase tracking-wide font-semibold hover:text-on-primary"
                     >
                       {nom}
-                      <Icone nom={sousGroupeOuvert(nom) ? "expand_less" : "expand_more"} className="text-base" />
+                      <Icone nom="expand_more" className={`text-base transition-transform duration-300 ${sousGroupeOuvert(nom) ? "rotate-180" : ""}`} />
                     </button>
                     {sousGroupeOuvert(nom) ? <p className="px-3 py-1.5 font-label-sm text-label-sm text-on-primary/70">Bientôt disponible</p> : null}
                   </Fragment>
@@ -290,7 +293,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                     className="flex w-full items-center justify-between rounded px-3 pt-3 pb-1 text-left font-label-sm text-label-sm text-on-primary/80 uppercase tracking-wide font-semibold hover:text-on-primary"
                   >
                     {sousTitre}
-                    <Icone nom={sousGroupeOuvert(sousTitre) ? "expand_less" : "expand_more"} className="text-base" />
+                    <Icone nom="expand_more" className={`text-base transition-transform duration-300 ${sousGroupeOuvert(sousTitre) ? "rotate-180" : ""}`} />
                   </button>
                 ) : null}
               </>) : null;
@@ -311,12 +314,13 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 }));
                 const groupeAutorise = elements.some((element) => element.autorise);
                 const groupeActif = elements.some((element) => element.autorise && element.actif);
-                const classeGroupe = `relative flex items-center rounded transition-colors ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!groupeAutorise ? "text-error cursor-not-allowed" : groupeActif ? "bg-background text-primary font-semibold shadow-sm" : "text-on-primary hover:bg-white/15"}`;
+                const classeGroupe = `nav-lien relative flex items-center rounded-lg transition-all duration-200 ${reduit ? "justify-center px-2 py-2" : "gap-3 px-3 py-2"} ${!groupeAutorise ? "text-error cursor-not-allowed" : groupeActif ? "bg-background text-primary font-semibold shadow-sm" : "text-on-primary hover:bg-white/15"}`;
                 return (
                   <Fragment key={enfant.to}>
                     {titre}
                     {groupeAutorise ? (
                       <SousMenuSurvol
+                      rang={rang}
                         titre={enfant.sousRubrique}
                         icone={ICONES_SOUS_RUBRIQUE[enfant.sousRubrique] ?? enfant.icone}
                         elements={elements}
@@ -337,7 +341,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
                 return (
                   <Fragment key={enfant.to}>
                     {titre}
-                    <span title="Hors de votre habilitation" aria-disabled="true" className={classe}>
+                    <span title="Hors de votre habilitation" aria-disabled="true" className={`${classe} nav-item-in`} style={{ "--i": rang } as CSSProperties}>
                       {contenu}
                     </span>
                   </Fragment>
@@ -346,7 +350,7 @@ export function AppChrome({ children, sansSidebar = false, actions }: { children
               return (
                 <Fragment key={enfant.to}>
                   {titre}
-                  <Link to={enfant.to} title={reduit ? enfant.libelle : undefined} aria-current={actif ? "page" : undefined} className={classe}>
+                  <Link to={enfant.to} title={reduit ? enfant.libelle : undefined} aria-current={actif ? "page" : undefined} className={`${classe} nav-item-in`} style={{ "--i": rang } as CSSProperties}>
                     {contenu}
                   </Link>
                 </Fragment>

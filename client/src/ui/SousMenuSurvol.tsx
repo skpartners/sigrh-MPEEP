@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { Icone } from "./Icone";
@@ -13,7 +13,9 @@ const LARGEUR_ETROITE = 640; // en dessous, pas de place à droite du menu : les
  * ligne, une fenêtre s'ouvre à droite du menu avec les pages. Au clavier : Entrée, Espace ou flèche droite l'ouvrent, Échap
  * la ferme. Au toucher, un appui l'ouvre. Sur écran étroit, la liste se déplie sous la ligne.
  */
-export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, actif }: {
+export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, actif, rang = 0 }: {
+  /** Rang dans le menu : échelonne l'apparition. */
+  rang?: number;
   titre: string;
   icone: string;
   elements: ElementSousMenu[];
@@ -97,18 +99,19 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
   }, [ouvert]);
 
   const liste = elements.map((element, rang) => {
-    const classe = `flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-left font-label-md text-label-md transition-colors ${
-      !element.autorise ? "cursor-not-allowed text-error" : element.actif ? "bg-primary/10 font-semibold text-primary" : "text-on-surface hover:bg-surface-container-high"
+    const classe = `sous-menu-element flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-left font-label-md text-label-md transition-all duration-200 ${
+      !element.autorise ? "cursor-not-allowed text-error" : element.actif ? "bg-primary/10 font-semibold text-primary" : "text-on-surface hover:bg-primary/10 hover:text-primary"
     }`;
     const contenu = (
       <>
-        <Icone nom={element.icone} className="shrink-0 text-lg" />
+        <Icone nom={element.icone} className="sous-menu-icone shrink-0 text-lg" />
         <span className="leading-snug">{element.libelle}</span>
       </>
     );
     return element.autorise ? (
       <Link
         key={element.to}
+        style={{ "--i": rang } as CSSProperties}
         to={element.to}
         role="menuitem"
         aria-current={element.actif ? "page" : undefined}
@@ -119,7 +122,7 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
         {contenu}
       </Link>
     ) : (
-      <span key={element.to} role="menuitem" aria-disabled="true" title="Hors de votre habilitation" className={classe}>
+      <span key={element.to} style={{ "--i": rang } as CSSProperties} role="menuitem" aria-disabled="true" title="Hors de votre habilitation" className={classe}>
         {contenu}
       </span>
     );
@@ -145,14 +148,15 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
             ouvrir();
           }
         }}
-        className={`${classeLigne} w-full text-left ${actif ? "" : ouvert ? "bg-white/15" : ""}`}
+        className={`${classeLigne} nav-item-in w-full text-left ${actif ? "" : ouvert ? "bg-white/20" : ""}`}
+        style={{ "--i": rang } as CSSProperties}
       >
         <Icone nom={icone} className="shrink-0 text-lg" />
         <span className={reduit ? "sr-only" : "leading-snug"}>{titre}</span>
-        {reduit ? null : <Icone nom={etroit ? (ouvert ? "expand_less" : "expand_more") : "chevron_right"} className="ml-auto shrink-0 text-base" />}
+        {reduit ? null : <Icone nom={etroit ? "expand_more" : "chevron_right"} className={`ml-auto shrink-0 text-base transition-transform duration-300 ${ouvert ? (etroit ? "rotate-180" : "translate-x-1") : ""}`} />}
       </button>
       {ouvert && etroit && !reduit ? (
-        <div role="menu" aria-label={titre} className="mt-1 ml-4 space-y-0.5 rounded-xl bg-white/95 p-1.5 shadow-lg">
+        <div role="menu" aria-label={titre} className="sous-menu-fenetre mt-1 ml-4 space-y-0.5 rounded-xl bg-white/95 p-1.5 shadow-lg">
           {liste}
         </div>
       ) : null}
@@ -165,7 +169,7 @@ export function SousMenuSurvol({ titre, icone, elements, reduit, classeLigne, ac
               style={{ position: "fixed", left: position.left, top: position.top, zIndex: 60 }}
               onMouseEnter={ouvrir}
               onMouseLeave={fermerPlusTard}
-              className="min-w-[16rem] max-w-[22rem] rounded-xl border border-hairline/60 bg-white/95 p-1.5 shadow-xl backdrop-blur-2xl"
+              className="sous-menu-fenetre min-w-[16rem] max-w-[22rem] rounded-xl border border-hairline/60 bg-white/95 p-1.5 shadow-xl backdrop-blur-2xl"
             >
               <p className="px-3 pt-1.5 pb-1 font-label-sm text-label-sm font-bold uppercase tracking-wider text-on-surface-variant">{titre}</p>
               {liste}
