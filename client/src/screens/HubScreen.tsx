@@ -176,6 +176,9 @@ const TUILE = "flex h-full flex-col items-center gap-1 rounded-lg bg-surface-con
  * La carte d'un module : une pastille et le titre, les premiers sous-menus en tuiles d'icônes, puis « Ouvrir ».
  * Toute la carte ouvre le module (le titre porte le lien, étendu sur la carte) ; chaque tuile ouvre directement sa page.
  */
+/** Essai (22/12/2026) : les tuiles de sous-menus dans les cartes sont masquées. Passer à `true` pour les rétablir partout. */
+const AFFICHER_TUILES = false;
+
 export function CarteModule({
   lien,
   accent,
@@ -243,7 +246,7 @@ export function CarteModule({
           </div>
         </div>
 
-        {tuiles.length > 0 ? (
+        {AFFICHER_TUILES && tuiles.length > 0 ? (
           <ul className="grid grid-cols-4 gap-2">
             {tuiles.map(tuile)}
             {reste > 0 ? (
