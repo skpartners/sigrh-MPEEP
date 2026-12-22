@@ -172,3 +172,135 @@ def nom_complet_structure(libelle: str) -> str:
         if entite is not None and entite.nom.strip().upper() != texte.upper():
             return entite.nom.strip()
     return texte
+
+
+# --- Champs courants : emplois, lieux, sexe, contacts ------------------------------------------------------------
+# Règle commune : une valeur entièrement en MAJUSCULES ou entièrement en minuscules est remise en forme ;
+# une valeur déjà écrite avec une casse mixte est celle d'une personne, on n'y touche pas (hors espaces).
+
+# Sigles métier conservés en majuscules (en plus de ceux des structures).
+SIGLES_METIER = SIGLES | {"RH", "DSI", "TIC", "SIG", "IT", "DGBF", "DGTCP", "CGRAE", "CNPS", "CMU", "SIGRH", "II", "III", "IV"}
+# Accents rétablis dans les emplois, fonctions et libellés (clé : mot sans accent, en minuscules).
+ACCENTS_METIER = {
+    "ingenieur": "ingénieur", "ingenieurs": "ingénieurs", "secretaire": "secrétaire", "secretaires": "secrétaires",
+    "economiste": "économiste", "economistes": "économistes", "economie": "économie", "redacteur": "rédacteur", "redacteurs": "rédacteurs",
+    "controleur": "contrôleur", "controleurs": "contrôleurs", "tresorier": "trésorier", "tresorerie": "trésorerie", "genie": "génie",
+    "reseau": "réseau", "reseaux": "réseaux", "prevision": "prévision", "previsions": "prévisions", "securite": "sécurité",
+    "regie": "régie", "specialiste": "spécialiste", "specialistes": "spécialistes", "elaboration": "élaboration",
+    "oeuvre": "œuvre", "adjointe": "adjointe", "chargee": "chargée", "charges": "chargés", "statisticien": "statisticien",
+    "recrutement": "recrutement", "mission": "mission", "gestionnaire": "gestionnaire", "evaluateur": "évaluateur",
+    "ministeriel": "ministériel", "ministerielle": "ministérielle", "ministere": "ministère", "etat": "État", "etats": "États",
+    "formateur": "formateur", "pedagogique": "pédagogique", "audiovisuel": "audiovisuel", "documentaliste": "documentaliste",
+    "juridique": "juridique", "systeme": "système", "systemes": "systèmes", "numerique": "numérique", "assistante": "assistante",
+    "activite": "activité", "disponibilite": "disponibilité", "detachement": "détachement", "mise": "mise", "disposition": "disposition",
+    "demissionnaire": "démissionnaire", "retraite": "retraité", "suspendu": "suspendu", "conge": "congé", "conges": "congés",
+    "categorie": "catégorie", "licence": "licence", "doctorat": "doctorat", "ecole": "école", "ecoles": "écoles",
+    "diplome": "diplôme", "diplomes": "diplômés", "superieur": "supérieur", "superieure": "supérieure", "etudes": "études", "etude": "étude",
+    "evaluation": "évaluation", "developpement": "développement", "gestion": "gestion", "financiere": "financière", "financieres": "financières",
+    "comptabilite": "comptabilité", "administration": "administration", "programme": "programme", "strategie": "stratégie",
+    "general": "général", "generale": "générale", "generaux": "généraux", "technique": "technique", "controle": "contrôle",
+    "medecin": "médecin", "infirmier": "infirmier", "infirmiere": "infirmière", "pharmacien": "pharmacien", "professeur": "professeur",
+    "premiere": "première", "premier": "premier", "deuxieme": "deuxième", "troisieme": "troisième", "cadre": "cadre",
+}
+# Mots-outils qui restent en minuscules au milieu d'un libellé.
+PETITS_MOTS_LIBELLE = PETITS_MOTS | {"sous", "sans", "entre", "vers", "chez", "à", "un", "une"}
+_ARTICLES_DE_CHARGE = {"d", "de", "du", "des"}
+
+
+def _lettres_uniformes(texte: str) -> bool:
+    lettres = [c for c in texte if c.isalpha()]
+    return bool(lettres) and (all(c.isupper() for c in lettres) or all(c.islower() for c in lettres))
+
+
+def _sigle_libelle(mot: str) -> bool:
+    return mot.upper() in SIGLES_METIER
+
+
+def _mots_phrase(texte: str) -> str:
+    jetons = re.findall(r"[^\W\d_]+|\d+|\W", texte)
+    mots = [i for i, j in enumerate(jetons) if j[:1].isalpha()]
+    sortie = list(jetons)
+    for rang, i in enumerate(mots):
+        mot = jetons[i]
+        suivant = jetons[mots[rang + 1]].lower() if rang + 1 < len(mots) else ""
+        precedent = jetons[mots[rang - 1]].lower() if rang > 0 else ""
+        cle = _sans_accent(mot)
+        if _sigle_libelle(mot):
+            sortie[i] = mot.upper()
+        elif cle == "charge" and suivant in _ARTICLES_DE_CHARGE and precedent not in {"en", "la"}:
+            sortie[i] = "chargé"
+        else:
+            sortie[i] = ACCENTS_METIER.get(cle, ACCENTS.get(cle, mot.lower()))
+    return "".join(sortie)
+
+
+def phrase(valeur: str) -> str:
+    """Libellé courant (emploi, fonction, diplôme, situation…) : première lettre en majuscule, le reste en minuscules,
+    sigles conservés. Une casse mixte déjà soignée est respectée."""
+    texte = espaces(valeur)
+    if not texte:
+        return ""
+    if _lettres_uniformes(texte):
+        texte = _mots_phrase(texte)
+    return texte[:1].upper() + texte[1:]
+
+
+def lieu(valeur: str) -> str:
+    """Lieu (naissance, ville, adresse) : majuscule à chaque mot, mots-outils en minuscules (« Grand-Bassam », « Sassandra »)."""
+    texte = espaces(valeur)
+    if not texte or not _lettres_uniformes(texte):
+        return texte[:1].upper() + texte[1:]
+    titre = prenoms_titre(texte)
+    return re.sub(r"(?<=[\s-])(De|Du|Des|La|Le|Les|Sur|Sous|En|Et)(?=[\s-]|$)", lambda m: m.group(1).lower(), titre)
+
+
+def nom_personne(valeur: str) -> str:
+    """Nom libre d'une personne (contact, ayant droit…) : majuscule à chaque mot, comme les prénoms."""
+    return prenoms_titre(valeur)
+
+
+def nom_compte(valeur: str) -> str:
+    """Nom du compte de connexion : affiché tel quel dans les visas et les actes, en majuscules (import) ou en casse de titre
+    (saisie). Seule une saisie entièrement en minuscules est mise en forme."""
+    texte = espaces(valeur)
+    return prenoms_titre(texte) if texte and texte == texte.lower() else texte
+
+
+def code(valeur: str) -> str:
+    """Code court (grade, catégorie, pièce d'identité, initiales) : majuscules, sans espace."""
+    return "".join(espaces(valeur).split()).upper()
+
+
+def matricule(valeur: str) -> str:
+    """Matricule : sans espace. La casse est conservée (elle sert d'identifiant de connexion)."""
+    return "".join(espaces(valeur).split())
+
+
+_SEXES = {"h": "H", "m": "H", "homme": "H", "masculin": "H", "garcon": "H", "f": "F", "femme": "F", "feminin": "F", "fille": "F"}
+
+
+def sexe(valeur: str) -> str:
+    """H ou F, quelle que soit la graphie (« Masculin », « f », « Femme »). Une valeur inconnue est rendue telle quelle."""
+    texte = espaces(valeur)
+    return _SEXES.get(_sans_accent(texte), texte)
+
+
+def courriel(valeur: str) -> str:
+    return "".join(espaces(valeur).split()).lower()
+
+
+def telephone(valeur: str) -> str:
+    """Numéro par paires de chiffres (« 07 01 02 03 04 », « +225 07 01 02 03 04 »). Un numéro atypique n'est que nettoyé."""
+    texte = espaces(valeur)
+    if not texte:
+        return ""
+    chiffres = re.sub(r"\D", "", texte)
+    international = texte.lstrip().startswith(("+", "00"))
+    if chiffres.startswith("00"):
+        chiffres = chiffres[2:]
+    paires = lambda s: " ".join(s[i : i + 2] for i in range(0, len(s), 2))  # noqa: E731
+    if len(chiffres) == 10 and not international:
+        return paires(chiffres)
+    if chiffres.startswith("225") and len(chiffres) == 13:
+        return "+225 " + paires(chiffres[3:])
+    return texte

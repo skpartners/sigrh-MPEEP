@@ -21,6 +21,11 @@ class PersonnelConfig(AppConfig):
 
         demarrer_si_serveur()
 
+        # Une seule graphie en base, quelle que soit l'entrée : voir personnel/normes.py.
+        from . import normes
+
+        normes.brancher()
+
         # Pas de requête pendant l'initialisation : le compte administrateur est assuré
         # après chaque migration, et une fois les applications chargées avec le serveur.
         post_migrate.connect(

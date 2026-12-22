@@ -3142,7 +3142,7 @@ def test_le_type_d_agent_se_deduit_de_la_categorie_du_grade(api):
     from personnel.models import Agent
 
     auth = _connexion(api, "DRH-2018-044")
-    for matricule, grade in [("TYPE-1", "A3"), ("TYPE-2", "b1"), ("TYPE-3", "C2"), ("TYPE-4", "D1"), ("TYPE-5", ""), ("TYPE-6", "Z9")]:
+    for matricule, grade in [("TYPE-1", "A3"), ("TYPE-2", "B1"), ("TYPE-3", "C2"), ("TYPE-4", "D1"), ("TYPE-5", ""), ("TYPE-6", "Z9")]:
         Agent.objects.create(matricule=matricule, nom="TEST", prenoms="Test", initiales="TT", corps="—", grade=grade, echelon="—")
 
     cube = api.get("/api/v1/statistiques/cube/?source=agents&champs=categorie_fonction,grade", **auth).json()
@@ -3158,7 +3158,7 @@ def test_le_type_d_agent_se_deduit_de_la_categorie_du_grade(api):
         assert type_agent == attendu.get(grade[:1].upper(), "Non classé" if grade else "Non renseigné")
         paires[grade] = type_agent
     assert paires["A3"] == "Conception"
-    assert paires["b1"] == "Application"
+    assert paires["B1"] == "Application"
     assert paires["C2"] == paires["D1"] == "Exécution"
     assert paires[""] == "Non renseigné"
     assert paires["Z9"] == "Non classé"
@@ -3542,7 +3542,7 @@ def test_enfants_a_charge_ajout_et_retrait(api, tmp_path, settings):
     assert ajout.status_code == 201
     enfants = ajout.json()["famille"]["enfants"]
     assert enfants[0]["acte_naissance"]["intitule"].startswith("Acte de naissance d'un enfant")
-    assert [(e["nom"], e["sexe"], e["date_naissance"], e["lieu_naissance"]) for e in enfants] == [("Koné", "Fille", "2015-04-02", "Bouaké")]
+    assert [(e["nom"], e["sexe"], e["date_naissance"], e["lieu_naissance"]) for e in enfants] == [("KONÉ", "Fille", "2015-04-02", "Bouaké")]
     retrait = api.delete(f"{url}{enfants[0]['id']}/", **auth)
     assert retrait.status_code == 200
     assert retrait.json()["famille"]["enfants"] == []
