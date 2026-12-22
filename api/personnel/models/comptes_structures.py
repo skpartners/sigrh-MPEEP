@@ -208,6 +208,23 @@ class EmploiReferentiel(models.Model):
         return self.libelle
 
 
+class CorrespondanceColonne(models.Model):
+    """Mémoire des chargements de la base du personnel : l'en-tête d'une colonne du classeur de l'administration, et le champ de SIGRH qu'elle alimente.
+
+    Le chargement suivant reconnaît les mêmes en-têtes sans rien demander. Un champ vide signifie « colonne volontairement ignorée ».
+    """
+
+    entete = models.CharField(max_length=200, unique=True, help_text="En-tête du classeur, sans accents ni casse")
+    champ = models.CharField(max_length=40, blank=True)
+    mis_a_jour_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["entete"]
+
+    def __str__(self) -> str:
+        return f"{self.entete} → {self.champ or 'ignorée'}"
+
+
 class PosteTravail(models.Model):
     """Poste de travail d'une structure, avec l'emploi attendu et, s'il est occupé, l'agent qui le tient.
 

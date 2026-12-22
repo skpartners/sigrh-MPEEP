@@ -4,6 +4,7 @@ import { ApiError, api, telecharger } from "../api/client";
 import { useFeedback } from "../ui/Feedback";
 import { Icone } from "../ui/Icone";
 import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE } from "../ui/Modale";
+import { ChargementBase } from "./ChargementBase";
 
 type Reglages = {
   peut_modifier: boolean;
@@ -62,18 +63,17 @@ export function CarteEffectif({ reglages }: { reglages: Reglages | undefined }) 
   return (
     <section className={CARTE} style={{ "--delay": "100ms" } as CSSProperties} aria-labelledby="titre-effectif">
       <h2 id="titre-effectif" className="font-headline-sm text-headline-sm text-on-surface">Effectif du ministère</h2>
-      <ol className="mt-4 list-decimal pl-5 space-y-1 font-body-sm text-body-sm text-on-surface">
-        <li>Téléchargez le classeur modèle : il décrit chaque colonne et liste les structures, grades et emplois à utiliser.</li>
-        <li>Renseignez la feuille « Agents » avec les informations dont vous disposez.</li>
-        <li>Chargez le classeur : une ligne incorrecte annule tout et vous indique les lignes à corriger.</li>
-      </ol>
       <p className="mt-4 font-body-sm text-body-sm text-on-surface-variant">
         {reglages ? `${reglages.effectif.agents.toLocaleString("fr-FR")} agent${reglages.effectif.agents > 1 ? "s" : ""} enregistré${reglages.effectif.agents > 1 ? "s" : ""}. ` : ""}
         {factices ? "L'application contient encore des données de démonstration." : "Les données de démonstration ont été remplacées par l'effectif réel."}
       </p>
       {reglages?.peut_modifier ? (
-        <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-4 space-y-4">
+          <ChargementBase factices={factices} />
+          <details className="rounded-lg border border-hairline px-3 py-2">
+          <summary className="cursor-pointer font-label-md text-label-md text-on-surface">Autre voie : remplir le classeur modèle de SIGRH</summary>
+          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Le modèle décrit chaque colonne et liste les structures, grades et emplois à utiliser. Une ligne incorrecte annule tout le chargement.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" className={BOUTON_SECONDAIRE} onClick={() => void modele()}><Icone nom="download" className="text-lg" />Télécharger le modèle</button>
             <input ref={entree} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Classeur de l'effectif" className="text-sm file:mr-3 file:h-9 file:rounded file:border-0 file:bg-primary-fixed file:px-3 file:font-label-md file:text-on-primary-fixed" onChange={(e) => { setFichier(e.target.files?.[0] ?? null); setErreur(""); setLignes([]); }} />
             <button type="button" className={BOUTON_PRIMAIRE} disabled={!fichier || enCours} onClick={() => void charger()}><Icone nom="upload_file" className="text-lg" />Charger l'effectif</button>
@@ -97,6 +97,7 @@ export function CarteEffectif({ reglages }: { reglages: Reglages | undefined }) 
               {Object.keys(resultat.supprimes).length ? ` Supprimé : ${Object.entries(resultat.supprimes).map(([cle, n]) => `${n} ${cle}`).join(", ")}.` : ""}
             </p>
           ) : null}
+          </details>
         </div>
       ) : <p className="mt-4 font-body-sm text-body-sm text-on-surface-variant">Vous n'avez pas l'habilitation pour charger l'effectif.</p>}
     </section>

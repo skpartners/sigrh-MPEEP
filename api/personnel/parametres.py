@@ -651,6 +651,59 @@ def modele_effectif(request):
     return reponse
 
 
+def _choix_colonnes(request) -> dict[str, str | None]:
+    """Correspondance choisie à l'écran : en-tête du classeur → champ de SIGRH (vide : colonne ignorée)."""
+    import json
+
+    brut = request.data.get("correspondance")
+    if not brut:
+        return {}
+    try:
+        choix = json.loads(brut) if isinstance(brut, str) else brut
+    except ValueError:
+        return {}
+    return {str(entete): (str(champ) if champ else None) for entete, champ in choix.items()} if isinstance(choix, dict) else {}
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def analyser_base_personnel(request):
+    """Lit la base du personnel de l'administration et en dresse le constat, sans rien écrire."""
+    from .import_agents import ImportInvalide
+    from .import_base import analyser, resume_public
+
+    if not _peut_modifier(request.user):
+        return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
+    fichier = request.FILES.get("fichier")
+    if fichier is None:
+        return Response({"detail": "Choisissez le classeur Excel (.xlsx)."}, status=400)
+    try:
+        return Response(resume_public(analyser(fichier.read(), request.data.get("feuille") or None, _choix_colonnes(request))))
+    except ImportInvalide as exc:
+        return Response({"detail": exc.message}, status=400)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+@en_arriere_plan("Chargement de la base du personnel")
+def charger_base_personnel(request):
+    """Charge la base du personnel : agents normalisés, comptes de connexion, et mémoire des colonnes pour le chargement suivant."""
+    from .import_agents import ImportInvalide
+    from .import_base import charger
+
+    if not _peut_modifier(request.user):
+        return Response({"detail": "Cette action est hors de votre habilitation."}, status=403)
+    fichier = request.FILES.get("fichier")
+    if fichier is None:
+        return Response({"detail": "Choisissez le classeur Excel (.xlsx)."}, status=400)
+    try:
+        return Response(charger(fichier.read(), request.data.get("feuille") or None, _choix_colonnes(request), request.user, str(request.data.get("remplacer")).lower() == "true"))
+    except ImportInvalide as exc:
+        return Response({"detail": exc.message}, status=400)
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])

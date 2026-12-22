@@ -3,6 +3,7 @@
 from .comptes_structures import (  # noqa: F401
     AdhesionJuridique,
     BlocEcran,
+    CorrespondanceColonne,
     CleIdempotence,
     Consultation,
     EchecConnexion,

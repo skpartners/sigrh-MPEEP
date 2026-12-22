@@ -28,7 +28,7 @@ def nom_majuscules(valeur: str) -> str:
 def prenoms_titre(valeur: str) -> str:
     """Casse de titre mot par mot, y compris après un trait d'union ou une apostrophe."""
     def mot(texte: str) -> str:
-        return re.sub(r"[^-'’]+", lambda m: m.group(0)[:1].upper() + m.group(0)[1:].lower(), texte)
+        return re.sub(r"[^-'’/]+", lambda m: m.group(0)[:1].upper() + m.group(0)[1:].lower(), texte)
 
     return " ".join(mot(m) for m in espaces(valeur).split())
 
@@ -179,7 +179,7 @@ def nom_complet_structure(libelle: str) -> str:
 # une valeur déjà écrite avec une casse mixte est celle d'une personne, on n'y touche pas (hors espaces).
 
 # Sigles métier conservés en majuscules (en plus de ceux des structures).
-SIGLES_METIER = SIGLES | {"RH", "DSI", "TIC", "SIG", "IT", "DGBF", "DGTCP", "CGRAE", "CNPS", "CMU", "SIGRH", "II", "III", "IV"}
+SIGLES_METIER = SIGLES | {"RH", "DSI", "TIC", "SIG", "IT", "DGBF", "DGTCP", "CGRAE", "CNPS", "CMU", "SIGRH", "II", "III", "IV", "BAC", "BEPC", "CEPE", "BTS", "DUT", "DEA", "DESS", "CAP", "BT", "MBA", "DGEPN"}
 # Accents rétablis dans les emplois, fonctions et libellés (clé : mot sans accent, en minuscules).
 ACCENTS_METIER = {
     "ingenieur": "ingénieur", "ingenieurs": "ingénieurs", "secretaire": "secrétaire", "secretaires": "secrétaires",
@@ -200,7 +200,7 @@ ACCENTS_METIER = {
     "comptabilite": "comptabilité", "administration": "administration", "programme": "programme", "strategie": "stratégie",
     "general": "général", "generale": "générale", "generaux": "généraux", "technique": "technique", "controle": "contrôle",
     "medecin": "médecin", "infirmier": "infirmier", "infirmiere": "infirmière", "pharmacien": "pharmacien", "professeur": "professeur",
-    "premiere": "première", "premier": "premier", "deuxieme": "deuxième", "troisieme": "troisième", "cadre": "cadre",
+    "recrutment": "recrutement", "redeploiement": "redéploiement", "integration": "intégration", "premiere": "première", "premier": "premier", "deuxieme": "deuxième", "troisieme": "troisième", "cadre": "cadre",
 }
 # Mots-outils qui restent en minuscules au milieu d'un libellé.
 PETITS_MOTS_LIBELLE = PETITS_MOTS | {"sous", "sans", "entre", "vers", "chez", "à", "un", "une"}
