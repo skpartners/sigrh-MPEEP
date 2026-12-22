@@ -2,11 +2,12 @@
 
 Chaque agent devra le changer à sa prochaine connexion. Les sessions ouvertes sont fermées.
 Sans option, la commande ne modifie rien : elle dit combien de comptes seraient touchés.
-Avec `--appliquer`, elle écrit en base. `--matricule` (répétable) limite l'opération à ces comptes.
+Avec `--appliquer`, elle écrit en base. `--matricule` (répétable) limite l'opération à ces comptes ;
+un matricule inconnu, ou celui de l'administrateur, arrête la commande sans rien modifier.
 """
 
 from django.contrib.auth.models import User
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from rest_framework.authtoken.models import Token
 
@@ -26,8 +27,14 @@ class Command(BaseCommand):
         if matricule:
             comptes = comptes.filter(username__in=[m.strip() for m in matricule])
         comptes = list(comptes)
+        if matricule:
+            trouves = {user.username for user in comptes}
+            absents = [m.strip() for m in matricule if m.strip() not in trouves]
+            if absents:
+                raise CommandError(f"Aucun compte réinitialisable pour : {', '.join(absents)} (matricule inconnu, ou compte administrateur, que la commande ne touche jamais). Vérifiez la casse.")
         if not appliquer:
-            self.stdout.write(f"{len(comptes)} compte(s) seraient remis au mot de passe d'origine (administrateur exclu). Relancez avec --appliquer.")
+            noms = f" : {', '.join(f'{u.username} ({u.last_name} {u.first_name})'.strip() for u in comptes)}" if matricule else ""
+            self.stdout.write(f"{len(comptes)} compte(s) seraient remis au mot de passe d'origine (administrateur exclu){noms}. Relancez avec --appliquer.")
             return
         with transaction.atomic():
             for user in comptes:
