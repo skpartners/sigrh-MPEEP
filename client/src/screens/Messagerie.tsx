@@ -158,6 +158,17 @@ export function MessagerieProvider({ children, actif }: { children: ReactNode; a
       ) : null}
       {actif ? (
         <button
+          type="button"
+          data-soon="L'assistant IA arrive dans la version 2 de SIGRH."
+          aria-label="Assistant IA, bientôt disponible"
+          title="Assistant IA, bientôt disponible"
+          className="max-xl:hidden fixed z-[60] bottom-[calc(var(--haut-pied)+0.75rem)] right-[4rem] w-11 h-11 sm:bottom-[calc(var(--haut-pied)+1rem)] sm:right-[5.75rem] sm:w-14 sm:h-14 rounded-full bg-surface-container-lowest text-primary border border-primary/40 shadow-xl hover:bg-primary-fixed/40 flex items-center justify-center"
+        >
+          <Icone nom="auto_fix_high" className="text-2xl" />
+        </button>
+      ) : null}
+      {actif ? (
+        <button
           ref={bouton}
           type="button"
           onClick={() => (ouvert ? fermer() : ouvrir())}
