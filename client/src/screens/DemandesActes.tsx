@@ -1,3 +1,4 @@
+import { tamponner } from "../ui/Tampon";
 import { FilVisas } from "../ui/FilVisas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFeedback } from "../ui/Feedback";
@@ -422,7 +423,8 @@ export function DemandesAViser({ demandes, titre, icone = "rule" }: { demandes: 
   const decision = useMutation({
     mutationFn: ({ reference, sens, motif }: { reference: string; sens: "valider" | "refuser"; motif?: string }) =>
       api<Dossier>(`/api/v1/demandes-actes/${encodeURIComponent(reference)}/decision/`, { method: "POST", body: JSON.stringify({ sens, motif }) }),
-    onSuccess: (dossier) => {
+    onSuccess: (dossier, variables) => {
+      if (variables.sens === "valider") tamponner("Validé");
       client.setQueryData(["agent", dossier.matricule], dossier);
       void client.invalidateQueries({ queryKey: ["demandes-actes"] });
       setRefus(null);

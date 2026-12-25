@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useFeedback } from "./Feedback";
+import { tamponner } from "./Tampon";
 
 type Action<T> = {
   /** Question posée avant d'agir ; sans elle, l'action part directement. */
@@ -18,6 +19,8 @@ type Action<T> = {
   detail?: string | ((reponse: T) => string);
   /** false : l'appelant rafraîchit lui-même les données (après une animation de sortie, par exemple). */
   rafraichir?: boolean;
+  /** Libellé du tampon de visa imprimé au centre de l'écran quand l'action réussit (validation formelle). */
+  tampon?: string | ((reponse: T) => string);
 };
 
 /**
@@ -42,6 +45,7 @@ export function useAction() {
       if (action.rafraichir !== false) await client.invalidateQueries();
       const titre = typeof action.succes === "function" ? action.succes(reponse) : action.succes;
       const detail = typeof action.detail === "function" ? action.detail(reponse) : action.detail;
+      if (action.tampon) tamponner(typeof action.tampon === "function" ? action.tampon(reponse) : action.tampon);
       feedback.toast(titre, detail);
       return reponse;
     } catch {

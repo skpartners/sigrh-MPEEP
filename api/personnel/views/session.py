@@ -200,13 +200,20 @@ def changer_mot_de_passe(request):
     return Response({"detail": "Votre mot de passe est modifié.", "token": token.key})
 
 
-@api_view(["POST"])
+@api_view(["POST", "DELETE"])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def deposer_signature(request):
-    """Le responsable dépose l'image de sa signature, réutilisée à chaque visa."""
+    """Le responsable dépose l'image de sa signature, réutilisée à chaque visa, ou la retire (DELETE)."""
     from pathlib import Path
 
+    if request.method == "DELETE":
+        profil = request.user.profil
+        if profil.signature:
+            profil.signature.delete(save=False)
+            profil.signature = ""
+            profil.save(update_fields=["signature"])
+        return Response(_me(request.user, request))
     fichier = request.FILES.get("fichier")
     if fichier is None:
         return Response({"detail": "Choisissez l'image de votre signature."}, status=400)

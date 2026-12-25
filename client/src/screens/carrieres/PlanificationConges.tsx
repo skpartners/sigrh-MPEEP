@@ -1,3 +1,4 @@
+import { tamponner } from "../../ui/Tampon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { ApiError, api } from "../../api/client";
@@ -148,7 +149,7 @@ export function PlanificationConges({ personnel = false, equipe = false }: { per
   });
   const validerEquipe = useMutation({
     mutationFn: () => api("/api/v1/conges/planification/valider-equipe/", { method: "POST", body: corps({ chevauchements_acceptes: chevauchementsVus }) }),
-    onSuccess: () => { feedback.toast("Calendrier de l'équipe validé et transmis"); setChevauchementsVus(false); invalider(); },
+    onSuccess: () => { tamponner("Validé"); feedback.toast("Calendrier de l'équipe validé et transmis"); setChevauchementsVus(false); invalider(); },
   });
   const soumettre = useMutation({
     mutationFn: () => api("/api/v1/conges/planification/soumettre/", { method: "POST", body: corps() }),
@@ -160,7 +161,7 @@ export function PlanificationConges({ personnel = false, equipe = false }: { per
   });
   const publier = useMutation({
     mutationFn: () => api("/api/v1/conges/planification/publier/", { method: "POST", body: corps() }),
-    onSuccess: () => { feedback.toast("Calendriers validés et notifiés"); invalider(); },
+    onSuccess: () => { tamponner("Validé"); feedback.toast("Calendriers validés et notifiés"); invalider(); },
   });
   const transmettre = useMutation({
     mutationFn: (plan: Plan) => api(`/api/v1/conges/planification/${plan.id}/transmettre/`, { method: "POST", body: JSON.stringify({ ...periodes, debut: debut || plan.debut, fin: fin || plan.fin, motif }) }),

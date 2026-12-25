@@ -1,3 +1,4 @@
+import { tamponner } from "../../ui/Tampon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ApiError, api, telecharger } from "../../api/client";
@@ -360,6 +361,7 @@ function ModaleDecision({ autorisation, sens, onClose }: { autorisation: Autoris
   const decision = useMutation({
     mutationFn: () => api<Autorisation>(`/api/v1/absences/${autorisation.id}/decision/`, { method: "POST", body: JSON.stringify({ sens, motif: motif.trim() }) }),
     onSuccess: async () => {
+      if (valider) tamponner("Validé");
       await client.invalidateQueries({ queryKey: ["carrieres-absences"] });
       await client.invalidateQueries({ queryKey: ["agent", autorisation.agent.matricule] });
       feedback.toast(valider ? "Autorisation validée" : "Autorisation invalidée", `${autorisation.agent.nom_complet} · ${autorisation.type_libelle}`);

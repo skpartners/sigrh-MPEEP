@@ -10,6 +10,7 @@ import { FeedbackProvider } from "./ui/Feedback";
 import { EtiquettesTableaux } from "./ui/EtiquettesTableaux";
 import { OngletsDebordants } from "./ui/OngletsDebordants";
 import { PageMotion, TopProgress } from "./ui/Motion";
+import { GrainEncre, RideauSessionProvider } from "./ui/RideauSession";
 import { NouvelleVersion } from "./ui/NouvelleVersion";
 import { TempsReelProvider } from "./ui/TempsReel";
 import { HorsLigne } from "./hors-ligne/HorsLigne";
@@ -77,6 +78,8 @@ export function App() {
           <OngletsDebordants />
           <TopProgress />
           <NouvelleVersion />
+          <RideauSessionProvider>
+          <GrainEncre />
           <SessionApplicative>
           <PublicMotion>
             <GardeRoute>
@@ -142,6 +145,7 @@ export function App() {
             </GardeRoute>
           </PublicMotion>
           </SessionApplicative>
+          </RideauSessionProvider>
         </FeedbackProvider>
       </BrowserRouter>
     </QueryClientProvider>

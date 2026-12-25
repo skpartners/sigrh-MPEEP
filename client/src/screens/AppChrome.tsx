@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { api, logout, mediaUrl } from "../api/client";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import { api, mediaUrl } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { EditeurConnexion } from "../ui/EditeurConnexion";
 import { EditeurMotDePasse } from "../ui/EditeurMotDePasse";
@@ -16,6 +16,8 @@ import { MessagerieBouton } from "./Messagerie";
 import { NotificationBell } from "./NotificationBell";
 import { IndicateurConnexion } from "../hors-ligne/IndicateurConnexion";
 import { PageIndisponible } from "../hors-ligne/PageIndisponible";
+import { useRideauSession } from "../ui/RideauSession";
+import { amorcerSon } from "../ui/SonSession";
 import { Icone } from "../ui/Icone";
 import { SousMenuSurvol } from "../ui/SousMenuSurvol";
 import { IndicateurTaches } from "../ui/IndicateurTaches";
@@ -616,14 +618,12 @@ function HeroBanniere({ courant, user, pathname, hash, actions }: { courant: Lie
 }
 
 function ProfileMenu({ user }: { user: SessionUser | undefined }) {
-  const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [signatureOuverte, setSignatureOuverte] = useState(false);
   const [connexionOuverte, setConnexionOuverte] = useState(false);
   const [motDePasseOuvert, setMotDePasseOuvert] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  const feedback = useFeedback();
+  const rideau = useRideauSession();
   // Uniquement dans ce menu, et uniquement pour une secrétaire rattachée à une structure.
   const secretariat = Boolean(user?.secretariat) && !user?.administrateur && menuAutorise(user?.acces, { module: "Carrières & Actes", fonction: "Secrétariat" });
   // Le service courrier a son propre espace, ouvert par la rubrique « Courrier » de la matrice et par elle seule.
@@ -647,10 +647,8 @@ function ProfileMenu({ user }: { user: SessionUser | undefined }) {
 
   async function onLogout() {
     setOpen(false);
-    await feedback.run("Fermeture de la session…", logout).catch(() => undefined);
-    // Plus rien de la session précédente : le prochain compte connecté repart d'un cache vide.
-    client.clear();
-    navigate("/connexion", { replace: true });
+    amorcerSon();
+    await rideau.sortir();
   }
 
   return (

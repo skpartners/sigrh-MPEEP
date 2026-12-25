@@ -5,6 +5,8 @@ import { ApiError, api, getToken, setToken } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { useSlideNavigate } from "../ui/Motion";
 import { useFeedback } from "../ui/Feedback";
+import { useRideauSession } from "../ui/RideauSession";
+import { amorcerSon } from "../ui/SonSession";
 import { Icone } from "../ui/Icone";
 import { LogoMinistere } from "../ui/Logo";
 
@@ -17,6 +19,7 @@ export function LoginScreen() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const slideTo = useSlideNavigate();
+  const rideau = useRideauSession();
   const [matricule, setMatricule] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -55,6 +58,9 @@ export function LoginScreen() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    // Le son demande un geste de l'utilisateur : on l'amorce dans l'envoi du formulaire.
+    amorcerSon();
+    const bouton = event.currentTarget.querySelector('button[type="submit"]');
     setPending(true);
     setError("");
     try {
@@ -69,7 +75,7 @@ export function LoginScreen() {
       );
       client.clear();
       setToken(result.token, remember);
-      navigate("/app");
+      rideau.entrer("/app", { nom: result.user.prenoms || result.user.nom_complet, origine: bouton });
       return;
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Connexion impossible.");

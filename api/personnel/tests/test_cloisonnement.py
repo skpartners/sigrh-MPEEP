@@ -92,7 +92,7 @@ def test_le_meme_parcours_reussit_pour_la_drh(monde):
 # Routes que tout agent connecté utilise pour lui-même (lecture de ses données, ses marques de lecture, ses tâches) ou qui n'exposent rien
 # (modèles de fichiers à remplir, état du service). Chacune se règle par son propre périmètre, vérifié par les tests de son domaine.
 LIBRES = {
-    "GET /api/v1/me/", "GET /api/v1/health/", "GET /api/v1/health/detail/", "GET /api/v1/nomenclature/", "GET /api/v1/parametres/",
+    "GET /api/v1/me/", "DELETE /api/v1/me/signature/", "GET /api/v1/health/", "GET /api/v1/health/detail/", "GET /api/v1/nomenclature/", "GET /api/v1/parametres/",
     "GET /api/v1/hors-ligne/droits/", "GET /api/v1/adhesion/", "GET /api/v1/notifications/", "POST /api/v1/notifications/tout-lu/",
     "GET /api/v1/evenements/", "POST /api/v1/evenements/1/lu/", "POST /api/v1/evenements/1/vu/",
     "GET /api/v1/messagerie/annuaire/", "GET /api/v1/messagerie/conversations/",

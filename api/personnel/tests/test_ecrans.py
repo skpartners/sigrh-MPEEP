@@ -358,3 +358,18 @@ def test_la_configuration_du_graphique_conserve_couleurs_et_forage():
     defaut = valider_configuration({"source": "agents"})["graphique"]
     assert defaut["couleurs"] == [] and defaut["niveau"] is None and defaut["focus"] == []
     assert valider_configuration({"source": "agents", "graphique": {"niveau": 99}})["graphique"]["niveau"] is None
+
+
+def test_la_signature_se_retire(api, tmp_path, settings):
+    """Le retrait vide la signature de la session ; sans signature, rien à retirer n'est pas une erreur."""
+    import base64
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    settings.MEDIA_ROOT = tmp_path
+    auth = _auth(api)
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    api.post("/api/v1/me/signature/", {"fichier": SimpleUploadedFile("signature.png", png, content_type="image/png")}, format="multipart", **auth)
+    retrait = api.delete("/api/v1/me/signature/", **auth)
+    assert retrait.status_code == 200 and not retrait.json()["signature_url"]
+    assert api.delete("/api/v1/me/signature/", **auth).status_code == 200

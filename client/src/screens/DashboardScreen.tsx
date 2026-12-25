@@ -280,6 +280,7 @@ function VisaLigne({ visa, signatureUrl, onTraite }: { visa: Visa; signatureUrl:
       route: `/api/v1/visas/${visa.id}/decision/`,
       corps: { decision: mode },
       succes: SCEAU[mode].toast,
+      tampon: mode === "visa" ? "Visé" : undefined,
       detail: (r) => (r.reference ? `${visa.agent.nom_complet} · ${r.reference}` : `${visa.agent.nom_complet} a été notifié.`),
       // Les données ne se rafraîchissent qu'après la sortie animée de la ligne.
       rafraichir: false,

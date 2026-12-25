@@ -1,155 +1,310 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import SignaturePad from "signature_pad";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, mediaUrl } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { useFeedback } from "./Feedback";
-import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "./Modale";
 import { Icone } from "./Icone";
+import { BOUTON_PRIMAIRE, BOUTON_SECONDAIRE, Modale } from "./Modale";
+import { PlancheEncre } from "./signature/PlancheEncre";
+import { cleanPhoto, fitStrokes, INKS, strokesImage, type Ink, type Nib, type Stroke } from "./signature/trace";
 
-/** Ouvre le cadre où le responsable dessine sa signature, puis enregistre ce tracé. */
-export function EditeurSignature({ user, onClose }: { user: SessionUser | undefined; onClose: () => void }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const padRef = useRef<SignaturePad | null>(null);
-  const client = useQueryClient();
-  const feedback = useFeedback();
-  const [vide, setVide] = useState(true);
+/** Proportion de la feuille (hauteur / largeur), la même à l'écran et à l'export. */
+const RATIO = 0.42;
+const PLUMES: { cle: Nib; libelle: string }[] = [
+  { cle: "fine", libelle: "Trait fin" },
+  { cle: "medium", libelle: "Trait moyen" },
+  { cle: "broad", libelle: "Trait épais" },
+];
+const ENCRES: { cle: Ink; libelle: string }[] = [
+  { cle: "black", libelle: "Encre noire" },
+  { cle: "blue", libelle: "Encre bleue" },
+];
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ratio = Math.max(window.devicePixelRatio || 1, 1);
-    canvas.width = canvas.offsetWidth * ratio;
-    canvas.height = canvas.offsetHeight * ratio;
-    canvas.getContext("2d")?.scale(ratio, ratio);
-    const pad = new SignaturePad(canvas, {
-      penColor: "#1a4fbf",
-      minWidth: 0.8,
-      maxWidth: 2.6,
-      backgroundColor: "rgba(0,0,0,0)",
-    });
-    const suivre = () => setVide(pad.isEmpty());
-    pad.addEventListener("endStroke", suivre);
-    padRef.current = pad;
-    return () => {
-      pad.removeEventListener("endStroke", suivre);
-      pad.off();
-    };
-  }, []);
-
-  async function enregistrer(fichier: File) {
-    const corps = new FormData();
-    corps.append("fichier", fichier);
-    const moi = await feedback.run(
-      "Enregistrement de la signature…",
-      () => api<SessionUser>("/api/v1/me/signature/", { method: "POST", body: corps }),
-      { success: { title: "Signature enregistrée", message: "Elle sera apposée à chaque visa." } },
-    );
-    client.setQueryData(["me"], moi);
-    onClose();
-  }
-
-  function enregistrerTrace() {
-    const pad = padRef.current;
-    const canvas = canvasRef.current;
-    if (!pad || !canvas || pad.isEmpty()) {
-      feedback.toast("Le cadre est vide", "Dessinez votre signature avant de l'enregistrer.", "info");
-      return;
-    }
-    void enregistrer(fichierDepuis(recadrer(canvas)));
-  }
-
-  function effacer() {
-    padRef.current?.clear();
-    setVide(true);
-  }
-
+/** Bas d'un acte, avec la signature à sa vraie place. */
+function ApercuActe({ user, children }: { user: SessionUser | undefined; children?: ReactNode }) {
   return (
-    <Modale
-      titre="Dessiner votre signature"
-      sousTitre="Signez dans le cadre. C'est ce tracé qui sera enregistré et apposé à chaque visa."
-      icone="draw"
-      taille="md"
-      onClose={onClose}
-      pied={
-        <>
-          <label className="mr-auto inline-flex cursor-pointer items-center gap-1.5 font-label-md text-label-md font-semibold text-primary">
-            <Icone nom="upload" className="text-lg" />
-            Importer une image
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="sr-only"
-              onChange={(event) => {
-                const fichier = event.target.files?.[0];
-                event.target.value = "";
-                if (fichier) void enregistrer(fichier);
-              }}
-            />
-          </label>
-          <button type="button" className={BOUTON_SECONDAIRE} onClick={effacer}>
-            Effacer
-          </button>
-          <button type="button" className={BOUTON_PRIMAIRE} disabled={vide} onClick={enregistrerTrace}>
-            Enregistrer
-          </button>
-        </>
-      }
-    >
-        {user?.signature_url
- ? (
-          <div>
-            <p className="font-label-sm text-label-sm text-on-surface-variant mb-1.5">Signature actuelle</p>
-            <div className="flex h-16 items-center justify-center rounded-lg border border-hairline bg-white px-4">
-              <img src={mediaUrl(user.signature_url)} alt="Signature enregistrée" className="max-h-12 max-w-full object-contain" />
-            </div>
-          </div>
-        ) : null}
-        <div className={`relative rounded-lg border border-hairline bg-white ${user?.signature_url ? "mt-4" : ""}`}>
-          <canvas ref={canvasRef} className="block w-full h-44 touch-none cursor-crosshair" aria-label="Zone de signature" />
-          <span className="pointer-events-none absolute left-8 right-8 bottom-8 border-b border-outline-variant" aria-hidden="true" />
+    <figure className="sg-extract">
+      <div className="sg-extract__page">
+        <span className="sg-extract__line" />
+        <span className="sg-extract__line" />
+        <span className="sg-extract__line is-short" />
+        <div className="sg-extract__sign">
+          <strong>Pour le ministère</strong>
+          <u>{user?.nom_complet ?? ""}</u>
+          <small>{user?.fonction ?? ""}</small>
+          <div className="sg-extract__ink">{children}</div>
         </div>
-    </Modale>
+      </div>
+      <figcaption>Aperçu au bas d'un acte</figcaption>
+    </figure>
   );
 }
 
-function recadrer(source: HTMLCanvasElement): HTMLCanvasElement {
-  const contexte = source.getContext("2d");
-  if (!contexte) return source;
-  const { width, height } = source;
-  const pixels = contexte.getImageData(0, 0, width, height).data;
-  let minX = width;
-  let minY = height;
-  let maxX = 0;
-  let maxY = 0;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (pixels[(y * width + x) * 4 + 3] === 0) continue;
-      if (x < minX) minX = x;
-      if (y < minY) minY = y;
-      if (x > maxX) maxX = x;
-      if (y > maxY) maxY = y;
-    }
-  }
-  if (maxX < minX) return source;
-  const marge = 16;
-  minX = Math.max(0, minX - marge);
-  minY = Math.max(0, minY - marge);
-  maxX = Math.min(width - 1, maxX + marge);
-  maxY = Math.min(height - 1, maxY + marge);
-  const largeur = maxX - minX + 1;
-  const hauteur = maxY - minY + 1;
-  const sortie = document.createElement("canvas");
-  sortie.width = largeur;
-  sortie.height = hauteur;
-  sortie.getContext("2d")?.drawImage(source, minX, minY, largeur, hauteur, 0, 0, largeur, hauteur);
-  return sortie;
+function fichierDepuis(canvas: HTMLCanvasElement): Promise<File> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(new File([blob], "signature.png", { type: "image/png" })) : reject(new Error("encodage"))), "image/png"),
+  );
 }
 
-function fichierDepuis(canvas: HTMLCanvasElement): File {
-  const url = canvas.toDataURL("image/png");
-  const binaire = atob(url.split(",")[1] ?? "");
-  const octets = new Uint8Array(binaire.length);
-  for (let i = 0; i < binaire.length; i += 1) octets[i] = binaire.charCodeAt(i);
-  return new File([octets], "signature.png", { type: "image/png" });
+/** Ma signature manuscrite : dessinée sur la feuille ou reprise d'une photo, apposée ensuite à chaque visa. */
+export function EditeurSignature({ user, onClose }: { user: SessionUser | undefined; onClose: () => void }) {
+  const id = useId();
+  const client = useQueryClient();
+  const feedback = useFeedback();
+  const enregistree = user?.signature_url ?? "";
+  const [modification, setModification] = useState(false);
+  // Sans signature enregistrée, on est toujours en saisie.
+  const saisie = modification || !enregistree;
+  const [mode, setMode] = useState<"draw" | "photo">("draw");
+  const [traits, setTraits] = useState<Stroke[]>([]);
+  const [encre, setEncre] = useState<Ink>("blue");
+  const [plume, setPlume] = useState<Nib>("medium");
+  const [photo, setPhoto] = useState<ImageBitmap | null>(null);
+  const [nettoyage, setNettoyage] = useState(35);
+  const [survol, setSurvol] = useState(false);
+  const [occupe, setOccupe] = useState(false);
+  const [retrait, setRetrait] = useState(false);
+  const plein = useRef<HTMLDialogElement>(null);
+  const [large, setLarge] = useState(false);
+
+  useEffect(() => () => photo?.close(), [photo]);
+
+  const resultat = useMemo(() => {
+    if (typeof document === "undefined" || !saisie) return null;
+    if (mode === "photo") return photo ? cleanPhoto(photo, nettoyage / 100, encre) : null;
+    return strokesImage(fitStrokes(traits, RATIO), RATIO, plume, encre);
+  }, [saisie, mode, photo, nettoyage, encre, plume, traits]);
+  const apercu = useMemo(() => resultat?.toDataURL("image/png") ?? null, [resultat]);
+
+  async function choisir(fichier: File | undefined) {
+    if (!fichier) return;
+    try {
+      if (fichier.size > 15 * 1024 * 1024) throw new Error("taille");
+      setPhoto(await createImageBitmap(fichier));
+    } catch {
+      feedback.toast("Image illisible", "Choisissez un PNG, un JPEG ou un WebP de 15 Mo au plus.", "error");
+    }
+  }
+
+  async function enregistrer() {
+    if (!resultat) return;
+    setOccupe(true);
+    try {
+      const corps = new FormData();
+      corps.append("fichier", await fichierDepuis(resultat));
+      const moi = await feedback.run("Enregistrement de la signature…", () => api<SessionUser>("/api/v1/me/signature/", { method: "POST", body: corps }), {
+        success: { title: "Signature enregistrée", message: "Elle sera apposée à chaque visa." },
+      });
+      client.setQueryData(["me"], moi);
+      onClose();
+    } catch {
+      // Le message d'erreur de l'API est déjà affiché en toast.
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  async function retirer() {
+    if (!retrait) {
+      setRetrait(true);
+      return;
+    }
+    setOccupe(true);
+    try {
+      const moi = await feedback.run("Suppression de la signature…", () => api<SessionUser>("/api/v1/me/signature/", { method: "DELETE" }), {
+        success: { title: "Signature supprimée" },
+      });
+      client.setQueryData(["me"], moi);
+    } catch {
+      // Toast déjà affiché.
+    } finally {
+      setOccupe(false);
+      setRetrait(false);
+    }
+  }
+
+  function ouvrirPleinEcran() {
+    setLarge(true);
+    plein.current?.showModal();
+  }
+  function fermerPleinEcran() {
+    plein.current?.close();
+    setLarge(false);
+    setTraits((tous) => fitStrokes(tous, RATIO));
+  }
+
+  const outils = (
+    <div className="sg-tools">
+      <div className="sg-set" role="group" aria-label="Encre">
+        {ENCRES.map((e) => (
+          <button key={e.cle} type="button" className="sg-ink" aria-pressed={encre === e.cle} aria-label={e.libelle} title={e.libelle} onClick={() => setEncre(e.cle)}>
+            <span style={{ background: INKS[e.cle] }} />
+          </button>
+        ))}
+      </div>
+      {mode === "draw" ? (
+        <>
+          <div className="sg-set" role="group" aria-label="Épaisseur du trait">
+            {PLUMES.map((p, rang) => (
+              <button key={p.cle} type="button" className="sg-nib" aria-pressed={plume === p.cle} aria-label={p.libelle} title={p.libelle} onClick={() => setPlume(p.cle)}>
+                <span style={{ height: `${2 + rang * 2}px` }} />
+              </button>
+            ))}
+          </div>
+          <div className="sg-set sg-set--end">
+            <button type="button" className="sg-tool" disabled={!traits.length} aria-label="Annuler le dernier trait" title="Annuler le dernier trait" onClick={() => setTraits((tous) => tous.slice(0, -1))}>
+              <Icone nom="undo" />
+            </button>
+            <button type="button" className="sg-tool" disabled={!traits.length} aria-label="Tout effacer" title="Tout effacer" onClick={() => setTraits([])}>
+              <Icone nom="delete" />
+            </button>
+            {large ? null : (
+              <button type="button" className="sg-tool" aria-label="Signer en plein écran" title="Signer en plein écran" onClick={ouvrirPleinEcran}>
+                <Icone nom="fullscreen" />
+              </button>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+  const planche = (
+    <>
+      <PlancheEncre strokes={traits} onChange={setTraits} ink={encre} nib={plume} label="Zone de signature" />
+      <span className="sg-paper__base" aria-hidden="true" />
+      <span className={`sg-paper__hint${traits.length ? " is-off" : ""}`} aria-hidden="true">
+        <Icone nom="draw" />
+        Signez ici, au doigt, au stylet ou à la souris
+      </span>
+    </>
+  );
+
+  if (!saisie) {
+    return (
+      <Modale titre="Ma signature" sousTitre="Vous seul pouvez la voir et la modifier. Elle est apposée sur chaque visa que vous donnez." icone="draw" taille="lg" onClose={onClose}
+        pied={<button type="button" className={BOUTON_SECONDAIRE} onClick={onClose}>Fermer</button>}>
+        <div className="sg-host">
+          <div className="sg">
+            <div className="sg-main">
+              <div className="sg-paper sg-paper--saved">
+                <img key={enregistree} src={mediaUrl(enregistree)} alt="Ma signature manuscrite" className="sg-reveal" />
+              </div>
+              <div className="sg-actions">
+                <button type="button" className={BOUTON_PRIMAIRE} onClick={() => setModification(true)}>
+                  <Icone nom="edit" />Modifier
+                </button>
+                <button type="button" className={BOUTON_SECONDAIRE} disabled={occupe} onClick={() => void retirer()} onBlur={() => setRetrait(false)}>
+                  <Icone nom="delete" />{retrait ? "Confirmer la suppression" : "Supprimer"}
+                </button>
+              </div>
+            </div>
+            <ApercuActe user={user}>
+              <img key={enregistree} src={mediaUrl(enregistree)} alt="" className="sg-reveal" />
+            </ApercuActe>
+          </div>
+        </div>
+      </Modale>
+    );
+  }
+
+  return (
+    <Modale titre="Dessiner votre signature" sousTitre="Dessinez-la ou chargez une photo : c'est ce tracé qui sera apposé à chaque visa." icone="draw" taille="lg" onClose={onClose}
+      pied={
+        <>
+          {enregistree ? <button type="button" className={`${BOUTON_SECONDAIRE} mr-auto`} onClick={() => setModification(false)}>Revenir à l'actuelle</button> : null}
+          <button type="button" className={BOUTON_SECONDAIRE} onClick={onClose}>Annuler</button>
+          <button type="button" className={BOUTON_PRIMAIRE} disabled={!resultat || occupe} onClick={() => void enregistrer()}>
+            <Icone nom="check" />Enregistrer ma signature
+          </button>
+        </>
+      }>
+      <div className="sg-host">
+        <div className="sg">
+          <div className="sg-main">
+            <div className="sg-modes" role="tablist" aria-label="Ma signature">
+              {([["draw", "Dessiner", "draw"], ["photo", "Charger une image", "photo_camera"]] as const).map(([cle, libelle, icone]) => (
+                <button key={cle} type="button" role="tab" aria-selected={mode === cle} onClick={() => setMode(cle)}>
+                  <Icone nom={icone} />{libelle}
+                </button>
+              ))}
+            </div>
+
+            {mode === "draw" ? (
+              <div className="sg-paper">{large ? null : planche}</div>
+            ) : photo ? (
+              <div className="sg-paper sg-paper--saved">
+                {apercu ? <img src={apercu} alt="Ma signature manuscrite" /> : <p className="sg-none">Aucun trait trouvé. Réduisez le nettoyage ou choisissez une image plus nette.</p>}
+              </div>
+            ) : (
+              <label
+                className={`sg-paper sg-drop${survol ? " is-over" : ""}`}
+                htmlFor={`${id}-fichier`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setSurvol(true);
+                }}
+                onDragLeave={() => setSurvol(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setSurvol(false);
+                  void choisir(event.dataTransfer.files[0]);
+                }}
+              >
+                <Icone nom="upload_file" />
+                <strong>Déposez ou choisissez une image</strong>
+                <span>Une photo de votre signature sur papier blanc suffit : le fond est retiré automatiquement.</span>
+              </label>
+            )}
+            <input
+              id={`${id}-fichier`}
+              className="sg-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              tabIndex={mode === "photo" ? 0 : -1}
+              onChange={(event) => {
+                void choisir(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+
+            {outils}
+            {mode === "photo" && photo ? (
+              <div className="sg-photo">
+                <label htmlFor={`${id}-nettoyage`}>Nettoyage du fond</label>
+                <input id={`${id}-nettoyage`} type="range" min={0} max={100} value={nettoyage} onChange={(event) => setNettoyage(Number(event.target.value))} />
+                <label className={BOUTON_SECONDAIRE} htmlFor={`${id}-fichier`}>
+                  <Icone nom="upload" />Autre image
+                </label>
+              </div>
+            ) : null}
+          </div>
+
+          <ApercuActe user={user}>{apercu ? <img src={apercu} alt="" /> : null}</ApercuActe>
+        </div>
+
+        <dialog
+          ref={plein}
+          className="sg-full"
+          aria-label="Ma signature"
+          onCancel={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            fermerPleinEcran();
+          }}
+        >
+          {large ? (
+            <>
+              <div className="sg-paper">{planche}</div>
+              <div className="sg-full__bar">
+                {outils}
+                <button type="button" className={BOUTON_PRIMAIRE} onClick={fermerPleinEcran}>
+                  <Icone nom="check" />Terminé
+                </button>
+              </div>
+            </>
+          ) : null}
+        </dialog>
+      </div>
+    </Modale>
+  );
 }

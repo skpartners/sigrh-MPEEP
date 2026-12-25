@@ -1,3 +1,4 @@
+import { tamponner } from "../../ui/Tampon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
@@ -42,6 +43,7 @@ export function MiseAJourProfil({ agent, className = "" }: { agent: Dossier; cla
           ? { title: "Profil validé", message: "Les informations figurent au dossier." }
           : { title: "Profil refusé", message: "L’agent est informé du motif." },
       });
+      if (sens === "valider") tamponner("Validé");
       setRefusOuvert(false);
       setMotifRefus("");
     } catch (cause) {

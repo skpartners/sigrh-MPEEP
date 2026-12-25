@@ -1939,3 +1939,169 @@ html[data-integre] {
   border-color: var(--color-primary);
   box-shadow: 0 20px 56px rgba(70, 25, 0, 0.45), 0 0 0 4px rgba(255, 255, 255, 0.55);
 }
+
+/* ── Rideau de session (ui/RideauSession.tsx) : connexion et déconnexion, mêmes durées que le composant ── */
+@property --iris {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.rideau {
+  --iris: 0px;
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: #1a2430;
+  color: #fff;
+  text-align: center;
+}
+.rideau[data-kind="in"][data-phase="cover"] { animation: rideau-grow 560ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+.rideau[data-kind="out"][data-phase="cover"] {
+  mask: radial-gradient(circle at center, transparent var(--iris), #000 calc(var(--iris) + 1px));
+  animation: rideau-iris 560ms cubic-bezier(0.65, 0, 0.35, 1) reverse both;
+}
+.rideau[data-kind="in"][data-phase="lift"] {
+  mask: radial-gradient(circle at center, transparent var(--iris), #000 calc(var(--iris) + 1px));
+  animation: rideau-iris 640ms cubic-bezier(0.7, 0, 0.3, 1) both;
+}
+.rideau[data-kind="out"][data-phase="lift"] { animation: rideau-up 640ms cubic-bezier(0.7, 0, 0.2, 1) both; }
+.rideau__scene { display: grid; justify-items: center; }
+.rideau[data-phase="lift"] .rideau__scene { animation: rideau-scene-out 200ms ease-in both; }
+.rideau__badge { position: relative; display: grid; place-items: center; width: 7.5rem; height: 7.5rem; margin-bottom: 1.5rem; }
+.rideau__badge > svg, .rideau__badge > i { position: absolute; inset: 0; }
+.rideau__badge > svg { transform: rotate(-90deg); }
+.rideau__badge circle { fill: none; stroke: currentColor; stroke-width: 2; opacity: 0.2; }
+.rideau__badge circle + circle { stroke: var(--color-primary); stroke-linecap: round; stroke-dasharray: 1; opacity: 1; animation: rideau-ring 800ms 320ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+.rideau[data-kind="out"] .rideau__badge circle + circle { animation-direction: reverse; }
+.rideau__badge > i { border: 1px solid var(--color-primary); border-radius: 50%; opacity: 0; }
+.rideau[data-kind="in"] .rideau__badge > i { animation: rideau-wave 1100ms 620ms ease-out both; }
+.rideau[data-kind="in"] .rideau__badge > i + i { animation-delay: 800ms; }
+.rideau__logo { position: relative; display: grid; place-items: center; width: 5.25rem; height: 5.25rem; padding: 0.9rem; border-radius: 50%; background: #fff; color: #1a2430; animation: rideau-logo 620ms 240ms cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+.rideau__logo img { width: 100%; height: 100%; object-fit: contain; }
+.rideau__cadenas { position: absolute; right: -0.15rem; bottom: -0.15rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; padding: 0.3rem; border-radius: 50%; background: var(--color-primary); color: #fff; font-size: 1.2rem; }
+.rideau__scene > strong { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem); font-weight: 600; letter-spacing: -0.03em; animation: rideau-rise 520ms 380ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.rideau__scene > p { margin: 0.5rem 0 0; font-size: 0.9375rem; animation: rideau-rise 520ms 460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes rideau-grow { from { clip-path: circle(0 at var(--cx) var(--cy)); } to { clip-path: circle(150vmax at var(--cx) var(--cy)); } }
+@keyframes rideau-iris { from { --iris: 0px; } to { --iris: 80vmax; } }
+@keyframes rideau-up { to { transform: translateY(-100%); } }
+@keyframes rideau-scene-out { to { opacity: 0; transform: scale(0.94); } }
+@keyframes rideau-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes rideau-wave { from { opacity: 0.55; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes rideau-logo { from { opacity: 0; transform: scale(0.5); } }
+@keyframes rideau-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes rideau-fade { from { opacity: 0; } }
+@keyframes rideau-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rideau.rideau[data-kind][data-phase] { mask: none; animation: rideau-fade 200ms ease both; }
+  .rideau.rideau[data-kind][data-phase="lift"] { animation-name: rideau-fade-out; }
+  .rideau.rideau[data-kind] * { animation: none; }
+}
+
+/* ── Tampon de visa (ui/Tampon.ts) : il tombe, s'écrase à l'encre, puis s'efface ── */
+.ux-stamp { position: fixed; inset: 0; z-index: 1900; display: grid; place-items: center; pointer-events: none; animation: ux-stamp-fade 1900ms ease both; }
+.ux-stamp__seal {
+  --ink: #1f9d5c;
+  display: grid; justify-items: center; gap: 0.2rem; padding: 0.9rem 1.8rem 0.75rem;
+  border: 4px double var(--ink); border-radius: 0.6rem; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; text-transform: uppercase;
+  transform: rotate(-8deg); mix-blend-mode: multiply;
+  filter: url("#tampon-encre") drop-shadow(0 0 0.5px var(--ink));
+  animation: ux-stamp-hit 620ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.ux-stamp[data-tone="ink"] .ux-stamp__seal { --ink: #2c4f8f; }
+.ux-stamp[data-tone="red"] .ux-stamp__seal { --ink: #c23b3b; }
+.ux-stamp__seal strong { font-size: clamp(1.25rem, 5vw, 2.6rem); text-align: center; font-weight: 800; letter-spacing: 0.18em; }
+.ux-stamp__seal span { font-size: 0.72rem; letter-spacing: 0.3em; opacity: 0.8; }
+@keyframes ux-stamp-hit {
+  0% { opacity: 0; transform: rotate(-14deg) scale(2.4); filter: blur(6px); }
+  55% { opacity: 1; transform: rotate(-8deg) scale(0.94); filter: blur(0); }
+  75% { transform: rotate(-8deg) scale(1.03); }
+  100% { opacity: 1; transform: rotate(-8deg) scale(1); }
+}
+@keyframes ux-stamp-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ── Signature manuscrite (ui/EditeurSignature.tsx). La feuille reste blanche : l'encre se juge sur du papier. ── */
+.sg-host { container-type: inline-size; padding: 1rem; }
+.sg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.sg-main { display: grid; gap: 0.8rem; min-width: 0; align-content: start; }
+@container (min-width: 46rem) {
+  .sg { grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr); gap: 1.75rem; }
+}
+
+.sg-modes { display: inline-flex; justify-self: start; gap: 0.2rem; padding: 0.2rem; border-radius: 0.75rem; background: color-mix(in srgb, currentColor 7%, transparent); }
+.sg-modes button { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.25rem; padding: 0 0.9rem; border: 0; border-radius: 0.6rem; background: none; color: inherit; font: inherit; font-size: 0.8125rem; font-weight: 500; opacity: 0.65; cursor: pointer; transition: background-color 160ms ease, opacity 160ms ease; }
+.sg-modes button[aria-selected="true"] { background: #fff; color: #14161c; opacity: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+.sg-modes .material-symbols-outlined { font-size: 1.1rem; }
+
+.sg-paper { position: relative; display: grid; width: 100%; aspect-ratio: 1 / 0.42; overflow: hidden; border-radius: 1rem; background: #fff; color: #14161c; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 10px 28px -14px rgba(0, 0, 0, 0.35); }
+.sg-paper .sg-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sg-paper__base { position: absolute; right: 9%; bottom: 24%; left: 9%; height: 1px; background: rgba(20, 22, 28, 0.16); pointer-events: none; }
+.sg-paper__hint { position: absolute; right: 0; bottom: 8%; left: 0; display: flex; align-items: center; justify-content: center; gap: 0.45rem; color: #6a6e78; font-size: 0.8125rem; pointer-events: none; transition: opacity 200ms ease; }
+.sg-paper__hint .material-symbols-outlined { font-size: 1.1rem; }
+.sg-paper__hint.is-off { opacity: 0; }
+.sg-paper--saved { place-items: center; }
+.sg-paper--saved img { max-width: 76%; max-height: 68%; object-fit: contain; }
+.sg-paper--saved img { position: absolute; inset: 0; margin: auto; }
+.sg-none { margin: 0; padding: 1rem; color: #6a6e78; font-size: 0.875rem; text-align: center; }
+
+.sg-drop { place-content: center; justify-items: center; gap: 0.35rem; padding: 1rem; text-align: center; cursor: pointer; transition: background-color 160ms ease; }
+.sg-drop:hover, .sg-drop.is-over { background: #f3f4f6; }
+.sg-drop .material-symbols-outlined { font-size: 1.9rem; color: #14161c; }
+.sg-drop strong { font-size: 0.9375rem; font-weight: 500; }
+.sg-drop span:last-child { max-width: 24rem; color: #6a6e78; font-size: 0.8125rem; line-height: 1.45; }
+.sg-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.sg-main:has(.sg-file:focus-visible) .sg-drop { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.sg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.1rem; }
+.sg-set { display: inline-flex; align-items: center; gap: 0.2rem; }
+.sg-set--end { margin-left: auto; }
+.sg-tools button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: 0.65rem; background: none; color: inherit; cursor: pointer; transition: background-color 160ms ease; }
+.sg-tools button:hover:not(:disabled), .sg-tools button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 11%, transparent); }
+.sg-tools button:disabled { opacity: 0.35; cursor: default; }
+.sg-ink span { width: 1.15rem; height: 1.15rem; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.sg-nib span { width: 1.25rem; border-radius: 99px; background: currentColor; }
+.sg-tool .material-symbols-outlined { font-size: 1.25rem; }
+
+.sg-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.8125rem; }
+.sg-photo input { flex: 1 1 9rem; min-width: 8rem; accent-color: currentColor; }
+.sg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Extrait de la lettre */
+.sg-extract { display: grid; align-content: start; gap: 0.6rem; margin: 0; }
+.sg-extract__page { display: grid; gap: 0.5rem; padding: 1.4rem 1.25rem 1.25rem; border-radius: 0.35rem; background: #fff; color: #1a1a1a; font-family: Helvetica, Arial, sans-serif; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 10px 28px -14px rgba(0, 0, 0, 0.35); }
+.sg-extract__line { height: 0.35rem; border-radius: 99px; background: #ececef; }
+.sg-extract__line.is-short { width: 58%; }
+.sg-extract__sign { display: grid; justify-items: center; gap: 0.15rem; margin-top: 0.9rem; font-size: 0.78rem; line-height: 1.4; text-align: center; }
+.sg-extract__sign u { font-weight: 700; }
+.sg-extract__sign small { font-size: 0.68rem; }
+.sg-extract__ink { display: grid; place-items: center; width: 100%; height: 5rem; }
+.sg-extract__ink img { max-width: 11rem; max-height: 4.6rem; object-fit: contain; }
+.sg-extract figcaption { font-size: 0.75rem; opacity: 0.65; }
+
+/* Une fois enregistrée, la signature s'écrit de gauche à droite. */
+.sg-reveal { animation: sg-write 1100ms cubic-bezier(0.45, 0, 0.2, 1) both; }
+@keyframes sg-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) { .sg-reveal { animation: none; } }
+
+/* Plein écran, pour signer au doigt */
+.sg-full { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #ececef; color: #14161c; font-family: inherit; }
+.sg-full[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.sg-full .sg-paper { width: auto; height: auto; margin: max(0.75rem, env(safe-area-inset-top)) 0.75rem 0; aspect-ratio: auto; }
+.sg-full__bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem max(0.75rem, env(safe-area-inset-bottom)); }
+.sg-full__bar .sg-tools { flex: 1; gap: 0.3rem 0.6rem; }
+
+html .sg-full .ui-btn.ui-btn--primary { flex: none; background: #14161c; color: #fff; }
+@container (max-width: 24rem) {
+  .sg-tools { flex-wrap: nowrap; justify-content: space-between; gap: 0.25rem; }
+  .sg-set { gap: 0; }
+  .sg-tools button { width: 2.2rem; }
+}
+@media (max-width: 30rem) {
+  .sg-full__bar .sg-tools { flex-wrap: nowrap; gap: 0.2rem; }
+  .sg-full__bar .sg-tools button { width: 2.3rem; }
+}
+
