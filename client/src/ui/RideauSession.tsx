@@ -1,7 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
-import { logout, getToken } from "../api/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { api, logout, getToken } from "../api/client";
+import type { SessionUser } from "../api/types";
 import { Icone } from "./Icone";
 import { srcArmoiries } from "./Logo";
 import { reducedMotion } from "./Motion";
@@ -9,7 +10,8 @@ import { jouerSonSession } from "./SonSession";
 
 /** Durées alignées sur le bloc « Rideau de session » de app.css. */
 const COUVRIR_MS = 560;
-const MAINTIEN_MS = 850;
+/** Temps laissé au message : l'accueil se lit, le départ est plus bref. */
+const MAINTIEN_MS = { in: 2600, out: 1500 } as const;
 const LEVER_MS = 640;
 /** Filet : une page qui tarde ne doit pas laisser le rideau fermé. */
 const ATTENTE_MAX_MS = 5000;
@@ -24,6 +26,15 @@ type Actions = {
 };
 
 const Contexte = createContext<Actions | null>(null);
+
+/**
+ * Connexion qui doit d'abord passer par le changement de mot de passe ou l'adhésion : le rideau d'accueil ne se joue
+ * qu'une fois ce parcours terminé, à l'entrée dans l'application. La clé garde le prénom à saluer.
+ */
+const CLE_ACCUEIL_DIFFERE = "sigrh-rideau-accueil";
+export function differerAccueil(nom: string) {
+  sessionStorage.setItem(CLE_ACCUEIL_DIFFERE, nom || "\u0000");
+}
 
 export function useRideauSession() {
   const actions = useContext(Contexte);
@@ -46,6 +57,7 @@ async function arrivee(versConnexion: boolean) {
 /** Monté au-dessus des routes : le rideau reste en place pendant le changement de page. */
 export function RideauSessionProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const client = useQueryClient();
   const [rideau, setRideau] = useState<Rideau | null>(null);
   const enCours = useRef(false);
@@ -66,8 +78,8 @@ export function RideauSessionProvider({ children }: { children: ReactNode }) {
         jouerSonSession(sens);
         await attendre(reducedMotion() ? 200 : COUVRIR_MS);
         await avant?.();
-        navigate(chemin, { replace: sens === "out" });
-        await Promise.all([arrivee(sens === "out"), attendre(MAINTIEN_MS)]);
+        if (!window.location.pathname.endsWith(chemin)) navigate(chemin, { replace: sens === "out" });
+        await Promise.all([arrivee(sens === "out"), attendre(MAINTIEN_MS[sens])]);
         setRideau((courant) => courant && { ...courant, phase: "lift" });
         await attendre(reducedMotion() ? 200 : LEVER_MS);
       } finally {
@@ -83,6 +95,7 @@ export function RideauSessionProvider({ children }: { children: ReactNode }) {
       entrer: (chemin, options) => void jouer("in", chemin, options?.nom, options?.origine),
       sortir: () =>
         jouer("out", "/connexion", "", null, async () => {
+          sessionStorage.removeItem(CLE_ACCUEIL_DIFFERE);
           if (getToken()) await logout().catch(() => undefined);
           // Plus rien de la session précédente : le prochain compte connecté repart d'un cache vide.
           client.clear();
@@ -90,6 +103,18 @@ export function RideauSessionProvider({ children }: { children: ReactNode }) {
     }),
     [jouer, client],
   );
+
+  // Parcours d'entrée terminé : l'accueil se joue à l'arrivée dans l'application.
+  const gardee = sessionStorage.getItem(CLE_ACCUEIL_DIFFERE) !== null && Boolean(getToken());
+  const moi = useQuery({ queryKey: ["me"], queryFn: () => api<SessionUser>("/api/v1/me/"), staleTime: Infinity, enabled: gardee });
+  const parcoursFait = Boolean(moi.data) && moi.data?.adhesion_complete !== false && !moi.data?.mot_de_passe_a_changer;
+  useEffect(() => {
+    const garde = sessionStorage.getItem(CLE_ACCUEIL_DIFFERE);
+    if (garde === null || !getToken() || !parcoursFait) return;
+    if (!pathname.startsWith("/app") || pathname === "/app/adhesion") return;
+    sessionStorage.removeItem(CLE_ACCUEIL_DIFFERE);
+    void jouer("in", pathname, garde === "\u0000" ? "" : garde);
+  }, [pathname, jouer, parcoursFait]);
 
   return (
     <Contexte.Provider value={actions}>

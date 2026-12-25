@@ -5,7 +5,7 @@ import { ApiError, api, getToken, setToken } from "../api/client";
 import type { SessionUser } from "../api/types";
 import { useSlideNavigate } from "../ui/Motion";
 import { useFeedback } from "../ui/Feedback";
-import { useRideauSession } from "../ui/RideauSession";
+import { differerAccueil, useRideauSession } from "../ui/RideauSession";
 import { amorcerSon } from "../ui/SonSession";
 import { Icone } from "../ui/Icone";
 import { LogoMinistere } from "../ui/Logo";
@@ -75,7 +75,12 @@ export function LoginScreen() {
       );
       client.clear();
       setToken(result.token, remember);
-      rideau.entrer("/app", { nom: result.user.prenoms || result.user.nom_complet, origine: bouton });
+      const nom = result.user.prenoms || result.user.nom_complet;
+      // Mot de passe à changer ou adhésion à signer : on y passe d'abord, l'animation d'accueil vient après.
+      if (result.user.mot_de_passe_a_changer || result.user.adhesion_complete === false) {
+        differerAccueil(nom);
+        navigate("/app");
+      } else rideau.entrer("/app", { nom, origine: bouton });
       return;
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Connexion impossible.");
